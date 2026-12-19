@@ -1,6 +1,6 @@
 [package]
 name = "omniarrow"
-version = "0.6.0"
+version = "0.6.1"
 edition = "2024"
 license = "MIT"
 description = "Share a keyboard and mouse across LAN desktops, together or independently."
@@ -42,7 +42,7 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "NSApplication", "NSRunningApplication", "NSResponder", "NSEvent", "NSAlert", "NSWindow", "NSScreen", "NSWorkspace",
+    "std", "NSAccessibility", "NSApplication", "NSRunningApplication", "NSResponder", "NSEvent", "NSAlert", "NSWindow", "NSScreen", "NSWorkspace",
     "NSButton", "NSControl", "NSView"
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [

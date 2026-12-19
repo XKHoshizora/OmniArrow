@@ -127,6 +127,8 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
     #[cfg(feature = "ui-preview")]
     let size = if preview::scene().contains("small") {
         [840., 568.]
+    } else if preview::scene().contains("ultrawide") {
+        [2752., 1104.]
     } else {
         size
     };

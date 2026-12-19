@@ -25,7 +25,7 @@
   "unknown_action": ["未知操作","Unknown action.","不明な操作です。"],
   "port_busy": ["无法监听本机地址，请检查端口 44171 是否被占用","Could not listen on this address. Check whether port 44171 is in use.","このアドレスで待ち受けられません。ポート 44171 が使用中か確認してください。"],
   "reverse_input": ["主机拒绝反向输入","The host does not accept remote input.","ホストはリモート入力を受け付けません。"],
-  "verify_failed": ["无法验证设备签名。请确认两台电脑都已更新至 Omni Arrow 0.6.0 或兼容版本。","Could not verify the device. Both computers need Omni Arrow 0.6 or a compatible version.","デバイスを認証できません。両方のコンピュータで Omni Arrow 0.6 または互換バージョンを使用してください。"],
+  "verify_failed": ["无法验证设备签名。请确认两台电脑都已更新至 Omni Arrow 0.6 或兼容版本。","Could not verify the device. Both computers need Omni Arrow 0.6 or a compatible version.","デバイスを認証できません。両方のコンピュータで Omni Arrow 0.6 または互換バージョンを使用してください。"],
   "disconnected": ["已断开","Disconnected","接続が切れました"],
   "input_released": ["连接已断开，键鼠已释放","Disconnected. Keyboard and mouse released.","接続が切れ、キーボードとマウスを解放しました。"],
   "already_online": ["设备已连接","Device already connected.","すでに接続されています。"],

@@ -18,4 +18,4 @@
 
 **接続できない場合** は共有を停止し、両方の端末のネットワークを確認して招待を作り直します。必要に応じてネットワークを手動で指定します。ホストのファイアウォールや Wi-Fi の端末間通信の制限も確認してください。Mac では「アクセシビリティ」、ホストの場合は必要に応じて「入力監視」を許可します。Linux では X11 を使用します。
 
-[日本語の詳しい使い方](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/README.ja.md)
+[日本語の詳しい使い方](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.1/docs/README.ja.md)

@@ -108,8 +108,13 @@ impl Window {
             ]
             .into_iter()
             .enumerate()
-            .take(if scene.contains("full") { 4 } else { 2 })
-            {
+            .take(if scene.contains("full") {
+                4
+            } else if scene.contains("single") {
+                1
+            } else {
+                2
+            }) {
                 s.devices.push(Device {
                     preview: true,
                     view_invites: true,
@@ -122,6 +127,16 @@ impl Window {
                     online: i != 3,
                 });
             }
+        }
+        if scene.contains("receiver") && !s.devices.is_empty() {
+            s.role = "receiver";
+            s.controller = Some(s.devices.remove(0));
+            s.devices.clear();
+        } else if scene.contains("focused")
+            && let Some(d) = s.devices.first()
+        {
+            s.focus.mouse.clone_from(&d.id);
+            s.focus.keyboard.clone_from(&d.id);
         }
         if scene.contains("views") && self.app.previews.all().len() == 1 && !s.devices.is_empty() {
             let out = Arc::new(crate::router::Outbox::default());

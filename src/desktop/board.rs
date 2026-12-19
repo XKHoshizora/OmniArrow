@@ -1,5 +1,7 @@
 use super::*;
 
+mod links;
+
 // Leave the middle of the actual picture untouched. Only the caption needs a
 // gradient, especially for near-black video posters and white editor windows.
 fn caption_shade(c: &Painter, face: Rect, height: f32) {
@@ -433,12 +435,14 @@ impl Window {
         }
         let area = rect(r.left() + 16., top, r.width() - 32., r.bottom() - top - 15.);
         let mid = area.center();
+        let links = links::Links {
+            canvas: &canvas,
+            palette: p,
+            animate: self.panel == Panel::Main && self.drag.is_none() && !self.background.get(),
+        };
         if recv {
             if let Some(d) = &s.controller {
-                let dx = area.width() * 0.238;
-                let sz = vec2(dx * 1.58, dx * 0.99);
-                let controller = Rect::from_center_size(mid - vec2(dx, 0.), sz);
-                let own = Rect::from_center_size(mid + vec2(dx, 0.), sz);
+                let [controller, own] = links::receiver(area);
                 if let Some(peer) = peers.iter().find(|v| v.session != 0 && v.device.id == d.id) {
                     let response = target(
                         ui,
@@ -473,15 +477,9 @@ impl Window {
                 if root.hovered() {
                     outline(&canvas, own.expand(3.), 12, p.blue);
                 }
+                links.draw(controller.right_center(), own.left_center(), d, s);
                 self.screen(ui, controller, d, s, p);
-                icon(&canvas, Glyph::Right, mid, 30., p.blue);
-                self.screen(
-                    ui,
-                    Rect::from_center_size(mid + vec2(dx, 0.), sz),
-                    &s.local,
-                    s,
-                    p,
-                );
+                self.screen(ui, own, &s.local, s, p);
             } else {
                 self.screen(
                     ui,
@@ -502,39 +500,30 @@ impl Window {
             }
             return;
         }
-        let sw = (area.width() * 0.36).min(area.height() * 0.56).min(296.);
-        let sh = sw * 0.595;
-        let local = Rect::from_center_size(mid - vec2(0., 9.), vec2(sw, sh));
+        let links::Layout {
+            local,
+            radius,
+            slots,
+        } = links::layout(area);
         let active_drag = self.drag.clone();
         let pointer = ui.input(|i| i.pointer.interact_pos());
         let mut over = None;
         let mut start_drag = None;
         let mut moved = false;
-        let dy = (area.height() - sh - 30.) / 2.;
-        let dx = (area.width() - sw) / 2.;
-        let side_size = vec2(
-            (dx - 34.).clamp(100., 220.),
-            ((dx - 34.) * 0.61).clamp(75., 136.),
-        );
-        let vert_h = (dy - 26.).clamp(56., 124.);
-        let vert_size = vec2((vert_h * 1.76).clamp(133., 220.), vert_h);
-        for (side, center, dim) in [
-            (
-                "left",
-                pos2(area.left() + dx / 2., local.center().y),
-                side_size,
-            ),
-            (
-                "right",
-                pos2(area.right() - dx / 2., local.center().y),
-                side_size,
-            ),
-            ("up", pos2(mid.x, area.top() + dy / 2.), vert_size),
-            ("down", pos2(mid.x, area.bottom() - dy / 2.), vert_size),
-        ] {
-            let slot = Rect::from_center_size(center, dim);
+        for links::Slot {
+            side,
+            screen: slot,
+            add: center,
+        } in slots
+        {
             let candidate = s.devices.iter().find(|d| d.side == side);
-            let drop_zone = slot.expand(8.);
+            let start = links::edge(local, side, &s.local.os);
+            let drop_zone = if candidate.is_none() {
+                slot.union(Rect::from_center_size(center, Vec2::splat(radius * 2.)))
+            } else {
+                slot
+            }
+            .expand(8.);
             let highlight = active_drag.is_some() && pointer.is_some_and(|v| drop_zone.contains(v));
             if highlight {
                 over = Some(side);
@@ -563,35 +552,15 @@ impl Window {
                     }
                 }
                 if active_drag.as_ref() != Some(&d.id) {
+                    links.draw(start, links::inward(slot, side, &d.os), d, s);
                     self.screen(ui, slot, d, s, p);
                     if response.hovered() {
                         outline(&canvas, slot.expand(3.), 12, p.blue);
                     }
                 }
             } else {
-                let vertical = side == "up" || side == "down";
-                let radius = if area.height() < 400. { 21. } else { 24. };
-                let dir = match side {
-                    "up" => Vec2::Y,
-                    "down" => -Vec2::Y,
-                    "left" => Vec2::X,
-                    _ => -Vec2::X,
-                };
-                let distance = if vertical {
-                    (dy / 2. - radius).max(2.)
-                } else {
-                    dx / 2. - radius
-                };
-                let start = center + dir * (radius + 6.);
-                let end = center + dir * (radius + distance - 6.);
-                if distance > 14. {
-                    canvas.extend(Shape::dashed_line(
-                        &[start, end],
-                        Stroke::new(1.4f32, tint(p.grid, p.muted, 0.21)),
-                        4.,
-                        5.,
-                    ));
-                }
+                let edge = center + (start - center).normalized() * radius;
+                links::dashed(&canvas, start, edge, p);
                 let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
                 let name = tr!(place_device, direction(side));
                 let response = target(ui, add.expand(5.), side, &name, true, Sense::click())
@@ -1042,7 +1011,11 @@ impl Window {
                 c,
                 pos2(center.x, ty + offset),
                 anchor,
-                line,
+                if measure(c, &line, if main { 13. } else { 11.5 }, false) <= line_width {
+                    line
+                } else {
+                    d.os.clone()
+                },
                 if main { 13. } else { 11.5 },
                 false,
                 white,

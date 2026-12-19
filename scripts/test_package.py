@@ -8,6 +8,45 @@ import package
 
 
 class DocumentationTests(unittest.TestCase):
+    def test_all_readme_languages_work_offline(self):
+        files = package.documentation("1.2.3")
+        for name, links in {
+            "README.md": ["README.zh-CN.md", "docs/README.ja.md", "docs/README.en.md", "docs/console.en.png", "docs/board-demo.gif"],
+            "README.zh-CN.md": ["README.md", "docs/README.ja.md", "docs/console.png"],
+            "docs/README.ja.md": ["../README.md", "../README.zh-CN.md", "console.ja.png"],
+            "docs/README.en.md": ["../README.md", "../README.zh-CN.md", "console.en.png"],
+        }.items():
+            page = files[name].decode()
+            for link in links:
+                with self.subTest(name=name, link=link):
+                    self.assertIn(f"]({link})", page)
+        self.assertIn(b"/blob/v1.2.3/docs/verification-", files["README.md"])
+
+    def test_debian_payload_includes_the_same_offline_assets(self):
+        docs = package.documentation("1.2.3")
+        files = {**docs, "omniarrow": b"exe", "THIRD-PARTY-NOTICES.txt": b"licenses"}
+
+        def inspect(args, check):
+            self.assertTrue(check)
+            root = Path(args[-2])
+            offline = root / "usr/share/doc/omniarrow"
+            for name, expected in docs.items():
+                self.assertEqual((offline / name).read_bytes(), expected, name)
+            self.assertEqual((root / "usr/bin/omniarrow").read_bytes(), b"exe")
+            self.assertFalse((offline / "omniarrow").exists())
+            self.assertIn(b"licenses", (offline / "copyright").read_bytes())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for source in ("scripts/omniarrow.desktop", "web/dist-native/omniarrow.png"):
+                (root / source).parent.mkdir(parents=True, exist_ok=True)
+                (root / source).touch()
+            with patch.object(package, "ROOT", root), patch.object(
+                package.subprocess, "run", side_effect=inspect
+            ) as pack:
+                package.debian(root, "1.2.3", "linux-x64", files)
+                pack.assert_called_once()
+
     def test_bundled_translations_stay_local_and_source_links_follow_the_tag(self):
         files = {
             "docs/start.md": (

@@ -18,4 +18,4 @@ Choose **Start sharing** on the host. On the laptop choose **Join host** and sel
 
 **Can’t connect?** Stop sharing and check both computers are on the same network. Recreate the invite, using the network options if needed. Check the host firewall on the trusted network and Wi-Fi client isolation. On macOS, allow Accessibility and, when hosting, Input Monitoring if prompted. On Linux use X11.
 
-[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/README.en.md)
+[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.1/docs/README.en.md)

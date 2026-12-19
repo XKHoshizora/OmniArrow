@@ -1,6 +1,8 @@
-# Omni Arrow
+# Omni Arrow user guide
 
-[简体中文](../README.md) · **English** · [日本語](README.ja.md) · [Quick start](quick-start.en.md) · [Security](../SECURITY.md) · [Build and test](../CONTRIBUTING.md)
+[Project overview](../README.md)
+
+[简体中文](../README.zh-CN.md) · **English** · [日本語](README.ja.md) · [Quick start](quick-start.en.md) · [Security](../SECURITY.md) · [Build and test](../CONTRIBUTING.md)
 
 Move your pointer across the edge of a screen to use a second computer. You can keep typing on Windows while scrolling through a document on your Mac. Each computer keeps its own display. The same Rust app runs on every device, with no account or cloud relay.
 
@@ -8,19 +10,21 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews start off.
 
-## Download 0.6.0
+In **0.6.1**, online screens stay close even on an ultrawide display. Look for a blue line with gently pulsing dots. When the mouse or keyboard changes computers, a bright dot travels in that direction on the host. A dashed line leads to an empty position or an offline computer. The keyboard icon shows where your next keystroke goes. [Watch the five-second demo](board-demo.gif) with sample devices.
+
+## Download 0.6.1
 
 **Update all computers together.** Protocol 3 requires a new device signature. An older version cannot connect. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-armv7hf.tar.gz) |
+| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Mac permissions.** In System Settings → Privacy & Security, allow Accessibility for the app in Applications. A Mac hosting the keyboard and mouse also needs Input Monitoring. Allow local network access when prompted. Quit from the menu bar and reopen the app. macOS may ask for Screen Recording separately for live previews.
 
@@ -67,7 +71,7 @@ The host listens only while sharing, on TCP 44171 at the selected private IPv4 a
 
 Every connection requires TLS 1.3 with X25519MLKEM768, Noise XX identity checks and an ML-DSA-65 signature from each device. TLS still uses Ed25519. The first comparison binds the signing key to the device. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
 
-For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/verification-0.6.0.zh-CN.md).
+For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.6.1.zh-CN.md).
 
 ## Build from source
 

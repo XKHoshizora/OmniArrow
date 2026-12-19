@@ -83,7 +83,8 @@ def debian(dest, version, label, files):
         put("usr/share/doc/omniarrow/copyright",
             files["LICENSE"] + b"\n" + files["THIRD-PARTY-NOTICES.txt"])
         for name, data in files.items():
-            if name.endswith((".md", ".png", "LICENSE", "OFL.txt")):
+            # Mirror the offline guide and all of its assets, regardless of extension.
+            if name not in {"omniarrow", "THIRD-PARTY-NOTICES.txt"}:
                 put("usr/share/doc/omniarrow/" + name, data)
         control = f"""Package: omniarrow
 Version: {version}
@@ -118,6 +119,26 @@ def packaged_docs(files, version):
         files[name] = re.sub(r"\]\(([\w./-]+)(#[^)]*|)\)", resolve, data.decode("utf-8")).encode()
 
 
+def documentation(version):
+    """Load the same offline help for Windows and all three Linux architectures."""
+    files = {}
+    for doc in ["README.md", "README.zh-CN.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md",
+                "docs/README.en.md", "docs/README.ja.md", "docs/architecture.md",
+                "docs/quick-start.en.md", "docs/quick-start.zh-Hans.md", "docs/quick-start.ja.md",
+                "docs/guide.zh.png", "docs/guide.en.png", "docs/guide.ja.png", "docs/console.png",
+                "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",
+                "docs/macos-release.zh-CN.md",
+                "locales/README.md", "locales/fonts/OFL.txt",
+                "docs/board-demo.gif", "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
+                "docs/connection-code.png", "docs/create-invite.png",
+                "docs/network-options.png", "docs/settings-dark.png",
+                "docs/view-options.png", "docs/view-invitation.png",
+                "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:
+        files[doc] = (ROOT / doc).read_bytes()
+    packaged_docs(files, version)
+    return files
+
+
 def package(target, path, deb=False):
     binary = path.read_bytes()
     asset_count = check_binary(target, binary)
@@ -130,20 +151,7 @@ def package(target, path, deb=False):
     name = f"OmniArrow-{version}-{label}"
     windows = label.startswith("windows")
     files = {"omniarrow.exe" if windows else "omniarrow": binary}
-    for doc in ["README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md",
-                "docs/README.en.md", "docs/README.ja.md", "docs/architecture.md",
-                "docs/quick-start.en.md", "docs/quick-start.zh-Hans.md", "docs/quick-start.ja.md",
-                "docs/guide.zh.png", "docs/guide.en.png", "docs/guide.ja.png", "docs/console.png",
-                "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",
-                "docs/macos-release.zh-CN.md",
-                "locales/README.md", "locales/fonts/OFL.txt",
-                "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
-                "docs/connection-code.png", "docs/create-invite.png",
-                "docs/network-options.png", "docs/settings-dark.png",
-                "docs/view-options.png", "docs/view-invitation.png",
-                "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:
-        files[doc] = (ROOT / doc).read_bytes()
-    packaged_docs(files, version)
+    files.update(documentation(version))
     files["THIRD-PARTY-NOTICES.txt"] = subprocess.check_output(
         [sys.executable, "-X", "utf8", ROOT / "scripts/notices.py", target], cwd=ROOT
     )

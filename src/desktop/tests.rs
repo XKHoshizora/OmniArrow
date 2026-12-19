@@ -557,6 +557,33 @@ fn background_preserves_a_paired_session_across_reopen() {
     tx.send(shell::Event::Show).unwrap();
     h.tick(&hc);
     assert!(!h.background.get() && peer.app.snapshot().ready);
+    // Drag the paired display over the visible add buttons in a 1100 × 722 window.
+    // Every move changes the screen rect as well as the next hit target.
+    let mut from = pos2(650., 394.);
+    for (side, to) in [
+        ("up", pos2(382., 224.)),
+        ("left", pos2(158., 394.)),
+        ("down", pos2(382., 579.)),
+        ("right", pos2(650., 394.)),
+    ] {
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut h, &hc, vec![Event::PointerMoved(from)]);
+        frame(&mut h, &hc, vec![button(from, true)]);
+        frame(&mut h, &hc, vec![Event::PointerMoved(to)]);
+        assert!(h.drag.is_some());
+        frame(&mut h, &hc, vec![button(to, false)]);
+        assert!(h.drag.is_none());
+        let state = h.app.snapshot();
+        assert!(state.ready && state.devices[0].online);
+        assert_eq!(state.devices[0].side, side);
+        assert_eq!(h.panel, Panel::Main);
+        from = to;
+    }
     click_label(&mut h, &hc, "停止共享");
     wait_for(|| h.app.snapshot().role == "idle" && peer.app.snapshot().role == "idle");
 }

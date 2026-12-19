@@ -1,6 +1,6 @@
 # Omni Arrow
 
-[简体中文](../README.md) · [English](README.en.md) · **日本語** · [クイックスタート](quick-start.ja.md) · [セキュリティ](../SECURITY.md) · [開発に参加する](../CONTRIBUTING.md)
+[简体中文](../README.zh-CN.md) · [English](../README.md) · **日本語** · [クイックスタート](quick-start.ja.md) · [セキュリティ](../SECURITY.md) · [開発に参加する](../CONTRIBUTING.md)
 
 キーボードとマウスを一組だけ使い、画面の端を越えて別のパソコンを操作できます。Windows でコードを書きながら、マウスで Mac 上の資料をスクロールすることもできます。各端末にはそれぞれのデスクトップが表示されます。すべての端末で同じ Rust 製のアプリを使います。アカウントやクラウドサービスは不要です。
 
@@ -8,19 +8,21 @@
 
 画像はサンプル端末を使って撮影したアプリの画面です。起動した時点では、入力の共有もプレビューもオフです。
 
-## 0.6.0 のインストール
+**0.6.1** では、横長のウィンドウでも隣り合うパソコンを近くに表示します。接続中の画面は青い線でつながり、線上の点がゆっくり明滅します。マウスやキーボードの操作先を切り替えると、ホストの画面では光る点が移動先に向かって進みます。空き位置やオフラインのパソコンは破線で表示します。文字の入力先はキーボードのアイコンで確認できます。[切り替えのデモを見る](board-demo.gif)（5 秒、サンプル端末）。
+
+## 0.6.1 のインストール
 
 **すべての端末を一緒に更新してください。** 0.6 では端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-armv7hf.tar.gz) |
+| Windows x64 | [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
 
 **Mac の権限**　「システム設定」→「プライバシーとセキュリティ」で「アプリケーション」にある Omni Arrow に「アクセシビリティ」を許可します。Mac をホストにする場合は「入力監視」も必要です。ローカルネットワークへの接続を求められたら確認してください。権限を変更した後は、メニューバーからアプリを終了して開き直します。画面のプレビューには別途、画面収録の許可が必要になる場合があります。
 
@@ -67,7 +69,7 @@
 
 接続時には毎回、TLS 1.3 の X25519MLKEM768、Noise XX による端末確認、両端末の ML-DSA-65 署名が必要です。TLS の署名には引き続き Ed25519 を使います。登録した鍵と異なる場合は接続を停止します。端末を交換したときは相手を確認してから古い登録を削除し、再度ペアリングします。`device-v1.json` と `device-v2.json` には秘密鍵が含まれます。共有したり他の端末にコピーしたりしないでください。
 
-詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/verification-0.6.0.zh-CN.md)をご覧ください。
+詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.6.1.zh-CN.md)をご覧ください。
 
 ## ソースからビルドする
 

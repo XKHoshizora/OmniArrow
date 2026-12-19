@@ -4,7 +4,7 @@ Treat the controlling computer as having the same power as a person at your keyb
 
 ## Hybrid key agreement
 
-Omni Arrow 0.6.0 requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
+Omni Arrow 0.6.x requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
 
 The [device handshake](src/link.rs) keeps the existing Noise XX identity and three-group pairing check. It binds a fresh Ed25519 public key for each endpoint to that handshake. Both TLS peers require the exact [raw public key](https://www.rfc-editor.org/rfc/rfc7250.html) from the other device and verify its TLS signature. There is no general-purpose certificate authority or DNS trust on this connection.
 

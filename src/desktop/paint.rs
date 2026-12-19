@@ -40,6 +40,35 @@ impl Palette {
         }
     }
 }
+/// Native animation preferences apply when creating or re-theming a window.
+fn motion_allowed() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            SPI_GETCLIENTAREAANIMATION, SystemParametersInfoW,
+        };
+        let mut enabled = 1i32;
+        // SAFETY: GETCLIENTAREAANIMATION writes one BOOL to the provided address.
+        let read = unsafe {
+            SystemParametersInfoW(
+                SPI_GETCLIENTAREAANIMATION,
+                0,
+                std::ptr::addr_of_mut!(enabled).cast(),
+                0,
+            )
+        };
+        read == 0 || enabled != 0
+    }
+    #[cfg(target_os = "macos")]
+    {
+        !objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        true
+    }
+}
+
 pub(super) fn skin(ctx: &Context, dark: bool) {
     let p = Palette::new(dark);
     ctx.send_viewport_cmd(ViewportCommand::SetTheme(if dark {
@@ -93,7 +122,7 @@ pub(super) fn skin(ctx: &Context, dark: bool) {
             .insert(TextStyle::Button, FontId::proportional(15.));
         s.text_styles
             .insert(TextStyle::Small, FontId::proportional(13.));
-        s.animation_time = 0.14;
+        s.animation_time = if motion_allowed() { 0.14 } else { 0. };
     });
 }
 

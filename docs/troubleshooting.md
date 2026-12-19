@@ -1,19 +1,19 @@
 # 排查连接问题 · Troubleshooting · トラブルシューティング
 
-[中文](../README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Security](../SECURITY.md)
+[中文](../README.zh-CN.md) · [English](../README.md) · [日本語](README.ja.md) · [Security](../SECURITY.md)
 
 ## Checksums
 
-在 [0.6.0 发布页](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0) 下载发行包和同版本的 `SHA256SUMS.txt`。在下载目录打开终端。
+在 [0.6.1 发布页](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1) 下载发行包和同版本的 `SHA256SUMS.txt`。在下载目录打开终端。
 
-Download your package and `SHA256SUMS.txt` from the [same release](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0). Open a terminal in the download folder.
+Download your package and `SHA256SUMS.txt` from the [same release](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1). Open a terminal in the download folder.
 
-[同じリリース](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0) からパッケージと `SHA256SUMS.txt` を取得し、ダウンロード先で実行します。
+[同じリリース](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1) からパッケージと `SHA256SUMS.txt` を取得し、ダウンロード先で実行します。
 
 **Windows PowerShell**
 
 ```powershell
-$file = 'OmniArrow-0.6.0-windows-x64.zip'
+$file = 'OmniArrow-0.6.1-windows-x64.zip'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 (Get-Content -LiteralPath SHA256SUMS.txt) -contains "$hash  $file"
 ```
@@ -21,14 +21,14 @@ $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 **macOS**
 
 ```sh
-shasum -a 256 OmniArrow-0.6.0-macos-universal-notarized.dmg
+shasum -a 256 OmniArrow-0.6.1-macos-universal-notarized.dmg
 grep 'macos-universal-notarized.dmg SHA256SUMS.txt
 ```
 
 **Linux · arm64 example**
 
 ```sh
-sha256sum omniarrow_0.6.0_arm64.deb
+sha256sum omniarrow_0.6.1_arm64.deb
 grep 'arm64.deb SHA256SUMS.txt
 ```
 

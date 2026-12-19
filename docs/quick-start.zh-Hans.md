@@ -18,4 +18,4 @@
 
 **连不上时** 在主机停止共享，确认两台电脑在同一网络。重新创建邀请，必要时展开「网络选项」。请检查可信网络的防火墙规则和 Wi-Fi 客户端隔离。Mac 需允许「辅助功能」，作为主机时按系统提示允许「输入监控」。Linux 需要 X11 桌面。
 
-[完整中文手册](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/README.md)
+[完整中文手册](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.1/README.zh-CN.md)
