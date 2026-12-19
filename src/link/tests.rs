@@ -1,0 +1,150 @@
+use super::*;
+use std::net::TcpListener;
+
+fn sockets() -> (Arc<TcpStream>, Arc<TcpStream>) {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let server = listener.accept().unwrap().0;
+    (Arc::new(server), Arc::new(client))
+}
+
+fn connect(host: &[u8; 32], client: &[u8; 32]) -> (Session, Session) {
+    let (a, b) = sockets();
+    thread::scope(|s| {
+        let server = s.spawn(move || Session::hello(a, host, true));
+        let client = Session::hello(b, client, false).unwrap();
+        (server.join().unwrap().unwrap(), client)
+    })
+}
+
+#[test]
+fn lan2_keeps_legacy_identity_and_uses_fresh_pairing_transcripts() {
+    let old = || {
+        snow::Builder::new("Noise_XX_25519_ChaChaPoly_BLAKE2s".parse().unwrap())
+            .generate_keypair()
+            .unwrap()
+    };
+    let (host, client) = (old(), old());
+    let session = || {
+        connect(
+            host.private.as_slice().try_into().unwrap(),
+            client.private.as_slice().try_into().unwrap(),
+        )
+    };
+    let (a, b) = session();
+    let negotiated = a.channel.negotiated().unwrap();
+    assert_eq!(negotiated.0, "X25519MLKEM768");
+    assert_eq!(b.channel.negotiated().unwrap(), negotiated);
+    assert_eq!(
+        a.peer.id,
+        hex::encode(Sha256::digest(client.public.as_slice()))
+    );
+    assert_eq!(
+        b.peer.id,
+        hex::encode(Sha256::digest(host.public.as_slice()))
+    );
+    assert!(a.code == b.code);
+    a.send(&"host").unwrap();
+    assert_eq!(b.read::<String>().unwrap(), "host");
+    b.send(&"receiver").unwrap();
+    assert_eq!(a.read::<String>().unwrap(), "receiver");
+    let (c, d) = session();
+    assert!(c.code == d.code && a.code != c.code);
+    assert_eq!(a.peer.id, c.peer.id);
+    assert_eq!(b.peer.id, d.peer.id);
+}
+
+#[test]
+fn lan2_rejects_a_lan1_initiator_before_pairing() {
+    let (host, old_client) = sockets();
+    let old_key = identity().unwrap();
+    let mut lan1 = snow::Builder::new("Noise_XX_25519_ChaChaPoly_BLAKE2s".parse().unwrap())
+        .prologue(b"OmniArrow/LAN/1")
+        .unwrap()
+        .local_private_key(&old_key)
+        .unwrap()
+        .build_initiator()
+        .unwrap();
+    let mut old_hello = [0; MAX];
+    let n = lan1.write_message(&[], &mut old_hello).unwrap();
+    frame(&old_client, &old_hello[..n]).unwrap();
+    assert!(Session::hello(host, &identity().unwrap(), true).is_err());
+}
+
+#[test]
+fn lan2_never_retries_the_classical_handshake() {
+    let (old_host, client) = sockets();
+    thread::scope(|threads| {
+        let result = threads.spawn(move || Session::hello(client, &identity().unwrap(), false));
+        let mut buf = [0; MAX];
+        let first = receive(&old_host, &mut buf, IDLE).unwrap();
+        assert_eq!(first.len(), 32 + PROTOCOL.len());
+        assert!(first.ends_with(PROTOCOL));
+        old_host.shutdown(Shutdown::Write).unwrap();
+        assert!(result.join().unwrap().is_err());
+        assert_eq!((&*old_host).read(&mut buf).unwrap(), 0);
+    })
+}
+
+#[test]
+fn tls_requires_the_matched_key_on_each_side() {
+    for wrong_host in [false, true] {
+        let (a, b) = sockets();
+        let server = tls::ephemeral().unwrap();
+        let client = tls::ephemeral().unwrap();
+        let other = tls::ephemeral().unwrap();
+        let host_pin = if wrong_host { &other } else { &server }.cert[0].to_vec();
+        let client_pin = if wrong_host { &client } else { &other }.cert[0].to_vec();
+        thread::scope(|s| {
+            let h = s.spawn(move || tls::Channel::connect(&a, true, server, client_pin));
+            let guest = tls::Channel::connect(&b, false, client, host_pin);
+            let host = h.join().unwrap();
+            if wrong_host {
+                assert!(guest.is_err());
+            }
+            assert!(host.is_err());
+        });
+    }
+}
+
+#[test]
+fn tls_frames_keep_boundaries_and_support_simultaneous_writes() {
+    let (a, b) = connect(&identity().unwrap(), &identity().unwrap());
+    thread::scope(|scope| {
+        for (sender, receiver, tag) in [(&a, &b, 1u8), (&b, &a, 2u8)] {
+            scope.spawn(move || {
+                for i in 0..96 {
+                    let count = [1, MAX, 17, 1924][i % 4];
+                    sender.send_raw(&vec![tag; count]).unwrap();
+                }
+            });
+            scope.spawn(move || {
+                let mut buf = [0; MAX];
+                for i in 0..96 {
+                    let n = receiver.read_payload(&mut buf).unwrap();
+                    assert_eq!(n, [1, MAX, 17, 1924][i % 4]);
+                    assert!(buf[..n].iter().all(|&v| v == tag));
+                }
+            });
+        }
+    });
+    assert!(a.send_raw(&[]).is_err());
+    assert!(b.send_raw(&[0; MAX + 1]).is_err());
+}
+
+#[test]
+#[ignore = "optional loopback handshake timing, excludes pairing and TCP connect"]
+fn handshake_latency() {
+    let (h, g) = (identity().unwrap(), identity().unwrap());
+    let mut us = Vec::new();
+    for _ in 0..100 {
+        let (host, guest) = connect(&h, &g);
+        assert!(host.code == guest.code);
+        us.push(host.handshake.max(guest.handshake).as_micros());
+    }
+    us.sort_unstable();
+    eprintln!(
+        "LAN/2 {KEY_EXCHANGE}, 100 handshakes, p50 {} us, p95 {} us",
+        us[49], us[94]
+    );
+}

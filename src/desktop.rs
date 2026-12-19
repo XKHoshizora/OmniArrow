@@ -1,0 +1,462 @@
+//! Native desktop entry. There is no HTTP listener in this mode.
+use crate::{
+    app::{App, Command, Snapshot},
+    instance::Instance,
+    preview::{Exchange, Invite, Mode, Peer},
+    router::{Device, Follow, LOCAL, SIDES},
+};
+use anyhow::{Context as _, Result};
+use eframe::egui::*;
+use serde::{Deserialize, Serialize};
+use std::{
+    cell::{Cell, OnceCell},
+    path::{Path, PathBuf},
+    rc::Rc,
+    sync::{Arc, mpsc},
+    time::Duration,
+};
+
+mod board;
+mod chrome;
+mod controls;
+mod dialogs;
+mod paint;
+#[cfg(feature = "ui-preview")]
+mod preview;
+mod shell;
+#[cfg(test)]
+mod tests;
+mod views;
+#[cfg(windows)]
+mod windows_loop;
+use paint::*;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum CloseChoice {
+    #[default]
+    Ask,
+    Background,
+    Quit,
+}
+#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    close: CloseChoice,
+    dark: bool,
+}
+impl Preferences {
+    fn read(path: &Path) -> Self {
+        std::fs::read(path)
+            .ok()
+            .and_then(|v| serde_json::from_slice(&v).ok())
+            .unwrap_or_default()
+    }
+    fn write(&self, path: &Path) -> Result<()> {
+        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("没有设置目录")?)?;
+        serde_json::to_writer(tmp.as_file_mut(), self)?;
+        tmp.as_file().sync_all()?;
+        tmp.persist(path)?;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Panel {
+    Main,
+    Views,
+    Peer(u64),
+    Grant(u64, Mode),
+    Reply(u64, Invite),
+    Settings,
+    Guide,
+    Close,
+    Add,
+    Join,
+    Host,
+    Waiting,
+    Pair(String),
+    Device(String),
+    Target(&'static str),
+    Forget(String),
+    ForgetHost(String),
+}
+impl Panel {
+    fn confirmation(&self) -> bool {
+        matches!(self, Self::Grant(..) | Self::Reply(..))
+    }
+}
+struct Window {
+    app: Arc<App>,
+    prefs: Preferences,
+    path: PathBuf,
+    panel: Panel,
+    previous: Panel,
+    remember: bool,
+    name: String,
+    address: String,
+    network_options: bool,
+    receive_only: bool,
+    join_address: String,
+    side: String,
+    error: String,
+    drag: Option<String>,
+    notice: Option<(String, f64)>,
+    ending: bool,
+    background: Rc<Cell<bool>>,
+    tray_available: bool,
+    events: mpsc::Receiver<shell::Event>,
+    _shell: Option<shell::Shell>,
+    busy: Option<mpsc::Receiver<Result<()>>>,
+    wallpaper: [OnceCell<TextureHandle>; 4],
+    pictures: std::collections::BTreeMap<String, (Arc<crate::preview::Frame>, TextureHandle, Mode)>,
+}
+
+pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
+    let icon =
+        eframe::icon_data::from_png_bytes(include_bytes!("../web/dist-native/omniarrow.png"))
+            .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let size = [1100., 722.];
+    #[cfg(feature = "ui-preview")]
+    let size = if preview::scene().contains("small") {
+        [840., 568.]
+    } else {
+        size
+    };
+    let viewport = ViewportBuilder::default()
+        .with_title("Omni Arrow")
+        .with_inner_size(size)
+        .with_min_inner_size([840., 568.])
+        .with_icon(icon)
+        .with_app_id("org.omniarrow.desktop");
+    #[cfg(target_os = "macos")]
+    let viewport = viewport
+        .with_fullsize_content_view(true)
+        .with_title_shown(false)
+        .with_titlebar_shown(false)
+        .with_titlebar_buttons_shown(true);
+    #[cfg(not(target_os = "macos"))]
+    let viewport = viewport.with_decorations(false);
+    let options = eframe::NativeOptions {
+        viewport,
+        centered: true,
+        ..Default::default()
+    };
+    let handle = app.clone();
+    let background = Rc::new(Cell::new(false));
+    let hidden = background.clone();
+    let create: eframe::AppCreator<'_> = Box::new(move |cc| {
+        let mut win = Window::new(handle, path, &cc.egui_ctx);
+        win.background = hidden;
+        let (tx, rx) = mpsc::channel();
+        let shell = shell::Shell::start(cc, owner, tx, win.app.clone());
+        win.events = rx;
+        win.tray_available = shell.has_tray();
+        win._shell = Some(shell);
+        Ok(Box::new(win))
+    });
+    #[cfg(windows)]
+    let result = windows_loop::run(options, create, background);
+    #[cfg(not(windows))]
+    let result = eframe::run_native("Omni Arrow", options, create);
+    app.stop();
+    result.map_err(|e| anyhow::anyhow!("无法创建桌面窗口。请确认图形驱动和显示环境可用。\n{e}"))
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+pub use shell::alert;
+
+impl Window {
+    fn new(app: Arc<App>, path: PathBuf, ctx: &Context) -> Self {
+        app.enable_previews();
+        let prefs = Preferences::read(&path);
+        fonts(ctx);
+        skin(ctx, prefs.dark);
+        Self {
+            app,
+            prefs,
+            path,
+            panel: Panel::Main,
+            previous: Panel::Main,
+            remember: false,
+            name: String::new(),
+            address: String::new(),
+            network_options: false,
+            receive_only: false,
+            join_address: String::new(),
+            side: String::new(),
+            error: String::new(),
+            drag: None,
+            notice: None,
+            ending: false,
+            background: Rc::default(),
+            tray_available: false,
+            events: mpsc::channel().1,
+            _shell: None,
+            busy: None,
+            wallpaper: Default::default(),
+            pictures: Default::default(),
+        }
+    }
+
+    fn save(&mut self, prefs: Preferences) -> bool {
+        if let Err(e) = prefs.write(&self.path) {
+            self.error = format!("无法保存窗口偏好，请检查设置目录的写入权限。{e}");
+            return false;
+        }
+        self.prefs = prefs;
+        true
+    }
+    fn command(&mut self, c: Command) -> bool {
+        self.error.clear();
+        if self.busy.is_some() {
+            return false;
+        }
+        if c.action == "stop" {
+            let (tx, rx) = mpsc::channel();
+            self.busy = Some(rx);
+            let app = self.app.clone();
+            std::thread::spawn(move || {
+                let _ = tx.send(app.command(c));
+            });
+        } else if let Err(e) = self.app.command(c) {
+            self.error = e.to_string();
+            return false;
+        }
+        true
+    }
+    fn simple(&mut self, name: &str) -> bool {
+        self.command(Command {
+            action: name.into(),
+            ..Default::default()
+        })
+    }
+    fn toast(&mut self, ctx: &Context, msg: impl Into<String>) {
+        self.notice = Some((msg.into(), ctx.input(|i| i.time) + 2.4));
+        ctx.request_repaint_after(Duration::from_millis(2450));
+    }
+    fn navigate(&mut self, panel: Panel, s: &Snapshot) {
+        self.network_options = false;
+        self.receive_only = matches!(panel, Panel::Peer(session) if
+            self.app.previews.all().iter().any(|peer| {
+                if peer.session != session { return false; }
+                let info = peer.info();
+                matches!(info.exchange, Exchange::Active(v) if !v.mutual && info.selected == v.mode)
+            })
+        );
+        self.error.clear();
+        self.drag = None;
+        if s.role == "idle" && matches!(panel, Panel::Add | Panel::Host | Panel::Join) {
+            self.simple("refresh");
+            let updated = self.app.snapshot();
+            if !updated.addresses.contains(&self.address) {
+                self.address = updated.addresses.first().cloned().unwrap_or_default();
+            }
+        }
+        match &panel {
+            Panel::Settings => self.name = s.local.name.clone(),
+            Panel::Join => self.join_address.clear(),
+
+            Panel::Add if self.side.is_empty() || s.devices.iter().any(|d| d.side == self.side) => {
+                self.side = free_side(s).unwrap_or_default().to_string();
+            }
+            _ => {}
+        }
+        self.panel = panel;
+    }
+    fn background_name(&self) -> &'static str {
+        if self.tray_available {
+            "后台运行"
+        } else {
+            "最小化到任务栏"
+        }
+    }
+    fn close_request(&mut self, ctx: &Context) {
+        if self.ending {
+            return;
+        }
+        if self.prefs.close == CloseChoice::Quit {
+            #[cfg(target_os = "macos")]
+            self.quit(ctx);
+            #[cfg(not(target_os = "macos"))]
+            {
+                self.ending = true;
+            }
+            return;
+        }
+        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        if self.panel != Panel::Close {
+            if self.panel.confirmation() {
+                self.dismiss()
+            }
+            self.previous = self.panel.clone();
+            self.remember = false;
+            self.error.clear();
+            self.apply_close(self.prefs.close, ctx);
+        }
+    }
+    fn apply_close(&mut self, choice: CloseChoice, ctx: &Context) {
+        if choice != CloseChoice::Ask
+            && self.remember
+            && !self.save(Preferences {
+                close: choice,
+                ..self.prefs
+            })
+        {
+            return;
+        }
+        self.remember = false;
+        match choice {
+            CloseChoice::Ask => self.panel = Panel::Close,
+            CloseChoice::Quit => self.quit(ctx),
+            CloseChoice::Background => {
+                self.pause_views();
+                self.panel = self.previous.clone();
+                self.background.set(self.tray_available);
+                ctx.send_viewport_cmd(if self.tray_available {
+                    ViewportCommand::Visible(false)
+                } else {
+                    ViewportCommand::Minimized(true)
+                });
+            }
+        }
+    }
+    fn quit(&mut self, ctx: &Context) {
+        if self.ending {
+            return;
+        }
+        self.ending = true;
+        // Keep the WinitView alive through applicationWillTerminate. Destroying
+        // the last view first can race AppKit's Touch Bar observer teardown.
+        #[cfg(target_os = "macos")]
+        {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            #[cfg(not(test))]
+            {
+                let app = self.app.clone();
+                dispatch2::DispatchQueue::main().exec_async(move || {
+                    app.stop();
+                    let mtm = objc2::MainThreadMarker::new().expect("AppKit main queue");
+                    objc2_app_kit::NSApplication::sharedApplication(mtm).terminate(None);
+                });
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+    fn tick(&mut self, ctx: &Context) {
+        while let Ok(event) = self.events.try_recv() {
+            match event {
+                shell::Event::Show => {
+                    self.background.set(false);
+                    ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                    ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                }
+                shell::Event::Quit => self.quit(ctx),
+            }
+        }
+        if let Some(rx) = &self.busy {
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(Duration::from_millis(70))
+                }
+                result => {
+                    self.busy = None;
+                    match result {
+                        Ok(Err(e)) => self.error = e.to_string(),
+                        Err(_) => self.error = "操作中断，请重试".into(),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.ending {
+            self.close_request(ctx);
+        }
+    }
+    fn sync_panel(&mut self, s: &Snapshot) {
+        if self.panel == Panel::Close {
+            return;
+        }
+        if let Some(pair) = &s.pair {
+            if !matches!(&self.panel,Panel::Pair(code) if code==&pair.code) {
+                self.error.clear();
+                self.panel = Panel::Pair(pair.code.clone());
+            }
+        } else if self.panel == Panel::Waiting && s.remaining == 0 {
+            if s.role == "host" && s.problem.is_empty() {
+                self.error =
+                    "邀请已过期。点「添加设备」重新邀请，或点「停止共享」结束等待。".into();
+            }
+            self.panel = Panel::Main;
+        } else if matches!(self.panel, Panel::Pair(_)) {
+            self.panel = Panel::Main;
+        }
+    }
+    fn draw(&mut self, ctx: &Context, s: &Snapshot) {
+        self.sync_panel(s);
+        self.refresh_views(ctx);
+        #[cfg(feature = "ui-preview")]
+        if preview::scene().contains("covers") {
+            self.sample_covers(ctx, s);
+        }
+        let palette = Palette::new(self.prefs.dark);
+        CentralPanel::default()
+            .frame(Frame::NONE.fill(palette.bg))
+            .show(ctx, |ui| {
+                self.main_view(ui, s, palette);
+            });
+        if self.panel != Panel::Main {
+            self.dialog(ctx, s, palette);
+        }
+        if !self.panel.confirmation() {
+            self.end_confirmation()
+        }
+    }
+}
+impl eframe::App for Window {
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        // macOS can finish its main loop without returning to run().
+        self.app.stop();
+    }
+    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.tick(ctx);
+        if self.ending || self.background.get() {
+            return;
+        }
+        let state = self.app.snapshot();
+        #[cfg(feature = "ui-preview")]
+        let state = self.preview(ctx, state);
+        if state.role != "idle" {
+            ctx.request_repaint_after(Duration::from_millis(if state.ready { 300 } else { 120 }));
+        }
+        self.draw(ctx, &state);
+        if ctx.input(|i| {
+            i.pointer.any_released() || i.events.iter().any(|e| matches!(e, Event::Key { .. }))
+        }) {
+            ctx.request_repaint();
+        }
+    }
+}
+fn free_side(s: &Snapshot) -> Option<&'static str> {
+    ["right", "left", "up", "down"]
+        .into_iter()
+        .find(|side| !s.devices.iter().any(|d| d.side == *side))
+}
+fn direction(s: &str) -> &'static str {
+    match s {
+        "left" => "左侧",
+        "right" => "右侧",
+        "up" => "上方",
+        "down" => "下方",
+        _ => "本机",
+    }
+}
+fn device<'a>(s: &'a Snapshot, id: &str) -> Option<&'a Device> {
+    if id == LOCAL {
+        Some(&s.local)
+    } else {
+        s.devices.iter().find(|d| d.id == id)
+    }
+}

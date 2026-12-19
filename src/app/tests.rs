@@ -1,0 +1,265 @@
+use super::*;
+use crate::console::Console;
+use std::{path::Path, sync::LazyLock};
+use tempfile::tempdir;
+
+// Only the test binary can bind the LAN protocol to loopback.
+pub(crate) static SERIAL: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+const IP: &str = "127.0.0.1";
+
+#[test]
+fn connection_hints_distinguish_the_listener_from_local_access() {
+    let refused = connection_problem(ErrorKind::ConnectionRefused, "macOS");
+    assert!(refused.contains("启动共享") && !refused.contains("本地网络"));
+    for kind in [
+        ErrorKind::PermissionDenied,
+        ErrorKind::HostUnreachable,
+        ErrorKind::TimedOut,
+    ] {
+        let hint = connection_problem(kind, "macOS");
+        assert!(hint.contains("44171") && hint.contains("本地网络"));
+        assert!(!connection_problem(kind, "Windows").contains("系统设置"));
+    }
+}
+#[cfg(target_os = "linux")]
+mod x11;
+type Log = Arc<Mutex<Vec<Event>>>;
+struct Fake {
+    w: i32,
+    h: i32,
+    events: Log,
+}
+impl Desktop for Fake {
+    fn size(&self) -> (i32, i32) {
+        (self.w, self.h)
+    }
+    fn capture(&mut self, _: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
+        ready();
+        while !stop.load(Ordering::Acquire) {
+            thread::sleep(Duration::from_millis(5))
+        }
+        Ok(())
+    }
+    fn inject(&mut self, e: Event) -> Result<()> {
+        self.events.lock().push(e);
+        Ok(())
+    }
+}
+fn do_it(a: &Arc<App>, c: Value) {
+    a.command(serde_json::from_value(c).unwrap()).unwrap()
+}
+pub(crate) fn make(path: &Path, name: &str, os: &str, w: i32, h: i32) -> (Arc<App>, Log) {
+    let events: Log = Default::default();
+    let out = events.clone();
+    let d: Factory = Arc::new(move || {
+        Ok(Box::new(Fake {
+            w,
+            h,
+            events: out.clone(),
+        }))
+    });
+    let a = App::with_desktop(path.join(name), d, os, vec![IP.into()]).unwrap();
+    do_it(&a, json!({"action":"rename","name":name}));
+    (a, events)
+}
+pub(crate) fn window_fixture(dir: &Path) -> Arc<App> {
+    make(dir, "Studio", "Windows", 1920, 1080).0
+}
+pub(crate) fn wait_for(mut check: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !check() {
+        assert!(
+            start.elapsed() < Duration::from_secs(6),
+            "timed out waiting for state"
+        );
+        thread::sleep(Duration::from_millis(10))
+    }
+}
+fn until(a: &App, check: impl Fn(&Value) -> bool) -> Value {
+    let start = Instant::now();
+    loop {
+        let s = a.state();
+        if check(&s) {
+            return s;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(6),
+            "state timeout: {s}"
+        );
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+fn join(c: &Arc<App>) {
+    do_it(c, json!({"action":"join","addr":IP}))
+}
+fn request(h: &Arc<App>, c: &Arc<App>, side: &str) -> Value {
+    do_it(h, json!({"action":"invite","addr":IP,"side":side}));
+    until(h, |s| s["ready"] == true);
+    join(c);
+    let a = until(h, |s| s["pair"].is_object());
+    let b = until(c, |s| s["pair"].is_object());
+    assert_eq!(a["pair"]["code"], b["pair"]["code"]);
+    assert_eq!(a["pair"]["code"].as_str().unwrap().len(), 14);
+    assert!(
+        h.command(Command {
+            action: "approve".into(),
+            code: "stale".into(),
+            ..Default::default()
+        })
+        .is_err()
+    );
+    a["pair"].clone()
+}
+pub(crate) fn pair(h: &Arc<App>, c: &Arc<App>, side: &str) -> String {
+    let p = request(h, c, side);
+    let approve = json!({"action":"approve","code":p["code"]});
+    do_it(c, approve.clone());
+    assert_eq!(c.state()["ready"], false);
+    do_it(h, approve);
+    until(c, |s| s["ready"] == true);
+    until(h, |s| s["pair"].is_null());
+    p["peer"]["id"].as_str().unwrap().to_string()
+}
+pub(crate) fn router(a: &App) -> Shared {
+    a.inner.lock().run.as_ref().unwrap().live.router.clone()
+}
+
+#[test]
+fn three_devices_pin_rejoin_forget_and_disconnect() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let (h, _) = make(d, "Studio PC", "Windows", 2560, 1440);
+    let (m, mac) = make(d, "MacBook Pro", "macOS", 1728, 1117);
+    let (l, linux) = make(d, "DevBox", "Linux", 1920, 1080);
+    let mid = pair(&h, &m, "left");
+    let lid = pair(&h, &l, "right");
+    do_it(&h, json!({"action":"layout","id":mid,"side":"right"}));
+    assert_eq!(h.state()["devices"][1]["side"], "left");
+    do_it(&h, json!({"action":"split","split":true}));
+    do_it(&h, json!({"action":"target","id":mid,"which":"keyboard"}));
+    do_it(&h, json!({"action":"target","id":lid,"which":"mouse"}));
+    let r = router(&h);
+    r.lock().input(Event::Key(29, true));
+    r.lock().input(Event::Button(1, true));
+    wait_for(|| mac.lock().len() == 1 && linux.lock().len() == 2);
+    assert_eq!(*mac.lock(), [Event::Key(29, true)]);
+    assert_eq!(
+        *linux.lock(),
+        [Event::Move(960, 540), Event::Button(1, true)]
+    );
+    m.stop();
+    wait_for(|| linux.lock().len() == 3);
+    assert_eq!(mac.lock()[1], Event::Key(29, false));
+    assert_eq!(linux.lock()[2], Event::Button(1, false));
+    assert_eq!(r.lock().focus.keyboard, LOCAL);
+    assert_eq!(r.lock().focus.mouse, LOCAL);
+    join(&m);
+    until(&h, |s| s["devices"][0]["online"] == true);
+    do_it(&h, json!({"action":"forget","id":mid}));
+    until(&m, |s| s["role"] == "idle");
+    join(&m);
+    until(&m, |s| s["role"] == "idle" && s["problem"] != "");
+    h.stop();
+    until(&l, |s| s["role"] == "idle");
+    let cfg = Config::load(&h.path).unwrap();
+    assert_eq!(cfg.peers.len(), 1);
+    assert_eq!(cfg.peers[0].id, lid);
+    assert_eq!(cfg.peers[0].side, "left");
+}
+
+#[test]
+fn either_side_can_reset_trust() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let (h, _) = make(dir.path(), "Host", "Windows", 1920, 1080);
+    let (c, _) = make(dir.path(), "Peer", "Linux", 1280, 720);
+    let id = pair(&h, &c, "left");
+    do_it(&h, json!({"action":"forget","id":id}));
+    until(&c, |s| s["role"] == "idle");
+    assert_eq!(pair(&h, &c, "up"), id);
+    c.stop();
+    until(&h, |s| s["devices"][0]["online"] == false);
+    do_it(&c, json!({"action":"forgetHost","addr":IP}));
+    join(&c);
+    let s = until(&h, |s| s["pair"].is_object());
+    let t = until(&c, |s| s["pair"].is_object());
+    assert_eq!(s["pair"]["code"], t["pair"]["code"]);
+    do_it(&c, json!({"action":"reject","code":t["pair"]["code"]}));
+    until(&c, |s| s["role"] == "idle");
+    h.stop()
+}
+
+#[test]
+fn consent_denial_and_changed_identity() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let (h, _) = make(d, "First", "Linux", 1280, 720);
+    let (c, _) = make(d, "Client", "Linux", 1024, 768);
+    for addr in [
+        "0.0.0.0",
+        "1.2.3.4",
+        "224.0.0.1",
+        "::1",
+        "example.com",
+        "10.0.0.1:42",
+    ] {
+        assert!(
+            c.command(Command {
+                action: "join".into(),
+                addr: addr.into(),
+                ..Default::default()
+            })
+            .is_err()
+        )
+    }
+    let p = request(&h, &c, "up");
+    do_it(&h, json!({"action":"reject","code":p["code"]}));
+    until(&c, |s| s["role"] == "idle");
+    until(&h, |s| s["pair"].is_null());
+    assert_eq!(c.state()["hosts"], json!([]));
+    assert_eq!(h.state()["devices"], json!([]));
+    pair(&h, &c, "down");
+    h.stop();
+    until(&c, |s| s["role"] == "idle");
+    let (other, _) = make(d, "Other", "Linux", 1024, 768);
+    do_it(&other, json!({"action":"invite","addr":IP,"side":"right"}));
+    until(&other, |s| s["ready"] == true);
+    join(&c);
+    let s = until(&c, |s| s["role"] == "idle");
+    assert!(s["problem"].as_str().unwrap().contains("身份已更改"));
+    other.stop()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "local browser fixture; invoked by web integration test only"]
+async fn browser_consoles() {
+    let dir = tempdir().unwrap();
+    let mut apps = Vec::new();
+    let mut tasks = tokio::task::JoinSet::new();
+    for (name, os, w, h) in [
+        ("Studio PC", "Windows", 2560, 1440),
+        ("MacBook Pro", "macOS", 1728, 1117),
+        ("DevBox", "Linux", 1920, 1080),
+    ] {
+        let (a, _) = make(dir.path(), name, os, w, h);
+        apps.push(a.clone());
+        let server = Console::bind(a).await.unwrap();
+        println!("CONSOLE {}", server.url);
+        tasks.spawn(server.run());
+    }
+    if std::env::var_os("OMNIARROW_LAYOUT").is_some() {
+        pair(&apps[0], &apps[1], "left");
+        pair(&apps[0], &apps[2], "right");
+    }
+    tokio::time::timeout(Duration::from_secs(120), tasks.join_next())
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap()
+        .unwrap();
+    for a in apps {
+        a.stop()
+    }
+}

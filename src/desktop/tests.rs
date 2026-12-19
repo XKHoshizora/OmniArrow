@@ -1,0 +1,560 @@
+use super::*;
+use tempfile::TempDir;
+
+fn fixture() -> (TempDir, Context, Window) {
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = Context::default();
+    let win = Window::new(
+        crate::app::tests::window_fixture(dir.path()),
+        dir.path().join("window-v1.json"),
+        &ctx,
+    );
+    (dir, ctx, win)
+}
+
+#[test]
+fn previews_need_a_second_local_action_and_are_bound_to_one_connection() {
+    use std::sync::atomic::Ordering;
+    let (_dir, ctx, mut w) = fixture();
+    let d = Device {
+        preview: true,
+        view_invites: true,
+        id: "peer".into(),
+        name: "Studio".into(),
+        os: "macOS".into(),
+        ..Default::default()
+    };
+    let out = Arc::new(crate::router::Outbox::default());
+    let peer = w.app.previews.connect(&d, &out, true).unwrap();
+    click_label(&mut w, &ctx, "设备画面");
+    assert_eq!(w.panel, Panel::Views);
+    click_label(&mut w, &ctx, "桌面壁纸");
+    assert_eq!(w.panel, Panel::Grant(0, Mode::Wallpaper));
+    assert_eq!(peer.info().selected, Mode::Static);
+    click_label(&mut w, &ctx, "取消");
+    click_label(&mut w, &ctx, "Studio  ·  macOS");
+    click_label(&mut w, &ctx, "互看实时屏幕");
+    assert_eq!(w.panel, Panel::Grant(peer.session, Mode::Live));
+    assert!(w.app.previews.confirming.load(Ordering::Acquire));
+    assert!(!w.app.previews.sharing());
+    click_label(&mut w, &ctx, "取消");
+    assert!(!w.app.previews.confirming.load(Ordering::Acquire));
+    click_label(&mut w, &ctx, "互看桌面壁纸");
+    click_label(&mut w, &ctx, "邀请互看壁纸");
+    assert_eq!(w.panel, Panel::Main);
+    assert!(matches!(peer.info().exchange, Exchange::Outgoing(_)));
+    assert_eq!(peer.info().selected, Mode::Static);
+    click_label(&mut w, &ctx, "取消邀请");
+    assert!(!w.app.previews.sharing());
+    let mut request = vec![0, 0, 0, 6, 1, 2, 1];
+    request.extend(123u64.to_le_bytes());
+    peer.receive(&request).unwrap();
+    assert!(!w.app.previews.confirming.load(Ordering::Acquire));
+    click_label(&mut w, &ctx, "查看邀请");
+    assert!(w.app.previews.confirming.load(Ordering::Acquire));
+    click_label(&mut w, &ctx, "拒绝");
+    assert!(!w.app.previews.sharing());
+    request[8] = 2;
+    peer.receive(&request).unwrap();
+    click_label(&mut w, &ctx, "查看邀请");
+    click_label(&mut w, &ctx, "同意互看屏幕");
+    assert!(w.app.previews.sharing());
+    assert_eq!(peer.info().selected, Mode::Live);
+    assert_eq!(peer.info().grant, Mode::Live);
+    assert!(!w.app.previews.confirming.load(Ordering::Acquire));
+    click_label(&mut w, &ctx, "结束互看");
+    assert!(!w.app.previews.sharing());
+    request[8] = 3;
+    peer.receive(&request).unwrap();
+    click_label(&mut w, &ctx, "查看邀请");
+    w.app.previews.disconnect(Some(peer));
+    let next = w.app.previews.connect(&d, &out, true).unwrap();
+    frame(&mut w, &ctx, vec![]);
+    assert_eq!(next.info().grant, Mode::Static);
+    assert!(!w.app.previews.confirming.load(Ordering::Acquire));
+    assert!(!w.path.exists());
+}
+#[test]
+fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
+    use crate::app::tests::{SERIAL, make, pair, router, wait_for};
+    use crate::router::Event::Move;
+    let _guard = SERIAL.lock();
+    let (_dir, hc, mut host) = fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let (guest, input) = make(dir.path(), "Guest", "macOS", 1440, 900);
+    let gc = Context::default();
+    let mut guest = Window::new(guest, dir.path().join("window-v1.json"), &gc);
+    let id = pair(&host.app, &guest.app, "right");
+    let remote = |w: &Window| w.app.previews.all().into_iter().find(|p| p.session != 0);
+    wait_for(|| remote(&host).is_some() && remote(&guest).is_some());
+    let (a, b) = (remote(&host).unwrap(), remote(&guest).unwrap());
+    let matches = |w: &Window, id: &str, mode, rgb: [u8; 3]| {
+        w.pictures.get(id).is_some_and(|(f, _, m)| {
+            *m == mode && f.rgb() == rgb.repeat(crate::preview::W * crate::preview::H)
+        })
+    };
+    // Distinct sources and modes make a stale frame or an accidental self
+    // mirror on the other computer's card observable even with good counters.
+    for (mode, ask, accept, from_host, from_guest) in [
+        (
+            Mode::Wallpaper,
+            "互看桌面壁纸",
+            "同意互看壁纸",
+            [255, 0, 0],
+            [0, 255, 0],
+        ),
+        (
+            Mode::Live,
+            "互看实时屏幕",
+            "同意互看屏幕",
+            [0, 0, 255],
+            [255, 255, 0],
+        ),
+    ] {
+        click_label(&mut host, &hc, "Guest");
+        assert_eq!(host.panel, Panel::Peer(a.session));
+        click_label(&mut host, &hc, ask);
+        click_label(
+            &mut host,
+            &hc,
+            if mode == Mode::Wallpaper {
+                "邀请互看壁纸"
+            } else {
+                "邀请互看屏幕"
+            },
+        );
+        wait_for(|| matches!(b.info().exchange, Exchange::Incoming(_)));
+        frame(&mut host, &hc, vec![]);
+        frame(&mut guest, &gc, vec![]);
+        assert!(host.pictures.is_empty() && guest.pictures.is_empty());
+        click_label(&mut guest, &gc, "查看邀请");
+        click_label(&mut guest, &gc, accept);
+        wait_for(|| {
+            frame(&mut host, &hc, vec![]);
+            frame(&mut guest, &gc, vec![]);
+            a.sample_color(from_host);
+            b.sample_color(from_guest);
+            matches(&host, &id, mode, from_guest)
+                && matches(&guest, &b.device.id, mode, from_host)
+                && matches(&host, LOCAL, mode, from_host)
+                && matches(&guest, LOCAL, mode, from_guest)
+        });
+        for (label, target) in [("鼠标", "mouse"), ("键盘", "keyboard")] {
+            let picture = host.pictures[&id].0.clone();
+            click_label(&mut host, &hc, label);
+            assert_eq!(host.panel, Panel::Target(target));
+            frame(&mut host, &hc, vec![]);
+            assert!(Arc::ptr_eq(&host.pictures[&id].0, &picture));
+            assert!(matches(&host, LOCAL, mode, from_host));
+            assert_eq!(b.info().requested, mode);
+            host.dismiss();
+            frame(&mut host, &hc, vec![]);
+            assert!(Arc::ptr_eq(&host.pictures[&id].0, &picture));
+            let counts = a.counts();
+            assert_eq!(counts["drawn"], counts["rx"]);
+        }
+        let active = a.info().exchange;
+        click_label(&mut host, &hc, "Guest");
+        click_label(&mut host, &hc, ask);
+        assert_eq!(host.panel, Panel::Peer(a.session));
+        assert_eq!(a.info().exchange, active);
+        host.dismiss();
+    }
+    click_label(&mut guest, &gc, "结束互看");
+    wait_for(|| a.info().exchange == Exchange::Idle);
+    frame(&mut host, &hc, vec![]);
+    frame(&mut guest, &gc, vec![]);
+    assert!(host.pictures.is_empty() && guest.pictures.is_empty());
+    assert!(!host.app.previews.sharing() && !guest.app.previews.sharing());
+    click_label(&mut host, &hc, "Guest");
+    click_label(&mut host, &hc, "只看对方");
+    click_label(&mut host, &hc, "请求查看桌面壁纸");
+    wait_for(|| matches!(b.info().exchange, Exchange::Incoming(_)));
+    click_label(&mut guest, &gc, "查看邀请");
+    click_label(&mut guest, &gc, "允许查看我的壁纸");
+    wait_for(|| {
+        frame(&mut host, &hc, vec![]);
+        frame(&mut guest, &gc, vec![]);
+        a.sample_color([255, 0, 0]);
+        b.sample_color([0, 255, 0]);
+        matches(&host, &id, Mode::Wallpaper, [0, 255, 0])
+    });
+    assert!(!host.app.previews.sharing() && guest.app.previews.sharing());
+    assert_eq!(host.pictures.len(), 1);
+    assert!(guest.pictures.is_empty());
+    click_label(&mut host, &hc, "Guest");
+    assert!(host.receive_only);
+    host.dismiss();
+    click_label(&mut host, &hc, "停止查看");
+    wait_for(|| !guest.app.previews.sharing());
+    assert!(router(&host.app).lock().motion(1919, 540, 10, 0));
+    wait_for(|| input.lock().contains(&Move(6, 450)));
+    host.app.stop();
+    wait_for(|| guest.app.snapshot().role == "idle");
+}
+
+#[test]
+fn local_wallpaper_never_grants_a_peer() {
+    let (_dir, ctx, mut w) = fixture();
+    click_label(&mut w, &ctx, "设备画面");
+    click_label(&mut w, &ctx, "桌面壁纸");
+    assert_eq!(w.panel, Panel::Grant(0, Mode::Wallpaper));
+    click_label(&mut w, &ctx, "开启本机预览");
+    let me = w.app.previews.all()[0].clone();
+    assert_eq!(me.info().selected, Mode::Wallpaper);
+    assert!(!w.app.previews.sharing());
+    w.pause_views();
+    assert_eq!(me.info().requested, Mode::Static);
+    assert!(!w.path.exists());
+}
+#[test]
+fn close_defaults_to_ask_and_cancel_never_persists() {
+    let (_dir, ctx, mut w) = fixture();
+    assert_eq!(w.prefs.close, CloseChoice::Ask);
+    w.panel = Panel::Settings;
+    w.close_request(&ctx);
+    assert_eq!(w.panel, Panel::Close);
+    w.remember = true;
+    w.close_request(&ctx);
+    w.dismiss();
+    assert_eq!(w.panel, Panel::Settings);
+    assert!(!w.remember && !w.path.exists() && !w.ending);
+    w.close_request(&ctx);
+    assert_eq!(w.panel, Panel::Close);
+    w.apply_close(CloseChoice::Background, &ctx);
+    assert!(!w.background.get() && !w.ending && !w.path.exists());
+    w.close_request(&ctx);
+    assert_eq!(w.panel, Panel::Close);
+    w.apply_close(CloseChoice::Quit, &ctx);
+    assert!(w.ending && !w.path.exists());
+}
+
+#[test]
+fn remember_reopen_and_restore_ask_without_touching_device_config() {
+    let (dir, ctx, mut w) = fixture();
+    let before = std::fs::read(dir.path().join("Studio")).unwrap();
+    w.tray_available = true;
+    w.close_request(&ctx);
+    w.remember = true;
+    w.apply_close(CloseChoice::Background, &ctx);
+    assert!(w.background.get() && !w.ending);
+    assert_eq!(Preferences::read(&w.path).close, CloseChoice::Background);
+    let (tx, rx) = mpsc::channel();
+    w.events = rx;
+    tx.send(shell::Event::Show).unwrap();
+    w.tick(&ctx);
+    assert!(!w.background.get() && w.panel == Panel::Main);
+    w.close_request(&ctx);
+    assert!(w.background.get() && w.panel == Panel::Main);
+    tx.send(shell::Event::Show).unwrap();
+    w.tick(&ctx);
+    assert!(w.save(Preferences {
+        close: CloseChoice::Ask,
+        dark: true
+    }));
+    w.close_request(&ctx);
+    assert_eq!(w.panel, Panel::Close);
+    w.remember = true;
+    w.apply_close(CloseChoice::Quit, &ctx);
+    let p = Preferences::read(&w.path);
+    assert!(w.ending && p.dark && p.close == CloseChoice::Quit);
+    assert_eq!(before, std::fs::read(dir.path().join("Studio")).unwrap());
+    std::fs::write(&w.path, "bad json").unwrap();
+    assert_eq!(Preferences::read(&w.path).close, CloseChoice::Ask);
+}
+
+fn frame(w: &mut Window, ctx: &Context, events: Vec<Event>) {
+    let input = RawInput {
+        screen_rect: Some(rect(0., 0., 1100., 722.)),
+        events,
+        ..Default::default()
+    };
+    let _ = ctx.run(input, |ctx| w.draw(ctx, &w.app.snapshot()));
+}
+fn click(w: &mut Window, ctx: &Context, pos: Pos2) {
+    frame(w, ctx, vec![Event::PointerMoved(pos)]);
+    for pressed in [true, false] {
+        frame(
+            w,
+            ctx,
+            vec![Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+}
+
+// Select painted labels, so differences in desktop fonts and DPI do not
+// change the hit test. Input stays inside this egui context.
+fn click_label(w: &mut Window, ctx: &Context, name: &str) {
+    for _ in 0..4 {
+        frame(w, ctx, vec![]);
+    }
+    let input = RawInput {
+        screen_rect: Some(rect(0., 0., 1100., 722.)),
+        ..Default::default()
+    };
+    let out = ctx.run(input, |ctx| w.draw(ctx, &w.app.snapshot()));
+    let pos = out
+        .shapes
+        .iter()
+        .rev()
+        .find_map(|shape| {
+            if let Shape::Text(t) = &shape.shape
+                && t.galley.text() == name
+            {
+                return Some(t.pos + t.galley.size() * 0.5);
+            }
+            None
+        })
+        .unwrap_or_else(|| panic!("label missing: {name}"));
+    click(w, ctx, pos);
+}
+
+#[test]
+fn reopening_close_and_settings_never_clips_the_actions() {
+    let (_dir, ctx, mut w) = fixture();
+    w.tray_available = true;
+    let mut s = w.app.snapshot();
+    w.panel = Panel::Settings;
+    for i in 0..8 {
+        let screen = if i % 3 == 0 {
+            rect(0., 0., 840., 568.)
+        } else {
+            rect(0., 0., 1100., 722.)
+        };
+        s.role = if i % 2 == 0 { "receiver" } else { "idle" };
+        let check = |w: &mut Window, names: &[&str]| {
+            for frame in 0..6 {
+                let out = ctx.run(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ctx| w.draw(ctx, &s),
+                );
+                if frame < 3 {
+                    continue;
+                }
+                for &name in names {
+                    assert!(
+                        out.shapes.iter().any(|shape| {
+                            if let Shape::Text(t) = &shape.shape
+                                && t.galley.text() == name
+                            {
+                                let bounds = Rect::from_min_size(t.pos, t.galley.size());
+                                return shape.clip_rect.intersect(screen).contains_rect(bounds);
+                            }
+                            false
+                        }),
+                        "Missing or clipped on opening {i} at {screen:?}: {name}"
+                    );
+                }
+            }
+        };
+        check(&mut w, &["退出 Omni Arrow"]);
+        w.close_request(&ctx);
+        check(&mut w, &["不再询问", "取消", "退出应用", "后台运行"]);
+        w.dismiss();
+        assert_eq!(w.panel, Panel::Settings);
+    }
+}
+
+#[test]
+fn close_dialog_checkbox_only_commits_with_a_choice() {
+    let (_dir, ctx, mut w) = fixture();
+    w.tray_available = true;
+    w.close_request(&ctx);
+    click_label(&mut w, &ctx, "不再询问");
+    assert!(w.remember);
+    click_label(&mut w, &ctx, "取消");
+    assert_eq!(w.panel, Panel::Main);
+    assert!(!w.path.exists() && !w.remember);
+    w.close_request(&ctx);
+    click_label(&mut w, &ctx, "不再询问");
+    click_label(&mut w, &ctx, "后台运行");
+    assert!(w.background.get());
+    assert_eq!(Preferences::read(&w.path).close, CloseChoice::Background);
+    let (tx, rx) = mpsc::channel();
+    w.events = rx;
+    tx.send(shell::Event::Show).unwrap();
+    w.tick(&ctx);
+    w.navigate(Panel::Settings, &w.app.snapshot());
+    click_label(&mut w, &ctx, "后台运行");
+    click_label(&mut w, &ctx, "每次询问");
+    assert_eq!(Preferences::read(&w.path).close, CloseChoice::Ask);
+    w.close_request(&ctx);
+    click_label(&mut w, &ctx, "退出应用");
+    assert!(w.ending);
+    assert_eq!(Preferences::read(&w.path).close, CloseChoice::Ask);
+}
+
+#[test]
+fn background_preserves_a_paired_session_across_reopen() {
+    use crate::app::tests::{SERIAL, wait_for};
+    let _guard = SERIAL.lock();
+    let (_host_dir, hc, mut h) = fixture();
+    let (_peer_dir, pc, mut peer) = fixture();
+    h.tray_available = true;
+    let (tx, rx) = mpsc::channel();
+    h.events = rx;
+    click_label(&mut h, &hc, "添加设备");
+    click_label(&mut h, &hc, "右侧");
+    click_label(&mut h, &hc, "创建邀请");
+    assert_eq!(h.panel, Panel::Waiting);
+    wait_for(|| h.app.snapshot().ready);
+    click_label(&mut peer, &pc, "连接主机");
+    assert_eq!(peer.panel, Panel::Join);
+    peer.join_address = h.app.snapshot().address;
+    click_label(&mut peer, &pc, "连接主机");
+    wait_for(|| h.app.snapshot().pair.is_some() && peer.app.snapshot().pair.is_some());
+    assert_eq!(
+        h.app.snapshot().pair.unwrap().code,
+        peer.app.snapshot().pair.unwrap().code
+    );
+    click_label(&mut peer, &pc, "一致，确认配对");
+    assert!(!peer.app.snapshot().ready);
+    click_label(&mut h, &hc, "一致，确认配对");
+    wait_for(|| peer.app.snapshot().ready && h.app.snapshot().devices.iter().any(|d| d.online));
+    frame(&mut h, &hc, vec![]);
+    assert_eq!(h.panel, Panel::Main);
+    h.close_request(&hc);
+    click_label(&mut h, &hc, "后台运行");
+    assert!(h.background.get() && h.app.snapshot().devices[0].online);
+    assert_eq!(h.app.snapshot().devices[0].side, "right");
+    tx.send(shell::Event::Show).unwrap();
+    h.tick(&hc);
+    assert!(!h.background.get() && peer.app.snapshot().ready);
+    click_label(&mut h, &hc, "停止共享");
+    wait_for(|| h.app.snapshot().role == "idle" && peer.app.snapshot().role == "idle");
+}
+
+#[test]
+fn hidden_receiver_delivers_motion_click_and_keys_in_all_modes() {
+    use crate::app::tests::{SERIAL, make, pair, router, wait_for};
+    use crate::router::Event::{Button, Key, Move};
+    let _guard = SERIAL.lock();
+    let (_host_dir, _hc, host) = fixture();
+    let peer_dir = tempfile::tempdir().unwrap();
+    let (app, events) = make(peer_dir.path(), "Receiver", "macOS", 1280, 720);
+    let ctx = Context::default();
+    let mut peer = Window::new(app, peer_dir.path().join("window-v1.json"), &ctx);
+    peer.tray_available = true;
+    let id = pair(&host.app, &peer.app, "right");
+    peer.close_request(&ctx);
+    click_label(&mut peer, &ctx, "后台运行");
+    let route = router(&host.app);
+    for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+        host.app
+            .command(Command {
+                action: "mode".into(),
+                mode: Some(mode),
+                ..Default::default()
+            })
+            .unwrap();
+        {
+            let mut r = route.lock();
+            assert!(r.motion(1919, 540, 1, 0));
+            assert_eq!(r.focus.mouse, id);
+            assert_eq!(r.focus.keyboard == LOCAL, mode == Follow::Click);
+            if mode == Follow::Click {
+                assert!(!r.input(Key(32, true)));
+                assert!(!r.input(Key(32, false)));
+            }
+            for event in [
+                Button(1, true),
+                Button(1, false),
+                Key(18, true),
+                Key(18, false),
+            ] {
+                assert!(r.input(event));
+            }
+            r.motion(0, 0, -20, 0);
+            assert_eq!(r.focus.mouse, LOCAL);
+            r.home();
+            r.poll();
+        }
+        wait_for(|| events.lock().len() >= 5);
+        assert_eq!(
+            *events.lock(),
+            [
+                Move(6, 360),
+                Button(1, true),
+                Button(1, false),
+                Key(18, true),
+                Key(18, false)
+            ]
+        );
+        events.lock().clear();
+        assert!(peer.background.get() && peer.app.snapshot().ready);
+    }
+    host.app.stop();
+    wait_for(|| peer.app.snapshot().role == "idle");
+}
+
+#[test]
+fn desktop_pointer_changes_all_three_policies_and_the_modal_blocks_clicks() {
+    let (_dir, ctx, mut w) = fixture();
+    for (y, mode) in [
+        (445., Follow::Click),
+        (535., Follow::Always),
+        (350., Follow::Smart),
+    ] {
+        click(&mut w, &ctx, pos2(900., y));
+        assert_eq!(w.app.snapshot().mode, mode);
+    }
+    // The three traffic lights sit on the left on macOS. Other desktops
+    // reserve 138 points on the right for the window controls.
+    let settings = if cfg!(target_os = "macos") {
+        1059.
+    } else {
+        921.
+    };
+    click(&mut w, &ctx, pos2(settings, 34.));
+    assert_eq!(w.panel, Panel::Settings);
+    for _ in 0..4 {
+        frame(&mut w, &ctx, vec![]);
+    }
+    click(&mut w, &ctx, pos2(900., 445.));
+    assert_eq!(w.app.snapshot().mode, Follow::Smart);
+    assert_eq!(w.panel, Panel::Main);
+    frame(&mut w, &ctx, vec![]);
+    click(&mut w, &ctx, pos2(382., 232.));
+    assert_eq!(w.panel, Panel::Add);
+    assert_eq!(w.side, "up");
+    assert_eq!(w.app.snapshot().role, "idle");
+}
+
+#[test]
+fn advanced_networks_fit_small_windows_and_bad_codes_stay_local() {
+    let (_dir, ctx, mut w) = fixture();
+    let mut s = w.app.snapshot();
+    s.addresses = (1..16).map(|i| format!("192.168.{i}.2")).collect();
+    w.panel = Panel::Add;
+    w.side = "right".into();
+    w.network_options = true;
+    let screen = rect(0., 0., 840., 568.);
+    for frame in 0..6 {
+        let out = ctx.run(
+            RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ctx| w.draw(ctx, &s),
+        );
+        if frame < 3 {
+            continue;
+        }
+        for name in ["刷新网络地址", "创建邀请"] {
+            assert!(out.shapes.iter().any(|shape|matches!(&shape.shape,Shape::Text(t) if t.galley.text()==name && shape.clip_rect.intersect(screen).contains_rect(Rect::from_min_size(t.pos,t.galley.size()).expand2(vec2(0.,9.))))),"clipped {name}");
+        }
+    }
+    w.navigate(Panel::Join, &s);
+    w.join_address = "O01 ILL".into();
+    click_label(&mut w, &ctx, "连接主机");
+    assert_eq!(w.panel, Panel::Join);
+    assert_eq!(w.app.snapshot().role, "idle");
+}

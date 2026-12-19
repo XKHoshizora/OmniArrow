@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Omni Arrow
+GenericName=Keyboard and Mouse Sharing
+GenericName[zh_CN]=键鼠共享
+Comment=Share input across computers on your local network
+Comment[zh_CN]=用一套键鼠控制局域网内的多台电脑
+Exec=/usr/bin/omniarrow
+TryExec=/usr/bin/omniarrow
+Icon=omniarrow
+Terminal=false
+StartupNotify=false
+Categories=Utility;Network;

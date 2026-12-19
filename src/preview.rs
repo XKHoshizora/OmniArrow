@@ -1,0 +1,662 @@
+//! Session-scoped, opt-in device thumbnails. No configuration, discovery or HTTP
+//! path can grant permission. A remote request never changes our local grant.
+use crate::router::{Device, Outbox};
+use anyhow::{Result, ensure};
+use parking_lot::Mutex;
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
+    time::{Duration, SystemTime},
+};
+
+#[cfg(any(target_os = "macos", test))]
+mod dynamic_wallpaper;
+mod invites;
+pub use invites::{Exchange, Invite};
+#[cfg(target_os = "linux")]
+#[path = "preview/linux.rs"]
+mod platform;
+#[cfg(windows)]
+#[path = "preview/windows.rs"]
+mod platform;
+#[cfg(target_os = "macos")]
+#[path = "preview/macos.rs"]
+mod platform;
+#[cfg(test)]
+mod tests;
+
+pub const W: usize = 192;
+pub const H: usize = 108;
+const BYTES: usize = W * H * 2;
+const CHUNK: usize = 1920;
+const LEASE: Duration = Duration::from_millis(2800);
+const SECOND: Duration = Duration::from_secs(1);
+const ACK: u8 = 0;
+const PAUSE: u8 = 3;
+const UNAVAILABLE: u8 = 4;
+const UNCHANGED: u8 = 5;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Mode {
+    #[default]
+    Static,
+    Wallpaper,
+    Live,
+}
+impl Mode {
+    fn parse(v: u8) -> Result<Self> {
+        match v {
+            0 => Ok(Self::Static),
+            1 => Ok(Self::Wallpaper),
+            2 => Ok(Self::Live),
+            _ => anyhow::bail!("invalid preview mode"),
+        }
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Static => "默认图",
+            Self::Wallpaper => "桌面壁纸",
+            Self::Live => "实时屏幕",
+        }
+    }
+}
+
+pub struct Frame(pub Vec<u8>);
+impl Frame {
+    pub fn rgb(&self) -> Vec<u8> {
+        self.0
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|v| {
+                let bits = u16::from_le_bytes([v[0], v[1]]);
+                [
+                    ((bits >> 11) * 255 / 31) as u8,
+                    (((bits >> 5) & 63) * 255 / 63) as u8,
+                    ((bits & 31) * 255 / 31) as u8,
+                ]
+            })
+            .collect()
+    }
+}
+
+fn pack(mut pixel: impl FnMut(usize, usize) -> [u8; 3]) -> Frame {
+    let mut data = Vec::with_capacity(BYTES);
+    for y in 0..H {
+        for x in 0..W {
+            let [r, g, b] = pixel(x, y).map(u16::from);
+            data.extend_from_slice(&((r >> 3) << 11 | (g >> 2) << 5 | b >> 3).to_le_bytes());
+        }
+    }
+    Frame(data)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn wallpaper(path: &std::path::Path) -> Option<Frame> {
+    use image::{ImageReader, Limits};
+    if !path.is_absolute() {
+        return None;
+    }
+    #[cfg(windows)]
+    if !matches!(path.components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_)))
+    {
+        return None;
+    }
+    let meta = path.metadata().ok()?;
+    if !meta.is_file() || meta.len() > 40 * 1024 * 1024 {
+        return None;
+    }
+    let mut reader = ImageReader::open(path).ok()?.with_guessed_format().ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(12288);
+    limits.max_image_height = Some(12288);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let img = reader
+        .decode()
+        .ok()?
+        .thumbnail_exact(W as u32, H as u32)
+        .into_rgb8();
+    Some(pack(|x, y| img.get_pixel(x as u32, y as u32).0))
+}
+
+#[derive(Default)]
+pub struct Hub {
+    peers: Mutex<BTreeMap<String, Arc<Peer>>>,
+    pub confirming: AtomicBool,
+}
+impl Hub {
+    pub fn local(&self, d: Device) {
+        let local = Arc::new(Peer {
+            device: d.clone(),
+            session: 0,
+            out: Weak::new(),
+            state: Mutex::default(),
+        });
+        self.peers.lock().insert(d.id, local);
+    }
+    pub fn connect(&self, d: &Device, out: &Arc<Outbox>, enabled: bool) -> Option<Arc<Peer>> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        if !enabled || !d.preview {
+            return None;
+        }
+        let peer = Arc::new(Peer {
+            device: d.clone(),
+            session: NEXT.fetch_add(1, Ordering::Relaxed),
+            out: Arc::downgrade(out),
+            state: Mutex::default(),
+        });
+        self.peers.lock().insert(d.id.clone(), peer.clone());
+        Some(peer)
+    }
+    pub fn disconnect(&self, peer: Option<Arc<Peer>>) {
+        if let Some(peer) = peer {
+            let mut peers = self.peers.lock();
+            if peers
+                .get(&peer.device.id)
+                .is_some_and(|v| v.session == peer.session)
+            {
+                peers.remove(&peer.device.id);
+            }
+            *peer.state.lock() = State {
+                closed: true,
+                ..Default::default()
+            };
+        }
+    }
+    pub fn all(&self) -> Vec<Arc<Peer>> {
+        self.peers.lock().values().cloned().collect()
+    }
+    pub fn drawn(&self, id: &str, frame: &Arc<Frame>) {
+        if let Some(peer) = self.peers.lock().get(id) {
+            let mut s = peer.state.lock();
+            if s.last_drawn != s.rx && s.received.as_ref().is_some_and(|f| Arc::ptr_eq(f, frame)) {
+                s.last_drawn = s.rx;
+                s.drawn += 1;
+            }
+        }
+    }
+    pub fn sharing(&self) -> bool {
+        self.all()
+            .iter()
+            .any(|p| p.session != 0 && p.info().grant != Mode::Static)
+    }
+}
+
+pub struct Peer {
+    pub device: Device,
+    pub session: u64,
+    out: Weak<Outbox>,
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    exchange: Exchange,
+    deadline: Option<std::time::Instant>,
+    message: Option<&'static str>,
+    sent_preview: Option<Arc<Frame>>,
+    rx: u64,
+    tx: u64,
+    drawn: u64,
+    last_drawn: u64,
+    rtt_us: Vec<u64>,
+    handshake_us: Option<u64>,
+    kx: Option<&'static str>,
+    suite: Option<&'static str>,
+    capture_ms: u64,
+    closed: bool,
+    selected: Mode,
+    demand: Mode,
+    grant: Mode,
+    requested: Mode,
+    offered: Mode,
+    last_request: Option<SystemTime>,
+    last_heartbeat: Option<SystemTime>,
+    last_frame: Option<SystemTime>,
+    received: Option<Arc<Frame>>,
+    assembly: Vec<u8>,
+    issue: u8,
+    local_issue: u8,
+    generation: u64,
+    worker: u64,
+    sent: Option<SystemTime>,
+    checked: Option<SystemTime>,
+}
+
+fn recent(t: Option<SystemTime>, max: Duration) -> bool {
+    t.and_then(|t| t.elapsed().ok())
+        .is_some_and(|age| age < max)
+}
+impl State {
+    fn clear(&mut self) {
+        self.received = None;
+        self.last_frame = None;
+        self.assembly.clear();
+        self.issue = ACK;
+    }
+    fn wanted(&self) -> bool {
+        !self.closed
+            && !self.exchange.pending()
+            && self.grant != Mode::Static
+            && self.grant == self.requested
+            && recent(self.last_request, LEASE)
+    }
+    fn status(&self) -> &'static str {
+        if self.demand == Mode::Static {
+            "使用内置图，不接收对方画面"
+        } else if self.offered != self.demand {
+            "等待对方准备画面。"
+        } else if self.issue == PAUSE {
+            "对方已锁屏、息屏或无法确认状态，预览暂停"
+        } else if self.issue == UNAVAILABLE && self.demand == Mode::Wallpaper {
+            "无法读取壁纸，动态壁纸可能没有静态封面"
+        } else if self.issue == UNAVAILABLE {
+            "无法获取画面，请对方检查录屏权限"
+        } else if self.received.is_none() {
+            "等待对方画面，暂时显示默认图"
+        } else if self.demand == Mode::Wallpaper {
+            "只显示壁纸静态图，不含窗口"
+        } else {
+            "实时缩略图 · 每秒最多 1 张"
+        }
+    }
+    fn placeholder(&self) -> Option<&'static str> {
+        if self.selected == Mode::Static || self.received.is_some() {
+            return None;
+        }
+        Some(if self.demand == Mode::Static || self.issue == PAUSE {
+            "已暂停"
+        } else if self.offered != self.selected {
+            "待授权"
+        } else if self.issue == UNAVAILABLE {
+            if self.selected == Mode::Wallpaper {
+                "暂无封面"
+            } else {
+                "暂无画面"
+            }
+        } else {
+            "加载中"
+        })
+    }
+}
+
+pub struct Info {
+    pub exchange: Exchange,
+    pub problem: Option<&'static str>,
+    pub selected: Mode,
+    pub grant: Mode,
+    pub requested: Mode,
+    pub placeholder: Option<&'static str>,
+    pub status: &'static str,
+    pub sending: &'static str,
+}
+
+impl Peer {
+    pub(crate) fn record_handshake(
+        &self,
+        elapsed: Duration,
+        group: &'static str,
+        suite: &'static str,
+    ) {
+        let mut s = self.state.lock();
+        s.handshake_us = Some(elapsed.as_micros() as u64);
+        s.kx = Some(group);
+        s.suite = Some(suite);
+    }
+
+    pub(crate) fn record_rtt(&self, elapsed: Duration) {
+        let mut s = self.state.lock();
+        if !s.closed && s.rtt_us.len() < 32 {
+            s.rtt_us.push(elapsed.as_micros() as u64);
+        }
+    }
+    pub fn counts(&self) -> serde_json::Value {
+        let i = self.info();
+        let mut s = self.state.lock();
+        let samples = std::mem::take(&mut s.rtt_us);
+        serde_json::json!({
+            "rx":s.rx, "tx":s.tx, "drawn":s.drawn, "rtt_us":samples, "capture_ms":s.capture_ms,
+            "handshake_us":s.handshake_us, "kx":s.kx, "suite":s.suite,
+            "selected":s.selected as u8, "requested":i.requested as u8, "grant":s.grant as u8,
+            "status":i.status, "sending":i.sending
+        })
+    }
+    pub fn take_message(&self) -> Option<&'static str> {
+        self.state.lock().message.take()
+    }
+    pub fn info(&self) -> Info {
+        let mut s = self.state.lock();
+        self.expire(&mut s);
+        let sending = if !s.wanted() {
+            "等待对方查看"
+        } else if s.local_issue == PAUSE {
+            "已暂停，无法确认桌面处于解锁状态"
+        } else if s.local_issue == UNAVAILABLE && s.grant == Mode::Wallpaper {
+            "无法读取本机壁纸或静态封面"
+        } else if s.local_issue == UNAVAILABLE {
+            "无法采集，请检查本机录屏权限"
+        } else {
+            "正在发送"
+        };
+        #[cfg(windows)]
+        let sending = if s.grant == Mode::Wallpaper
+            && s.wanted()
+            && matches!(s.local_issue, UNCHANGED | 1)
+            && platform::using_cover()
+        {
+            "正在发送 · Wallpaper Engine 封面"
+        } else {
+            sending
+        };
+        #[cfg(target_os = "macos")]
+        let sending = if s.grant == Mode::Wallpaper
+            && s.wanted()
+            && matches!(s.local_issue, UNCHANGED | 1)
+            && platform::using_cover()
+        {
+            "正在发送 · Dynamic Wallpaper 视频封面"
+        } else {
+            sending
+        };
+        let problem = if s.wanted() && s.local_issue == UNAVAILABLE {
+            Some(if s.grant == Mode::Wallpaper {
+                "本机暂无可用封面"
+            } else {
+                "请检查本机录屏权限"
+            })
+        } else if s.issue == UNAVAILABLE {
+            Some(if s.selected == Mode::Wallpaper {
+                "对方暂无可用封面"
+            } else {
+                "对方暂时无法共享屏幕"
+            })
+        } else if s.issue == PAUSE || s.local_issue == PAUSE {
+            Some("画面已暂停")
+        } else {
+            None
+        };
+        Info {
+            exchange: s.exchange,
+            problem,
+            selected: s.selected,
+            grant: s.grant,
+            requested: if recent(s.last_request, LEASE) {
+                s.requested
+            } else {
+                Mode::Static
+            },
+            placeholder: s.placeholder(),
+            status: if self.session == 0 && s.issue == UNAVAILABLE {
+                if s.selected == Mode::Wallpaper {
+                    "未找到可用的壁纸封面，已显示默认图。"
+                } else {
+                    "本机无法采集屏幕，请检查屏幕录制权限。"
+                }
+            } else if self.session == 0 && s.issue == PAUSE {
+                "本机预览已暂停，请检查屏幕是否已解锁。"
+            } else if self.session == 0 && s.received.is_none() && s.selected != Mode::Static {
+                "正在载入本机画面…"
+            } else {
+                s.status()
+            },
+            sending,
+        }
+    }
+    pub fn select(&self, mode: Mode) {
+        let mut s = self.state.lock();
+        s.selected = mode;
+        self.watch(&mut s, mode);
+    }
+    fn watch(&self, s: &mut State, mode: Mode) {
+        if s.closed {
+            return;
+        }
+        if s.demand != mode {
+            s.demand = mode;
+            s.clear();
+            // Our display demand is independent of the other computer's.
+            // Only reset the outgoing still when the recipient changes
+            // its demand, or the current grant or capture state changes.
+            self.queue(s, ACK, None);
+        } else if mode != Mode::Static && !recent(s.last_heartbeat, SECOND) {
+            self.queue(s, ACK, None);
+        }
+        if !recent(s.last_frame, LEASE) && s.received.is_some() {
+            s.clear()
+        }
+    }
+    pub fn visible(&self, show: bool) -> Option<Arc<Frame>> {
+        let mut s = self.state.lock();
+        let mode = if show { s.selected } else { Mode::Static };
+        self.watch(&mut s, mode);
+        s.received.clone()
+    }
+
+    // Every packet carries current interests. Only the originating device writes
+    // grant, which is bound to this connection and never restored from disk.
+    fn queue(&self, s: &mut State, kind: u8, frame: Option<&Frame>) {
+        if self.session == 0 {
+            // A local-only preview has no network outbox and no remote recipient.
+            if kind == ACK {
+                if s.requested != s.demand {
+                    s.generation += 1;
+                    s.checked = None;
+                    s.sent = None;
+                }
+                s.requested = s.demand;
+                s.offered = s.grant;
+                s.last_heartbeat = Some(SystemTime::now());
+                s.last_request = s.last_heartbeat;
+            } else if matches!(kind, PAUSE | UNAVAILABLE) {
+                s.clear();
+                s.issue = kind;
+            } else {
+                if let Some(frame) = frame {
+                    s.received = Some(Arc::new(Frame(frame.0.clone())));
+                }
+                s.last_frame = Some(SystemTime::now());
+                s.issue = ACK;
+            }
+            return;
+        }
+        let Some(out) = self.out.upgrade() else {
+            return;
+        };
+        let mut q = VecDeque::new();
+        let header = [0, s.demand as u8, s.grant as u8, kind];
+        if let Some(frame) = frame {
+            s.tx += 1;
+            for (n, data) in frame.0.chunks(CHUNK).enumerate() {
+                let mut v = Vec::with_capacity(data.len() + 5);
+                v.extend_from_slice(&header);
+                v.push(n as u8);
+                v.extend_from_slice(data);
+                q.push_back(v);
+            }
+        } else {
+            q.push_back(header.to_vec());
+        }
+        s.last_heartbeat = Some(SystemTime::now());
+        out.pictures(q, matches!(kind, ACK | UNCHANGED) && s.wanted());
+    }
+    pub fn receive(&self, data: &[u8]) -> Result<()> {
+        ensure!(data.len() >= 4 && data[0] == 0, "invalid preview");
+        if data[3] == invites::COMMAND {
+            return self.receive_command(data);
+        }
+        let (want, offer, kind) = (Mode::parse(data[1])?, Mode::parse(data[2])?, data[3]);
+        let mut s = self.state.lock();
+        if s.closed {
+            return Ok(());
+        }
+        if offer != s.offered {
+            s.offered = offer;
+            s.clear();
+        }
+        if s.requested != want || !recent(s.last_request, LEASE) {
+            s.requested = want;
+            s.sent_preview = None;
+            s.generation += 1;
+            s.sent = None;
+            s.checked = None;
+            if s.grant != Mode::Static && s.grant != want {
+                self.queue(&mut s, ACK, None);
+            }
+        }
+        s.last_request = Some(SystemTime::now());
+        if s.demand == Mode::Static || s.demand != s.offered {
+            return Ok(());
+        }
+        if kind == ACK {
+            return Ok(());
+        }
+        if kind == UNCHANGED && s.demand == Mode::Wallpaper && s.received.is_some() {
+            s.last_frame = Some(SystemTime::now());
+            return Ok(());
+        }
+        if kind == PAUSE || kind == UNAVAILABLE {
+            s.clear();
+            s.issue = kind;
+            return Ok(());
+        }
+        if kind != s.demand as u8 || data.len() <= 5 {
+            return Ok(());
+        }
+        let offset = data[4] as usize * CHUNK;
+        if offset == 0 {
+            s.assembly.clear()
+        }
+        if offset != s.assembly.len() || data.len() - 5 != CHUNK.min(BYTES - offset) {
+            s.assembly.clear();
+            return Ok(());
+        }
+        s.assembly.extend_from_slice(&data[5..]);
+        if s.assembly.len() == BYTES {
+            s.rx += 1;
+            s.received = Some(Arc::new(Frame(std::mem::take(&mut s.assembly))));
+            s.last_frame = Some(SystemTime::now());
+            s.issue = ACK;
+        }
+        Ok(())
+    }
+
+    pub fn allow(self: &Arc<Self>, mode: Mode) {
+        let mut s = self.state.lock();
+        // The tray's global revoke must also cancel a pending invitation. It
+        // cannot leave a matching late acceptance capable of starting a view.
+        if self.session != 0 && mode == Mode::Static && self.revoke_invite(&mut s) {
+            return;
+        }
+        self.permit(&mut s, mode);
+    }
+    fn permit(self: &Arc<Self>, s: &mut State, mode: Mode) {
+        if s.closed || s.grant == mode {
+            return;
+        }
+        s.grant = mode;
+        s.sent_preview = None;
+        s.generation += 1;
+        s.sent = None;
+        s.checked = None;
+        s.local_issue = ACK;
+        self.queue(s, ACK, None);
+        if mode == Mode::Static {
+            return;
+        }
+        let weak = Arc::downgrade(self);
+        let permission = s.generation;
+        s.worker = permission;
+        // Unit tests drive step() with synthetic images, never a user's screen.
+        if cfg!(test) {
+            return;
+        }
+        std::thread::spawn(move || {
+            while let Some(peer) = weak.upgrade() {
+                let began = std::time::Instant::now();
+                if !peer.step(permission, platform::unlocked, platform::capture) {
+                    break;
+                }
+                drop(peer);
+                // Include capture time in the polling period. A 150 ms capture
+                // should not turn a 1 s cadence into a 1.15 s cadence.
+                if let Some(rest) = Duration::from_millis(200).checked_sub(began.elapsed()) {
+                    std::thread::sleep(rest);
+                }
+            }
+        });
+    }
+
+    // No GUI or input locks across native capture. Recheck the permission,
+    // subscription and screen state after capture and before queueing.
+    fn step(
+        &self,
+        worker: u64,
+        unlocked: impl Fn() -> bool,
+        capture: impl FnOnce(Mode) -> Option<Frame>,
+    ) -> bool {
+        let (mode, generation, refresh) = {
+            let mut s = self.state.lock();
+            self.expire(&mut s);
+            if s.closed || worker != s.worker || s.grant == Mode::Static {
+                return false;
+            }
+            if !s.wanted() {
+                s.sent = None;
+                s.sent_preview = None;
+                return true;
+            }
+            if recent(s.checked, SECOND) {
+                return true;
+            }
+            s.checked = Some(SystemTime::now());
+            (
+                s.grant,
+                s.generation,
+                s.grant == Mode::Live || !recent(s.sent, Duration::from_secs(30)),
+            )
+        };
+        let start = std::time::Instant::now();
+        let active = unlocked();
+        let frame = if active && refresh {
+            capture(mode)
+        } else {
+            None
+        };
+        let status = if !active || (refresh && !unlocked()) {
+            PAUSE
+        } else if !refresh {
+            UNCHANGED
+        } else if frame.is_none() {
+            UNAVAILABLE
+        } else {
+            mode as u8
+        };
+        let mut s = self.state.lock();
+        if !s.wanted() || s.generation != generation || worker != s.worker {
+            return s.worker == worker;
+        }
+        s.local_issue = status;
+        if matches!(status, PAUSE | UNAVAILABLE) {
+            s.sent = None;
+            s.sent_preview = None;
+            self.queue(&mut s, status, None);
+        } else {
+            if frame.is_some() {
+                s.capture_ms = start.elapsed().as_millis() as u64;
+                s.sent = Some(SystemTime::now())
+            }
+            self.queue(&mut s, status, frame.as_ref());
+            if let Some(frame) = frame
+                && matches!(s.exchange, Exchange::Active(invite) if invite.mutual)
+            {
+                s.sent_preview = Some(Arc::new(frame));
+            }
+        }
+        true
+    }
+}

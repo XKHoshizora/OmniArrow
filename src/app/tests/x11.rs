@@ -1,0 +1,119 @@
+//! Exercise the entire connection with two disposable X servers. This test
+//! must only be invoked by scripts/test-x11.sh, never on a physical display.
+use super::*;
+use std::sync::Arc;
+use x11rb::{
+    connection::Connection,
+    protocol::{Event as XEvent, xproto::*},
+};
+
+#[test]
+#[ignore = "requires two isolated Xvfb displays"]
+fn two_virtual_desktops() {
+    let _guard = SERIAL.lock();
+    let from = std::env::var("OA_TEST_HOST").expect("use scripts/test-x11.sh");
+    let to = std::env::var("OA_TEST_PEER").expect("use scripts/test-x11.sh");
+    assert_ne!(from, to);
+    for display in [&from, &to] {
+        assert!(display.starts_with(':') && display[1..].parse::<u16>().unwrap() >= 90);
+    }
+    let (obs, screen) = x11rb::connect(Some(&to)).unwrap();
+    let root = obs.setup().roots[screen].root;
+    obs.change_window_attributes(
+        root,
+        &ChangeWindowAttributesAux::new()
+            .event_mask(EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE),
+    )
+    .unwrap()
+    .check()
+    .unwrap();
+    let position = || obs.query_pointer(root).unwrap().reply().unwrap();
+    let mut source = native::open_display(Some(&from)).unwrap();
+    source.prepare_receiver().unwrap();
+    let mut send = |e| source.inject(e).unwrap();
+    let dir = tempdir().unwrap();
+    let factory = |name: String| -> Factory { Arc::new(move || native::open_display(Some(&name))) };
+    let h = App::with_desktop(
+        dir.path().join("h"),
+        factory(from.clone()),
+        "Linux",
+        vec![IP.into()],
+    )
+    .unwrap();
+    let c = App::with_desktop(dir.path().join("c"), factory(to), "Linux", vec![IP.into()]).unwrap();
+    let id = pair(&h, &c, "right");
+    let (hc, idx) = x11rb::connect(Some(&from)).unwrap();
+    let home = || {
+        hc.query_pointer(hc.setup().roots[idx].root)
+            .unwrap()
+            .reply()
+            .unwrap()
+    };
+    // Smart mode keeps the local keyboard while browsing on the peer.
+    send(Event::Key(30, true));
+    send(Event::Key(30, false));
+    thread::sleep(Duration::from_millis(30));
+    send(Event::Move(1279, 360));
+    wait_for(|| position().root_x == 6 && position().root_y == 400 && home().root_x == 640);
+    assert_eq!(router(&h).lock().focus.keyboard, LOCAL);
+    send(Event::Move(700, 380));
+    wait_for(|| position().root_x == 66 && position().root_y == 420);
+    send(Event::Button(1, true));
+    wait_for(|| position().mask.contains(KeyButMask::BUTTON1));
+    assert_eq!(router(&h).lock().focus.keyboard, id);
+    send(Event::Button(1, false));
+    wait_for(|| !position().mask.contains(KeyButMask::BUTTON1));
+    send(Event::Wheel(0, 1));
+    wait_for(
+        || matches!(obs.poll_for_event().unwrap(),Some(XEvent::ButtonPress(e)) if e.detail==4),
+    );
+    send(Event::Key(29, true));
+    wait_for(|| position().mask.contains(KeyButMask::CONTROL));
+    send(Event::Key(29, false));
+    wait_for(|| !position().mask.contains(KeyButMask::CONTROL));
+    // Freeze the keyboard on the peer, then return the mouse through the edge.
+    send(Event::Key(87, true));
+    send(Event::Key(87, false));
+    wait_for(|| router(&h).lock().focus.split);
+    send(Event::Move(600, 380));
+    wait_for(|| home().root_x == 1273);
+    assert_eq!(router(&h).lock().focus.keyboard, id);
+    send(Event::Key(88, true));
+    send(Event::Key(88, false));
+    wait_for(|| router(&h).lock().focus.keyboard == LOCAL);
+    do_it(&h, json!({"action":"split","split":false}));
+    // Click-only mode, in both directions, including ungrab on a local click.
+    do_it(&h, json!({"action":"mode","mode":"click"}));
+    send(Event::Move(1279, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 6);
+    assert_eq!(router(&h).lock().focus.keyboard, LOCAL);
+    send(Event::Button(1, true));
+    send(Event::Button(1, false));
+    wait_for(|| router(&h).lock().focus.keyboard == id);
+    send(Event::Move(540, 360));
+    wait_for(|| home().root_x == 1273);
+    assert_eq!(router(&h).lock().focus.keyboard, id);
+    send(Event::Button(1, true));
+    send(Event::Button(1, false));
+    wait_for(|| router(&h).lock().focus.keyboard == LOCAL);
+    do_it(&h, json!({"action":"mode","mode":"always"}));
+    send(Event::Move(1279, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 6);
+    send(Event::Key(29, true));
+    send(Event::Button(1, true));
+    wait_for(|| {
+        position()
+            .mask
+            .contains(KeyButMask::CONTROL | KeyButMask::BUTTON1)
+    });
+    // Simulate a transport loss rather than delivering normal up events.
+    h.stop();
+    wait_for(|| {
+        !position()
+            .mask
+            .intersects(KeyButMask::CONTROL | KeyButMask::BUTTON1)
+    });
+    until(&c, |s| s["role"] == "idle");
+    send(Event::Key(29, false));
+    send(Event::Button(1, false));
+}

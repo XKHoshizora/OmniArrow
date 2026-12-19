@@ -1,0 +1,145 @@
+"""Package a local desktop build after validating its embedded console."""
+import argparse
+from io import BytesIO
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import tomllib
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGETS = {
+    "x86_64-pc-windows-msvc": "windows-x64",
+    "x86_64-pc-windows-gnu": "windows-x64",
+    "x86_64-unknown-linux-gnu": "linux-x64",
+    "aarch64-unknown-linux-gnu": "linux-arm64",
+    "armv7-unknown-linux-gnueabihf": "linux-armv7hf",
+    "aarch64-apple-darwin": "macos-arm64",
+    "x86_64-apple-darwin": "macos-x64",
+}
+
+LINUX_ARCH = {
+    # Debian architecture, ELF class, e_machine
+    "linux-x64": ("amd64", 2, 62),
+    "linux-arm64": ("arm64", 2, 183),
+    "linux-armv7hf": ("armhf", 1, 40),
+}
+
+
+def check_binary(target, binary):
+    label = TARGETS[target]
+    if label in LINUX_ARCH:
+        _, bits, machine = LINUX_ARCH[label]
+        if (len(binary) < 64 or binary[:6] != b"\x7fELF" + bytes([bits, 1])
+                or struct.unpack_from("<H", binary, 18)[0] != machine):
+            raise SystemExit(f"ELF architecture does not match {label}")
+        if bits == 1 and not struct.unpack_from("<I", binary, 36)[0] & 0x400:
+            raise SystemExit("Expected an ARM hard-float binary")
+    elif label.startswith("macos"):
+        cpu = 0x0100000C if label == "macos-arm64" else 0x01000007
+        if binary[:8] != struct.pack("<II", 0xFEEDFACF, cpu):
+            raise SystemExit(f"Mach-O architecture does not match {label}")
+    elif label == "windows-x64":
+        pe = int.from_bytes(binary[60:64], "little")
+        if (binary[:2] != b"MZ" or binary[pe:pe + 6] != b"PE\0\0\x64\x86"
+                or binary[pe + 92:pe + 94] != b"\x02\x00"):
+            raise SystemExit("Expected a Windows x64 GUI executable")
+    ui = ROOT / "web/dist"
+    assets = sorted(f for f in ui.rglob("*") if f.is_file())
+    if ui / "index.html" not in assets:
+        raise SystemExit("Build the console first.")
+    assets.extend(ROOT / "web/dist-native" / name for name in ["symbols.rgba", "brand.rgba", "omniarrow.png"])
+    for asset in assets:
+        if asset.read_bytes() not in binary:
+            raise SystemExit(f"Missing or stale embedded asset: {asset.name}")
+    return len(assets)
+
+
+def debian(dest, version, label, files):
+    arch = LINUX_ARCH[label][0]
+    out = dest / f"omniarrow_{version}_{arch}.deb"
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "package"
+        root.mkdir()
+        root.chmod(0o755)
+
+        def put(name, data, mode=0o644):
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+            path.chmod(mode)
+
+        put("usr/bin/omniarrow", files["omniarrow"], 0o755)
+        put("usr/share/applications/omniarrow.desktop",
+            (ROOT / "scripts/omniarrow.desktop").read_bytes())
+        put("usr/share/icons/hicolor/256x256/apps/omniarrow.png",
+            (ROOT / "web/dist-native/omniarrow.png").read_bytes())
+        put("usr/share/doc/omniarrow/copyright",
+            files["LICENSE"] + b"\n" + files["THIRD-PARTY-NOTICES.txt"])
+        for name, data in files.items():
+            if name.endswith((".md", ".png", "LICENSE")):
+                put("usr/share/doc/omniarrow/" + name, data)
+        control = f"""Package: omniarrow
+Version: {version}
+Architecture: {arch}
+Section: utils
+Priority: optional
+Maintainer: Omni Arrow contributors
+Depends: libc6 (>= 2.28), libgcc-s1 | libgcc1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, fonts-noto-cjk | fonts-wqy-microhei | fonts-droid-fallback
+Description: Share a keyboard and mouse between LAN desktops
+ Host or receive input using a graphical X11 desktop.
+"""
+        put("DEBIAN/control", control.encode())
+        subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, out], check=True)
+
+
+def package(target, path, deb=False):
+    binary = path.read_bytes()
+    asset_count = check_binary(target, binary)
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text("utf-8"))["package"]["version"]
+    dest = ROOT / "dist"
+    dest.mkdir(exist_ok=True)
+    label = TARGETS[target]
+    if deb and label not in LINUX_ARCH:
+        raise SystemExit("Debian packages require a Linux build")
+    name = f"OmniArrow-{version}-{label}"
+    windows = label.startswith("windows")
+    files = {"omniarrow.exe" if windows else "omniarrow": binary}
+    for doc in ["README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md",
+                "docs/README.en.md", "docs/architecture.md", "docs/console.png",
+                "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
+                "docs/connection-code.png", "docs/create-invite.png",
+                "docs/network-options.png", "docs/settings-dark.png",
+                "docs/view-options.png", "docs/view-invitation.png",
+                "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:
+        files[doc] = (ROOT / doc).read_bytes()
+    files["THIRD-PARTY-NOTICES.txt"] = subprocess.check_output(
+        [sys.executable, "-X", "utf8", ROOT / "scripts/notices.py", target], cwd=ROOT
+    )
+    output = dest / (name + (".zip" if windows else ".tar.gz"))
+    if windows:
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            for key, data in files.items():
+                archive.writestr(f"{name}/{key}", data)
+    else:
+        with tarfile.open(output, "w:gz") as archive:
+            for key, data in files.items():
+                info = tarfile.TarInfo(f"{name}/{key}")
+                info.size = len(data)
+                info.mode = 0o755 if key == "omniarrow" else 0o644
+                archive.addfile(info, BytesIO(data))
+    print(f"{output.name}   {output.stat().st_size} bytes   {asset_count} embedded assets verified")
+    if deb:
+        debian(dest, version, label, files)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--deb", action="store_true", help="Also build a Debian desktop package")
+    args = parser.parse_args()
+    package(args.target, args.binary, args.deb)

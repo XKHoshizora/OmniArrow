@@ -1,0 +1,144 @@
+# Omni Arrow
+
+**一套键鼠，跨过屏幕边缘就能操作另一台电脑。** 可以让键盘跟着鼠标走，也可以在 Windows 写代码、用鼠标浏览 Mac 上的文档，把终端留给 Linux。
+
+[English](docs/README.en.md) · [架构与协议](docs/architecture.md) · [测试与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
+
+Omni Arrow 是 Rust 编写的局域网键鼠共享工具。每台电脑都运行同一款程序，分别显示自己的桌面。无需账号、云服务或外接切换器。**0.5.0** 使用六位连接码、混合后量子密钥协商和逐台授权的画面预览。双击打开原生窗口，无需浏览器。
+
+![Omni Arrow 原生窗口，左侧是 DevBox，右侧是 MacBook Pro，主机选中智能跟随](docs/console.png)
+
+上图是 Windows 桌面程序使用三台示例设备的截图。第一次启动只显示本机和四个空位。还可查看[深色外观](docs/desktop-dark.png)和[关闭窗口时的选项](docs/close-window.png)。
+
+## 安装与启动
+
+**升级时请两端一起更新。** 0.5.0 保留已有设备身份和配对记录，无法连接 0.4.x 及更早版本。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/SHA256SUMS.txt)。
+
+| 系统 | 首次安装 | 以后从哪里打开控制台 |
+| --- | --- | --- |
+| Windows x64 | 解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-windows-x64.zip)，双击 `omniarrow.exe`。此版未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
+| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-macos-universal-notarized.dmg)，把 `Omni Arrow.app` 拖到「应用程序」。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
+| Debian、Ubuntu、Raspberry Pi OS 等 | 用系统软件安装器打开对应架构的 `.deb` 文件 | 从应用菜单启动 Omni Arrow |
+| 其他 Linux 发行版 | 解压对应架构的 `.tar.gz`，在图形会话中运行 `./omniarrow` | 再次运行同一程序 |
+
+Windows 托盘和 macOS 菜单栏提供打开窗口、收回键鼠、停止共享和退出操作。
+
+### 关闭窗口
+
+标题栏与操作区合为一行，拖动空白处即可移动窗口。在 Mac 上，点系统绿色按钮进入全屏空间，再点一次回到原窗口。窗口转入后台后，可从程序坞、菜单栏箭头或「应用程序」重新打开。Windows 可从系统托盘恢复窗口。Linux 上的窗口行为取决于窗口管理器。
+
+默认每次点关闭按钮都会询问。选 **后台运行** 可以保留共享和连接。若系统没有可用托盘，窗口会最小化到任务栏。选 **退出应用** 会停止共享并断开设备。点 **取消**、对话框右上角的关闭按钮或按 Esc 都会返回原界面。
+
+勾选 **不再询问** 后，只有选择后台运行或退出才会保存偏好。想重新选择时，打开右上角 **设置 → 关闭窗口时 → 每次询问**。关闭偏好和深色外观保存在设备配置目录的 `window-v1.json`，与配对记录分开。
+
+**Mac 权限** · 在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Omni Arrow。列表里找不到时，点击「＋」并选择「应用程序」里的正式版。只有 Mac 做主机时还需要「输入监控」。如果系统询问是否允许本地网络，请按需授权。授权后从菜单栏退出应用再重新打开。正式 DMG 和 ZIP 已经 Developer ID 签名和 Apple 公证。自行构建的临时签名包可能被 [Apple 的安全检查](https://support.apple.com/zh-cn/102445) 阻止，请保留系统安全设置。
+
+### Linux 选包
+
+按运行的系统选择架构。同一块开发板安装不同系统可能需要不同的包。Debian 系可用 `dpkg --print-architecture` 查询。其他系统可参考 `uname -m`。
+
+| Debian 安装包 | 常见机器类型 | 便携包 |
+| --- | --- | --- |
+| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-x64.tar.gz) |
+| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-arm64.tar.gz) |
+| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-armv7hf.tar.gz) |
+
+**需要 X11 桌面。** 在图形桌面的终端里运行 `echo "$XDG_SESSION_TYPE"`，结果应为 `x11`。若为 `wayland`，此版不支持全局键鼠共享。新版 [Raspberry Pi OS 默认使用 Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11)。仅有 XWayland、无图形桌面的 Lite 系统、ARMv6 均不适用。桌面窗口需要 glibc 2.28 或更高版本、X11 和 OpenGL 图形库以及中文字体，如 Noto Sans CJK。推荐使用系统安装器安装 `.deb` 以获取依赖。
+
+## 第一次连接
+
+1. 在每台电脑上打开 Omni Arrow。连接实体键鼠的电脑是主机，接受控制的电脑是接收端。
+2. 在主机上点 **添加设备**，选择接收端实际所在的方向。也可以直接点布局中的 **＋** 预选方向。点 **创建邀请**，应用自动选择网络。
+3. 在另一台电脑上点右上角 **连接主机**，输入主机的 **六位连接码**，字母大小写均可，空格可省略。也可以粘贴主机的局域网地址。两边显示相同的三组配对码、设备名也符合预期时，在两边确认。邀请和确认各有 90 秒时限。
+4. 拖动设备调整方位，拖到已占用的位置会交换两台设备。也可以点开设备后选方位。每个方向可放一台，最多四台接收端。
+5. 鼠标穿越相应边缘即可进入，沿来时的边缘移回主机。垂直或水平落点按两块屏幕的尺寸比例换算。按住鼠标拖动时不会跨屏。
+
+连接码用于在局域网内找到主机。相同地址的连接码相同，不具有保密或验证身份的作用。若两边配对码不一致或设备陌生，请取消。若自动选择的网络不通，在主机停止共享，重新添加设备，在 **网络选项** 中刷新并选择与另一台电脑相同的网络。主屏本机卡片下方显示当前地址，点击双页图标即可复制。
+
+[创建邀请](docs/create-invite.png) · [查看连接码](docs/connection-code.png) · [手动选择网络](docs/network-options.png) · [设置与外观](docs/settings-dark.png)
+
+再次使用时先在主机点 **启动共享**，接收端主动连接上次的地址。双方仍信任对方时无需再次核对。程序启动时默认停止共享。使用 **停止共享**、**断开连接** 或 **设置 → 退出 Omni Arrow** 结束会话。
+
+首次连接时，若刚在系统弹窗中允许了本地网络访问，请再点一次 **连接主机**。如果仍不可达，检查主机选择的网卡、地址及防火墙对 Omni Arrow 的入站许可。
+
+### 跨屏时光标在哪里
+
+Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留在当前窗口。移回或按 **F12** 可收回指针。Mac 上，后台应用无法保证完全隐藏其他应用的光标。Omni Arrow 会把闲置指针停在主屏底边、避开四角，使用触控板可直接移走。断开共享时，如果指针仍在停靠位置，程序会尝试恢复原位。
+
+## 用壁纸分辨设备
+
+点 **本机屏幕** 或 **设备画面**，第一行仅设置自己的卡片。默认使用内置插画，配对不会打开画面。想看另一台电脑，直接点布局里那台电脑的屏幕。两台电脑都要使用支持互看邀请的原生应用。
+
+| 布局中显示 | 会看到什么 | 资源开销 |
+| --- | --- | --- |
+| 默认图 | 原来的内置插画 | 无画面采集和传输 |
+| 桌面壁纸 | 系统返回的壁纸静态图，不含窗口。动态壁纸可能是封面或系统底图 | 首次发送一张，约每 30 秒重新读取，期间只检查状态 |
+| 实时屏幕 | Windows 和 macOS 主屏幕，Linux 的整个 X11 桌面，可能包含通知和私人内容 | 192 × 108，每秒最多一张，每路约 0.34 Mbps。采集开销因系统、分辨率和设备数量而异 |
+
+1. 在 Windows 点 **Mac 的屏幕 → 互看桌面壁纸 → 邀请互看壁纸**。
+2. Mac 首页会显示发起设备和画面类型。点 **查看邀请**，核对后选 **同意互看壁纸**。双方都会显示彼此的封面。
+3. 想换成实时画面，在任意一端点对方屏幕，选 **互看实时屏幕** 并再次确认。发送新邀请会结束原画面，壁纸授权不能用于查看窗口。Mac 首次使用可能需要 [系统录屏权限](https://support.apple.com/zh-cn/guide/mac-help/mchld6aa7d23/mac)。
+4. 如只需要单向查看，先选 **只看对方** 再选要请求的画面。本机不会发送画面，对方仍需明确允许。邀请两分钟后过期。
+
+**结束互看** 立即结束这一对设备的画面传输，键鼠连接保留。Windows 托盘和 Mac 菜单栏的 **停止发送画面** 会撤回本机对外的画面许可。窗口最小化或转入后台时停止请求画面，仍可按已同意的范围发送。断开连接后要重新同意。画面只在内存中处理，Omni Arrow 不保存截图。
+
+无法读取壁纸时保留默认图，绝不自动切换到截屏。Windows 上，检测到 Wallpaper Engine 时会尝试读取主屏项目声明的本地静态封面，不执行壁纸项目，也不播放视频。没有可用封面就显示默认图。在 macOS 上，Dynamic Wallpaper 运行时，如果系统当前 JPEG 与它的视频目录内的同名 MP4 能严格匹配，会尝试从本地视频选一张细节清晰的静态封面。极暗的视频封面会适度提亮暗部，原文件保持不变。不会遍历素材库。其他动态壁纸可能只提供系统底图。要查看桌面当前状态，请另行选择并授权实时屏幕。Linux 支持常见 GNOME、Cinnamon、MATE 和 Xfce 配置，需要可用的桌面设置工具、`loginctl` 和 X11 屏保状态。检测到锁屏或无法确认会话状态时暂停。系统休眠时无法继续采集，预览超时会恢复默认图。显示器关闭和整机休眠是两种状态，仅关显示器时部分系统可能仍在运行并提供画面。
+
+[本机预览](docs/device-views.png) · [双方互看](docs/view-options.png) · [只看对方](docs/view-oneway.png) · [收到邀请](docs/view-invitation.png) · [卡片示例](docs/view-covers.png)
+
+## 键盘应该跟到哪里
+
+| 模式 | 鼠标跨屏时 | 键盘什么时候跟过去 |
+| --- | --- | --- |
+| **智能跟随**（默认） | 普通移动会一起切换。如果刚刚还在打字，只有鼠标过去 | 跨屏前 0.9 秒内有文字类按键，或仍按着按键时，松开后在目标屏幕左键单击。等待和滚轮都不会改变键盘去向 |
+| **点击跟随** | 只有鼠标过去 | 在目标屏幕左键单击 |
+| **始终同步** | 键鼠一起过去 | 每次成功跨屏时 |
+
+跟随偏好保存在本机。直接从 **键盘** 下拉框选设备会临时固定键盘。之后即使在另一台电脑点击，键盘也留在原处。控制台上的鼠标与键盘图标分别标出当前目标。
+
+- **F11** 固定当前键盘目标。固定期间修改跟随偏好不会转移键盘。再次按下让键盘回到鼠标所在的设备，并恢复所选模式。
+- **F12** 立即把键盘和鼠标都带回主机并解除固定。部分笔记本需同时按 Fn。
+- 切换设备时释放远端按键。断连时，如果断开的设备正接收任一种输入，键鼠一起返回本机。发生网络中断时请给心跳检测约 3 秒。
+- 使用密码、命令行或生产系统前，先确认键盘图标所在设备。需要确定的切换时机时使用点击跟随或固定键盘。
+
+## 系统支持与限制
+
+| 系统 | 接口 | 使用前检查 |
+| --- | --- | --- |
+| Windows x64 | Win32 低级输入钩子、SendInput | 普通桌面会话。权限较高的窗口、系统安全桌面和受保护的快捷键可能无法操作 |
+| macOS 12+，Apple Silicon 和 Intel | Quartz Event Tap、CGEventPost | 接收端需要辅助功能权限。主机还需要输入监控权限。请为「应用程序」里的 Omni Arrow 授权后重启应用。当前使用主显示器逻辑尺寸 |
+| Linux x64、ARM64、ARMv7 硬浮点 | XInput 2.1、XTest、X11 指针和键盘抓取 | 在 X11 图形会话中运行。系统若已占用 F11 或 F12，可能需要调整冲突快捷键 |
+
+已用 Windows 实体键鼠和 Apple Silicon MacBook 测试从 Windows 向右跨屏及返回。Linux ARM 版本使用 QEMU 和双 X11 虚拟桌面测试。不同设备的屏幕布局、输入法和快捷键仍需单独确认。
+
+首版按物理键位传输常用键、修饰键、左右中键和双轴滚轮。Windows 键对应 macOS Command。不同键盘布局、输入法、特殊媒体键、触控板手势和游戏原始输入可能表现不同。未固定键盘时，请先松开 Ctrl、Alt、Shift、Win 等修饰键再移出主机。每台电脑视为一个矩形区域，调整显示分辨率后请重连。远端控制时，主机上可能仍有一个静止的指针。跨电脑文件拖放、视频、音频和剪贴板同步不在当前版本内。
+
+## 网络与配置
+
+主机仅在启用共享后监听所选私有 IPv4 地址的 **TCP 44171**。接收端向主机发起连接。网络需允许设备间通信。请勿做公网端口转发。连接失败时先确认两端版本、所选网络、访客 Wi-Fi 隔离和主机防火墙。
+
+键鼠和预览共用 TLS 1.3 加密连接，每次连接都要求 [X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html) 混合密钥协商，不会自动降级。设备身份仍由 Noise XX 和经典签名认证。六位连接码用于定位主机，首次配对仍需核对两端的三组配对码。详见[安全说明](SECURITY.md#hybrid-key-agreement)和[本版验收记录](https://github.com/XKHoshizora/OmniArrow/blob/v0.5.0/docs/verification-0.5.0.zh-CN.md)。
+
+设备设置保存在用户目录。文件内含设备私钥，请勿发送给其他人。
+
+| 系统 | 文件 |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\OmniArrow\device-v1.json` |
+| macOS | `~/Library/Application Support/OmniArrow/device-v1.json` |
+| Linux | `$XDG_CONFIG_HOME/OmniArrow/device-v1.json`，未设置时使用 `~/.config/OmniArrow/device-v1.json` |
+
+主机点开设备选择 **移除设备**。接收端断开后可在 **设置** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
+
+## 从源码构建
+
+需要 Rust stable（2024 edition）、Node.js 22.12+、npm 和目标平台的 C/C++ 构建工具。AWS-LC 构建可能还需要 CMake 和 NASM，详见[构建说明](CONTRIBUTING.md)。在仓库根目录运行以下命令。
+
+```sh
+npm ci --prefix web
+npm run build --prefix web
+cargo build --release --locked
+```
+
+运行 `target/release/omniarrow`，Windows 使用同名 `.exe`。用 `--config-dir PATH` 指定独立配置目录，用 `--version` 查询版本。仅在显式传入 `--no-open` 时，程序才会启动旧版回环控制台并在终端输出私有链接，请勿分享该链接。发布包已内置界面资源，无需安装 Node.js 或 Rust。
+
+[MIT License](LICENSE)

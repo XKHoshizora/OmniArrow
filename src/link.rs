@@ -1,0 +1,320 @@
+//! One authenticated, ordered connection per peer. The host never accepts
+//! reverse input. A completed Noise handshake alone does not authorize input.
+use crate::{
+    preview::Peer,
+    router::{Device, Event, Outbox, Packet},
+};
+use anyhow::{Context, Result, bail, ensure};
+use parking_lot::Mutex;
+use serde::{Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
+use std::{
+    io::{ErrorKind, Read, Write},
+    net::{Shutdown, TcpStream},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+#[cfg(test)]
+mod tests;
+mod tls;
+
+const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
+const PROTOCOL: &[u8] = b"OmniArrow/LAN/2/TLS13/X25519MLKEM768";
+pub(crate) const KEY_EXCHANGE: &str = "X25519MLKEM768";
+const MAX: usize = 2048;
+const IDLE: Duration = Duration::from_secs(3);
+pub const WAIT: u8 = 0;
+pub const YES: u8 = 1;
+pub const NO: u8 = 2;
+
+pub fn identity() -> Result<[u8; 32]> {
+    snow::Builder::new(PATTERN.parse()?)
+        .generate_keypair()?
+        .private
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("invalid Noise identity"))
+}
+
+fn frame(mut s: &TcpStream, bytes: &[u8]) -> Result<()> {
+    ensure!(bytes.len() <= MAX, "frame too large");
+    let mut packet = [0; MAX + 2];
+    packet[..2].copy_from_slice(&(bytes.len() as u16).to_be_bytes());
+    packet[2..2 + bytes.len()].copy_from_slice(bytes);
+    s.write_all(&packet[..2 + bytes.len()])?;
+    Ok(())
+}
+
+// Limit the entire frame lifetime, including partial reads.
+fn receive<'a>(mut s: &TcpStream, buf: &'a mut [u8; MAX], timeout: Duration) -> Result<&'a [u8]> {
+    let start = Instant::now();
+    let mut need = 2;
+    let mut got = 0;
+    loop {
+        let remaining = timeout
+            .checked_sub(start.elapsed())
+            .context("frame timeout")?;
+        s.set_read_timeout(Some(remaining))?;
+        let n = s.read(&mut buf[got..need])?;
+        ensure!(n != 0, "peer disconnected");
+        got += n;
+        if got == need {
+            if start.elapsed() > timeout {
+                bail!("frame timeout")
+            }
+            if need != 2 {
+                return Ok(&buf[..got]);
+            }
+            need = u16::from_be_bytes([buf[0], buf[1]]) as usize;
+            ensure!((16..=MAX).contains(&need), "invalid frame length");
+            got = 0;
+        }
+    }
+}
+
+pub struct Session {
+    stream: Arc<TcpStream>,
+    channel: tls::Channel,
+    host: bool,
+    measure: bool,
+    handshake: Duration,
+    pub peer: Device,
+    pub code: String,
+}
+
+// This capability is ephemeral and never part of the saved device.
+#[derive(Serialize, serde::Deserialize)]
+struct Introduction {
+    #[serde(flatten)]
+    device: Device,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timing: Option<bool>,
+}
+
+impl Session {
+    pub fn hello(stream: Arc<TcpStream>, key: &[u8; 32], host: bool) -> Result<Self> {
+        stream.set_nodelay(true)?;
+        stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+        let started = Instant::now();
+        // Retain the long-term device identities. Each authenticated Noise
+        // payload binds a fresh TLS public key to this exact pairing. No
+        // device metadata or application data is sent during this phase.
+        let local = tls::ephemeral()?;
+        let builder = snow::Builder::new(PATTERN.parse()?)
+            .prologue(PROTOCOL)?
+            .local_private_key(key)?;
+        let mut hs = if host {
+            builder.build_responder()?
+        } else {
+            builder.build_initiator()?
+        };
+        let (mut input, mut output) = ([0; MAX], [0; MAX]);
+        let mut peer_key = None;
+        for step in 0..3 {
+            if hs.is_my_turn() {
+                let payload = if step == 0 {
+                    PROTOCOL
+                } else {
+                    local.cert[0].as_ref()
+                };
+                let len = hs.write_message(payload, &mut output)?;
+                frame(&stream, &output[..len])?;
+            } else {
+                let n = hs.read_message(receive(&stream, &mut input, IDLE)?, &mut output)?;
+                if step == 0 {
+                    ensure!(&output[..n] == PROTOCOL, "incompatible LAN protocol");
+                } else {
+                    ensure!(n == local.cert[0].len(), "invalid TLS public key length");
+                    peer_key = Some(output[..n].to_vec());
+                }
+            }
+        }
+        ensure!(hs.is_handshake_finished(), "incomplete device handshake");
+        let id = hex::encode(Sha256::digest(
+            hs.get_remote_static().context("missing peer key")?,
+        ));
+        let code = hex::encode_upper(&hs.get_handshake_hash()[..6]);
+        drop(hs);
+        let channel = tls::Channel::connect(
+            &stream,
+            host,
+            local,
+            peer_key.context("missing TLS public key")?,
+        )?;
+        Ok(Self {
+            stream,
+            channel,
+            host,
+            measure: false,
+            handshake: started.elapsed(),
+            peer: Device {
+                id,
+                ..Device::default()
+            },
+            code: format!("{} {} {}", &code[..4], &code[4..8], &code[8..]),
+        })
+    }
+
+    fn send(&self, msg: &impl Serialize) -> Result<()> {
+        self.send_raw(&serde_json::to_vec(msg)?)
+    }
+    fn send_raw(&self, payload: &[u8]) -> Result<()> {
+        self.channel.send(&self.stream, payload)
+    }
+    fn read<T: DeserializeOwned>(&self) -> Result<T> {
+        let mut output = [0; MAX];
+        let n = self.read_payload(&mut output)?;
+        Ok(serde_json::from_slice(&output[..n])?)
+    }
+    fn read_payload(&self, output: &mut [u8; MAX]) -> Result<usize> {
+        self.channel.receive(&self.stream, output)
+    }
+
+    // If either side lost its pin both users must see and compare the code.
+    pub fn introduce(&mut self, me: &Device, known: bool, measure: bool) -> Result<bool> {
+        self.send(&(
+            Introduction {
+                device: me.clone(),
+                timing: measure.then_some(true),
+            },
+            known,
+        ))?;
+        let (intro, peer_knows): (Introduction, bool) = self.read()?;
+        self.measure = measure && intro.timing == Some(true);
+        let mut peer = intro.device;
+        ensure!(peer.valid(), "invalid display");
+        peer.id.clone_from(&self.peer.id);
+        peer.side.clear();
+        peer.online = true;
+        self.peer = peer;
+        Ok(known && peer_knows)
+    }
+
+    pub fn confirm(&self, answer: &AtomicU8, stop: &AtomicBool) -> Result<()> {
+        let (mut sent, mut received) = (false, false);
+        let start = Instant::now();
+        loop {
+            ensure!(!stop.load(Ordering::Acquire), "已停止共享");
+            ensure!(start.elapsed() < Duration::from_secs(90), "配对已超时");
+            match answer.load(Ordering::Acquire) {
+                NO => bail!("配对已取消"),
+                YES if !sent => {
+                    self.send(&"ready")?;
+                    sent = true
+                }
+                _ => {}
+            }
+            if sent && received {
+                return Ok(());
+            }
+            self.stream
+                .set_read_timeout(Some(Duration::from_millis(90)))?;
+            // rustls can already have read the ready frame in the same TCP
+            // read as the introduction. A socket peek alone would miss it.
+            let available = if self.channel.buffered()? {
+                Ok(1)
+            } else {
+                self.stream.peek(&mut [0; 1])
+            };
+            match available {
+                Ok(0) => bail!("对方未接受连接，请确认主机已创建邀请"),
+                Ok(_) if !received => {
+                    ensure!(self.read::<String>()? == "ready", "未收到配对确认");
+                    received = true
+                }
+                Ok(_) => bail!("配对流程无效"),
+                Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    pub fn run(
+        &self,
+        out: &Outbox,
+        view: Option<&Peer>,
+        mut apply: impl FnMut(Event) -> Result<()>,
+    ) -> Result<()> {
+        if self.measure
+            && let Some(peer) = view
+            && let Some((group, suite)) = self.channel.negotiated()
+        {
+            peer.record_handshake(self.handshake, group, suite);
+        }
+        // Diagnostic sessions only, after both users have paired. One fixed
+        // byte each way, carried behind input on the normal encrypted queue.
+        // The clock is local to the host. Neither input nor timestamps travel
+        // in these probes, and there is never more than one in flight.
+        let measure = self.measure && view.is_some();
+        let pending = Mutex::new(None);
+        let done = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let clock = (measure && self.host).then(|| {
+                scope.spawn(|| {
+                    while !done.load(Ordering::Acquire) {
+                        {
+                            let mut since = pending.lock();
+                            if since.is_none() {
+                                *since = Some(Instant::now());
+                                out.view_command(vec![1]);
+                            }
+                        }
+                        // Avoid locking to the 1 Hz capture or OS refresh cadence.
+                        thread::park_timeout(Duration::from_millis(137));
+                    }
+                })
+            });
+            scope.spawn(|| {
+                while let Some(packet) = out.packet() {
+                    let result = match packet {
+                        Packet::Input(e) => self.send(&e),
+                        Packet::Picture(bytes) => self.send_raw(&bytes),
+                    };
+                    if result.is_err() {
+                        break;
+                    }
+                }
+                let _ = self.stream.shutdown(Shutdown::Both);
+            });
+            let mut buf = [0; MAX];
+            let result = (|| loop {
+                let n = self.read_payload(&mut buf)?;
+                if measure && n == 1 {
+                    match (self.host, buf[0]) {
+                        (false, 1) => out.view_command(vec![2]),
+                        (true, 2) => {
+                            let start = pending.lock().take().context("unexpected probe reply")?;
+                            view.context("unexpected diagnostic")?
+                                .record_rtt(start.elapsed());
+                        }
+                        _ => bail!("unexpected diagnostic packet"),
+                    }
+                    continue;
+                }
+                if n > 0 && buf[0] == 0 {
+                    view.context("unexpected preview")?.receive(&buf[..n])?;
+                    continue;
+                }
+                let event: Event = serde_json::from_slice(&buf[..n])?;
+                if event != Event::Ping {
+                    apply(event)?
+                }
+            })();
+            out.close();
+            done.store(true, Ordering::Release);
+            if let Some(clock) = clock {
+                clock.thread().unpark();
+            }
+            result
+        })
+    }
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        let _ = self.stream.shutdown(Shutdown::Both);
+    }
+}
