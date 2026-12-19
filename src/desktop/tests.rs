@@ -288,6 +288,108 @@ fn click(w: &mut Window, ctx: &Context, pos: Pos2) {
     }
 }
 
+#[test]
+fn settings_keep_tabs_refresh_and_footer_fixed_while_the_list_scrolls() {
+    use crate::i18n::{Language, RENDER_LOCALE};
+    for lang in [Language::Zh, Language::En, Language::Ja] {
+        RENDER_LOCALE.set(Some(lang));
+        let (_dir, ctx, mut w) = fixture();
+        assert!(!w.prefs.auto_check && !w.updater.busy());
+        let mut s = w.app.snapshot();
+        s.addresses = (1..=40).map(|n| format!("192.168.{n}.7")).collect();
+        w.panel = Panel::Settings;
+        w.settings_page = SettingsPage::Network;
+        let screen = rect(0., 0., 840., 568.);
+        let mut run = |events| {
+            ctx.run(
+                RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| w.draw(ctx, &s),
+            )
+        };
+        for _ in 0..5 {
+            run(vec![]);
+        }
+        let first = run(vec![]);
+        let locate = |out: &FullOutput, name: &str| {
+            out.shapes.iter().rev().find_map(|shape| {
+                if let Shape::Text(t) = &shape.shape
+                    && t.galley.text() == name
+                {
+                    let r = t.galley.rect.translate(t.pos.to_vec2());
+                    if shape
+                        .clip_rect
+                        .intersect(screen)
+                        .expand(0.5)
+                        .contains_rect(r)
+                    {
+                        return Some(r);
+                    }
+                }
+                None
+            })
+        };
+        let names = [
+            tr!(configure),
+            tr!(address_more),
+            tr!(updates),
+            tr!(refresh),
+            tr!(quit_app),
+        ];
+        let before = names
+            .map(|name| locate(&first, name).unwrap_or_else(|| panic!("{lang:?} missing {name}")));
+        assert!(locate(&first, "192.168.2.7").is_some());
+        let pos = pos2(415., 270.);
+        run(vec![Event::PointerMoved(pos)]);
+        run(vec![Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0., -550.),
+            modifiers: Modifiers::NONE,
+        }]);
+        for _ in 0..35 {
+            run(vec![]);
+        }
+        let end = run(vec![]);
+        for (name, r) in names.into_iter().zip(before) {
+            assert_eq!(locate(&end, name), Some(r), "{lang:?} moved {name}");
+        }
+        assert!(locate(&end, "192.168.2.7").is_none());
+        assert!(s.addresses[5..].iter().any(|a| locate(&end, a).is_some()));
+        RENDER_LOCALE.set(None);
+    }
+}
+
+#[test]
+fn drag_local_on_the_canvas_and_reopen_saved_layout() {
+    let (_dir, ctx, mut w) = fixture();
+    let initial = w.app.snapshot().positions;
+    let from = pos2(380., 390.);
+    let to = from + vec2(88., -60.);
+    for _ in 0..5 {
+        frame(&mut w, &ctx, vec![]);
+    }
+    frame(&mut w, &ctx, vec![Event::PointerMoved(from)]);
+    let press = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&mut w, &ctx, vec![press(from, true)]);
+    frame(&mut w, &ctx, vec![Event::PointerMoved(to)]);
+    assert!(w.drag.is_some());
+    frame(&mut w, &ctx, vec![press(to, false)]);
+    let saved = w.app.snapshot().positions;
+    assert_ne!(saved, initial);
+    assert!(saved[LOCAL].x > 0 && saved[LOCAL].y < 0);
+    assert_eq!(w.panel, Panel::Main);
+    assert!(w.simple("resetLayout"));
+    assert_eq!(w.app.snapshot().positions, initial);
+}
+
 // Select painted labels, so differences in desktop fonts and DPI do not
 // change the hit test. Input stays inside this egui context.
 fn click_label(w: &mut Window, ctx: &Context, name: &str) {

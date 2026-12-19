@@ -14,7 +14,9 @@ export type Device = {
   online: boolean
 }
 export type Mode = 'smart' | 'click' | 'always'
+export type Point = { x: number; y: number }
 export type Status = {
+  positions: Record<string, Point>
   locale: Locale
   language: Language
   mode: Mode
@@ -35,6 +37,7 @@ export type Status = {
 }
 export type Command = {
   action: string
+  position?: Point
   language?: Language
   mode?: Mode
   addr?: string

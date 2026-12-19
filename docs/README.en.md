@@ -10,21 +10,31 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews start off.
 
-In **0.6.1**, online screens stay close even on an ultrawide display. Look for a blue line with gently pulsing dots. When the mouse or keyboard changes computers, a bright dot travels in that direction on the host. A dashed line leads to an empty position or an offline computer. The keyboard icon shows where your next keystroke goes. [Watch the five-second demo](board-demo.gif) with sample devices.
+**0.7.0** lets you move every screen, including your own. A blue link shows a shared edge between connected screens. Its bright dot moves in the direction of a focus change. A dashed line marks an empty position or an offline neighbour. [See the animation](board-demo.gif).
 
-## Download 0.6.1
+## Download 0.7.0
 
-**Update all computers together.** Protocol 3 requires a new device signature. An older version cannot connect. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
+**Update all computers together.** Versions 0.5 and earlier cannot connect to 0.7. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
+
+## Updating in the app
+
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.7.0 manually once. Existing 0.6 pairings and screen positions carry over. Keep the same profile on the same computer.
+
+1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
+2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
+3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
+
+[See the updater](updates.png) · [How updates work](updates.md)
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-armv7hf.tar.gz) |
+| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.7.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Mac permissions.** In System Settings → Privacy & Security, allow Accessibility for the app in Applications. A Mac hosting the keyboard and mouse also needs Input Monitoring. Allow local network access when prompted. Quit from the menu bar and reopen the app. macOS may ask for Screen Recording separately for live previews.
 
@@ -38,11 +48,21 @@ Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/Om
 2. On the computer with the physical keyboard and mouse, choose **On this computer**. This is the host. Select the side where the other computer sits. Leave network selection on automatic and choose **Create invite**.
 3. On the other computer, choose **On the other computer**. Enter the six-character connection code and select **Join host**. Spaces and letter case are optional. You can also paste the host's private IPv4 address.
 4. Check the device names and **all three groups of the pairing code** on the two screens. Select **Codes match · Pair** on both computers only if you recognize the devices and every group matches. Otherwise cancel. The invite and verification each have a 90-second limit. The connection code just locates an address and can repeat.
-5. Release held buttons and keys. If your laptop is on the right, move past the right edge to enter it from the left. Come back across the same edge or press **F12**. Drag screens in the layout to rearrange them. Dropping one onto another swaps their positions. You can place one device on each of four sides.
+5. Release held buttons and keys. If your laptop is on the right, move past the right edge to enter it from the left. Come back across the same edge or press **F12**.
 
 Skipped the guide? Choose **Add device** on the host or **Join host** on the other computer. **Settings → Show quick start** reopens the guide. Next time, first choose **Start sharing** on the host and then select the saved host on the other computer. A known pair reconnects after checking both identities.
 
 Closing the window normally asks what to do. **Run in background** keeps the link active. Reopen from the notification area on Windows, the menu bar on Mac or the taskbar when no tray is available. **Quit** stops sharing. **Don’t ask again** saves a choice when you select background or quit. You can reset it in Settings.
+
+## Arrange your desk
+
+On the host, drag **any screen**, including the host itself. Edges snap together. Drop on another screen’s centre to swap places or press **Esc** to cancel. The direction buttons surround the host in the same order as your desk.
+
+- **Three in a row** — Add two computers on the right. Move through the middle screen to reach the last one. Press **F11** to pin or unpin the keyboard. Press **F12** to return straight home.
+- **Offset screens** — Move through the overlapping part of a shared edge. A corner, a gap or an offline middle computer breaks that route.
+- **Start over** — Use **Arrange screens automatically** beside the layout heading when you have a custom layout. Changing the arrangement returns both inputs to the host.
+
+![A host and two receivers in a row](screen-row.png)
 
 ## Decide where typing goes
 
@@ -69,9 +89,9 @@ Choose **Previews** to change your own card. For another computer, click its scr
 
 The host listens only while sharing, on TCP 44171 at the selected private IPv4 address. Avoid port forwarding. If the connection fails, check that both versions match and the network allows devices to reach one another. Check the firewall for this app on the trusted network. Stop sharing, create another invite and check network options if the host has multiple adapters.
 
-Every connection requires TLS 1.3 with X25519MLKEM768, Noise XX identity checks and an ML-DSA-65 signature from each device. TLS still uses Ed25519. The first comparison binds the signing key to the device. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
+Your connection is encrypted and saved identities are verified each time. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
 
-For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.6.1.zh-CN.md).
+For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.7.0.zh-CN.md).
 
 ## Build from source
 

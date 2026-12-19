@@ -1,5 +1,6 @@
 use crate::{
     config::Config,
+    layout::{self, Position, Positions},
     link::{self, Session},
     native::{self, Desktop, Receiver},
     router::*,
@@ -51,6 +52,7 @@ pub struct Command {
     pub code: String,
     pub side: String,
     pub which: String,
+    pub position: Option<Position>,
     pub split: bool,
     pub mode: Option<Follow>,
 }
@@ -70,6 +72,7 @@ pub struct Snapshot {
     pub locale: crate::i18n::Language,
     pub local: Device,
     pub devices: Vec<Device>,
+    pub positions: Positions,
     pub addresses: Vec<String>,
     pub hosts: Vec<String>,
     pub role: &'static str,
@@ -255,6 +258,7 @@ impl App {
             locale: crate::i18n::current(),
             local: i.local.clone(),
             devices: i.cfg.peers.clone(),
+            positions: i.cfg.positions.clone(),
             addresses: i.addresses.clone(),
             hosts: i.cfg.hosts.keys().cloned().collect(),
             role: "idle",
@@ -345,7 +349,7 @@ impl App {
                 self.commit(&mut i, cfg)?;
                 i.local.name = i.cfg.name.clone();
             }
-            "layout" | "forget" => {
+            "layout" | "resetLayout" | "forget" => {
                 ensure!(
                     i.run
                         .as_ref()
@@ -353,39 +357,53 @@ impl App {
                     tr!(layout_locked)
                 );
                 let mut cfg = i.cfg.clone();
-                let idx = cfg
-                    .peers
-                    .iter()
-                    .position(|d| d.id == c.id)
-                    .context(tr!(device_missing))?;
-                if c.action == "forget" {
+                if c.action == "resetLayout" {
+                    cfg.positions = layout::aligned(&cfg.peers);
+                } else if c.action == "forget" {
+                    let idx = cfg
+                        .peers
+                        .iter()
+                        .position(|d| d.id == c.id)
+                        .context(tr!(device_missing))?;
                     cfg.peers.remove(idx);
+                    cfg.positions.remove(&c.id);
                     cfg.prune_signatures();
                 } else {
-                    ensure!(SIDES.contains(&c.side.as_str()), tr!(invalid_side));
-                    if let Some(other) = cfg.peers.iter().position(|d| d.side == c.side) {
-                        cfg.peers[other].side = cfg.peers[idx].side.clone();
-                    }
-                    cfg.peers[idx].side = c.side;
+                    ensure!(cfg.positions.contains_key(&c.id), tr!(device_missing));
+                    let point = if let Some(position) = c.position {
+                        position
+                    } else {
+                        ensure!(
+                            c.id != LOCAL && SIDES.contains(&c.side.as_str()),
+                            tr!(invalid_side)
+                        );
+                        cfg.positions[LOCAL].step(&c.side)
+                    };
+                    cfg.positions =
+                        layout::place(&cfg.positions, &c.id, point).context(tr!(layout_overlap))?;
+                }
+                ensure!(
+                    layout::valid(&cfg.positions, &cfg.peers),
+                    tr!(layout_overlap)
+                );
+                for d in &mut cfg.peers {
+                    d.side = cfg.positions[LOCAL].direction(cfg.positions[&d.id]).into();
                 }
                 self.commit(&mut i, cfg)?;
-                let layout = i.cfg.peers.clone();
+                let positions = i.cfg.positions.clone();
                 if let Some(r) = &mut i.run {
                     r.invite = None;
                     let mut router = r.live.router.lock();
                     if c.action == "forget" {
                         router.disconnect(&c.id)
                     }
-                    router.layout(&layout);
+                    router.home();
+                    router.positions(positions);
                 }
             }
             "host" | "join" | "invite" => {
                 if c.action == "invite" {
-                    ensure!(
-                        SIDES.contains(&c.side.as_str())
-                            && i.cfg.peers.iter().all(|p| p.side != c.side),
-                        tr!(pick_empty)
-                    );
+                    ensure!(SIDES.contains(&c.side.as_str()), tr!(invalid_side));
                     ensure!(
                         i.run
                             .as_ref()
@@ -661,17 +679,20 @@ impl App {
                 old.online = false;
             } else {
                 ensure!(
-                    cfg.peers
-                        .iter()
-                        .all(|d| d.side != s.peer.side && d.id != *id),
+                    cfg.peers.iter().all(|d| d.id != *id) && SIDES.contains(&s.peer.side.as_str()),
                     tr!(slot_taken)
                 );
+                let point = layout::vacant(&cfg.positions, &s.peer.side);
+                ensure!(point.valid(), tr!(layout_overlap));
+                cfg.positions.insert(id.clone(), point);
                 let mut p = s.peer.clone();
                 p.online = false;
                 cfg.peers.push(p);
             }
             self.commit(&mut i, cfg)?;
-            l.router.lock().connect(s.peer.clone(), out.clone());
+            let mut router = l.router.lock();
+            router.positions(i.cfg.positions.clone());
+            router.connect(s.peer.clone(), out.clone());
         } else {
             if !known || !pinned {
                 cfg.hosts.insert(l.ip.to_string(), id.clone());

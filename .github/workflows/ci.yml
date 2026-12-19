@@ -41,7 +41,7 @@ jobs:
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
       - run: cargo build --release --locked
-      - name: Run two isolated X11 desktops and verify startup
+      - name: Run three isolated X11 desktops and verify startup
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update

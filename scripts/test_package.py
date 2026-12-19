@@ -1,5 +1,6 @@
 """Build-time documentation checks. No user configuration or network access."""
 from pathlib import Path
+import shlex
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -21,6 +22,19 @@ class DocumentationTests(unittest.TestCase):
                 with self.subTest(name=name, link=link):
                     self.assertIn(f"]({link})", page)
         self.assertIn(b"/blob/v1.2.3/docs/verification-", files["README.md"])
+        self.assertIn(b"](docs/screen-row.png)", files["README.md"])
+        self.assertIn(b"](docs/updates.md)", files["README.md"])
+        self.assertIn(b"](updates.png)", files["docs/updates.md"])
+        self.assertIn(b"/blob/v1.2.3/src/update/public-key.hex", files["docs/updates.md"])
+
+    def test_checksum_examples_match_the_download_names(self):
+        page = (package.ROOT / "docs/troubleshooting.md").read_text(encoding="utf-8")
+        blocks = page.split("\n## 中文")[0].split("```sh\n")[1:]
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            checksum, lookup = block.split("```", 1)[0].strip().splitlines()
+            archive = shlex.split(checksum)[-1]
+            self.assertEqual(shlex.split(lookup), ["grep", "-F", f"  {archive}", "SHA256SUMS.txt"])
 
     def test_debian_payload_includes_the_same_offline_assets(self):
         docs = package.documentation("1.2.3")
@@ -29,6 +43,8 @@ class DocumentationTests(unittest.TestCase):
         def inspect(args, check):
             self.assertTrue(check)
             root = Path(args[-2])
+            control = (root / "DEBIAN/control").read_text(encoding="utf-8")
+            self.assertIn("Recommends: xdg-utils,", control)
             offline = root / "usr/share/doc/omniarrow"
             for name, expected in docs.items():
                 self.assertEqual((offline / name).read_bytes(), expected, name)

@@ -128,6 +128,17 @@ impl Window {
                 });
             }
         }
+        if scene.contains("row") {
+            for d in &mut s.devices {
+                d.side = "right".into();
+            }
+        }
+        s.positions = crate::layout::aligned(&s.devices);
+        if scene.contains("stagger")
+            && let Some(at) = s.positions.get_mut("demo0")
+        {
+            at.y = 385;
+        }
         if scene.contains("receiver") && !s.devices.is_empty() {
             s.role = "receiver";
             s.controller = Some(s.devices.remove(0));
@@ -154,7 +165,13 @@ impl Window {
         self.network_options = scene.contains("advanced");
         self.receive_only = scene.contains("oneway");
         let remote = self.app.previews.all().into_iter().find(|p| p.session != 0);
-        self.settings_network = scene.contains("nettab");
+        self.settings_page = if scene.contains("nettab") {
+            SettingsPage::Network
+        } else if scene.contains("updatetab") {
+            SettingsPage::Updates
+        } else {
+            SettingsPage::General
+        };
         self.guided = scene.contains("guided");
         self.panel = if scene.contains("welcome") {
             Panel::Welcome

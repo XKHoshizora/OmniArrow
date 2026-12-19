@@ -278,7 +278,7 @@ impl Window {
             col,
         );
         if connected {
-            let hint = tr!(security_tip, crate::link::KEY_EXCHANGE);
+            let hint = tr!(security_tip);
             let encryption = Rect::from_min_max(pos2(21., y - 14.), pos2(t.right() + 6., y + 14.));
             if target(
                 ui,
@@ -292,7 +292,7 @@ impl Window {
             .clicked()
             {
                 self.navigate(Panel::Settings, s);
-                self.settings_network = true;
+                self.settings_page = SettingsPage::Network;
             }
         }
         let left = t.right() + 18.;
@@ -331,7 +331,7 @@ impl Window {
         .clicked()
         {
             self.navigate(Panel::Settings, s);
-            self.settings_network = true;
+            self.settings_page = SettingsPage::Network;
         }
         if s.role == "receiver" {
             return;

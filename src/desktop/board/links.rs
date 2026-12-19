@@ -118,18 +118,25 @@ pub(super) fn dashed(c: &Painter, a: Pos2, b: Pos2, p: Palette) {
 
 #[derive(Clone, Copy, Default)]
 struct Flow {
-    last: Option<u8>,
+    // Mouse and keyboard ownership at both ends of this particular seam.
+    last: Option<(u8, u8)>,
     pulse: Option<(f64, bool)>,
 }
 
 impl Flow {
-    fn step(&mut self, now: f64, inputs: Option<u8>, motion: bool) -> Option<f32> {
+    fn step(&mut self, now: f64, inputs: Option<(u8, u8)>, motion: bool) -> Option<f32> {
         if !motion || inputs.is_none() {
             self.pulse = None;
         } else if let (Some(old), Some(new)) = (self.last, inputs)
             && old != new
         {
-            self.pulse = Some((now, new & !old != 0));
+            self.pulse = if old.0 & new.1 != 0 {
+                Some((now, true))
+            } else if old.1 & new.0 != 0 {
+                Some((now, false))
+            } else {
+                None
+            };
         }
         self.last = inputs;
         let (start, outward) = self.pulse?;
@@ -153,21 +160,31 @@ pub(super) struct Links<'a> {
 
 impl Links<'_> {
     pub fn draw(&self, a: Pos2, b: Pos2, peer: &Device, s: &Snapshot) {
+        self.between(a, b, &s.local, peer, s)
+    }
+
+    pub fn between(&self, a: Pos2, b: Pos2, source: &Device, peer: &Device, s: &Snapshot) {
         let c = self.canvas;
         let p = self.palette;
         let ctx = c.ctx();
         let (now, visible) = ctx.input(|i| (i.time, i.viewport().minimized != Some(true)));
         let motion = self.animate && visible && ctx.style().animation_time > 0.;
-        let online = s.ready && (peer.online || s.role == "receiver");
-        let inputs = if s.role == "receiver" {
-            0
-        } else {
-            u8::from(s.focus.mouse == peer.id) | (u8::from(s.focus.keyboard == peer.id) << 1)
+        let online = s.ready
+            && ((peer.online && (source.id == LOCAL || source.online)) || s.role == "receiver");
+        let inputs_on = |id: &str| {
+            if s.role == "receiver" {
+                return 0;
+            }
+            u8::from(s.focus.mouse == id) | (u8::from(s.focus.keyboard == id) << 1)
         };
-        let id = Id::new(("board-link", s.role, &peer.id));
+        let inputs = inputs_on(&peer.id);
+        let id = Id::new(("board-link", s.role, &source.id, &peer.id));
         let phase = ctx.data_mut(|d| {
-            d.get_temp_mut_or_default::<Flow>(id)
-                .step(now, online.then_some(inputs), motion)
+            d.get_temp_mut_or_default::<Flow>(id).step(
+                now,
+                online.then_some((inputs_on(&source.id), inputs)),
+                motion,
+            )
         });
         if !online {
             dashed(c, a, b, p);
@@ -337,6 +354,16 @@ mod tests {
         assert_eq!(pulse(2., &s), 58.);
         assert!(pulse(2.42, &s) < 7.);
         assert_eq!(frame(2.5, &s, true).len(), 6);
+        // In a row A—B—C the move B → C must never look like B → A
+        // on the first link, including when a device sits on several edges.
+        s.focus.mouse.clone_from(&peer.id);
+        assert_eq!(pulse(2.51, &s), 6.);
+        s.focus.mouse = "third-screen".into();
+        assert_eq!(frame(2.70, &s, true).len(), 6);
+        s.focus.mouse.clone_from(&peer.id);
+        assert_eq!(frame(2.75, &s, true).len(), 6);
+        s.focus.mouse = LOCAL.into();
+        assert_eq!(pulse(2.8, &s), 58.);
         ctx.style_mut(|style| style.animation_time = 0.);
         s.focus.keyboard.clone_from(&peer.id);
         let still = frame(3., &s, true);
@@ -351,18 +378,18 @@ mod tests {
     #[test]
     fn only_focus_changes_request_a_fast_pulse() {
         let mut f = Flow::default();
-        assert_eq!(f.step(1., Some(0), true), None);
-        assert_eq!(f.step(2., Some(1), true), Some(0.));
-        assert!(f.step(2.15, Some(1), true).unwrap() > 0.);
+        assert_eq!(f.step(1., Some((3, 0)), true), None);
+        assert_eq!(f.step(2., Some((2, 1)), true), Some(0.));
+        assert!(f.step(2.15, Some((2, 1)), true).unwrap() > 0.);
         // A second device can acquire the keyboard independently of the mouse.
-        assert_eq!(f.step(2.2, Some(3), true), Some(0.));
-        assert_eq!(f.step(2.4, Some(2), true), Some(1.));
-        assert!(f.step(2.5, Some(2), true).unwrap() < 1.);
-        assert_eq!(f.step(3., Some(2), true), None);
-        assert_eq!(f.step(4., Some(0), false), None);
-        assert_eq!(f.step(5., Some(0), true), None);
-        assert_eq!(f.step(6., Some(3), true), Some(0.));
+        assert_eq!(f.step(2.2, Some((0, 3)), true), Some(0.));
+        assert_eq!(f.step(2.4, Some((1, 2)), true), Some(1.));
+        assert!(f.step(2.5, Some((1, 2)), true).unwrap() < 1.);
+        assert_eq!(f.step(3., Some((1, 2)), true), None);
+        assert_eq!(f.step(4., Some((3, 0)), false), None);
+        assert_eq!(f.step(5., Some((3, 0)), true), None);
+        assert_eq!(f.step(6., Some((0, 3)), true), Some(0.));
         assert_eq!(f.step(6.1, None, true), None);
-        assert_eq!(f.step(7., Some(0), true), None);
+        assert_eq!(f.step(7., Some((3, 0)), true), None);
     }
 }

@@ -339,3 +339,49 @@ async fn browser_consoles() {
         a.stop()
     }
 }
+
+#[test]
+fn layout_persists_a_row_across_reconnect_and_rejects_overlaps_without_mutation() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let (h, _) = make(dir.path(), "Main", "Windows", 1920, 1080);
+    let (m, _) = make(dir.path(), "First", "macOS", 1280, 720);
+    let (l, _) = make(dir.path(), "Second", "Linux", 1920, 1080);
+    let mid = pair(&h, &m, "right");
+    let lid = pair(&h, &l, "right");
+    let row = h.snapshot().positions;
+    assert_eq!(row[&mid].x, 1000);
+    assert_eq!(row[&lid].x, 2000);
+    let r = router(&h);
+    assert!(r.lock().motion(1919, 20, 12, 0));
+    r.lock().motion(0, 0, 1800, 0);
+    assert_eq!(r.lock().focus.mouse, lid);
+    do_it(
+        &h,
+        json!({"action":"layout","id":LOCAL,"position":{"x":1000,"y":0}}),
+    );
+    let updated = h.snapshot().positions;
+    assert_eq!(updated[LOCAL].x, 1000);
+    assert_eq!(updated[&mid].x, 0);
+    assert_eq!(r.lock().focus.mouse, LOCAL);
+    assert!(
+        h.command(Command {
+            action: "layout".into(),
+            id: LOCAL.into(),
+            position: Some(Position { x: 500, y: 0 }),
+            ..Default::default()
+        })
+        .is_err()
+    );
+    assert_eq!(Config::load(&h.path).unwrap().positions, updated);
+    m.stop();
+    until(&h, |s| s["devices"][0]["online"] == false);
+    join(&m);
+    until(&h, |s| s["devices"][0]["online"] == true);
+    assert_eq!(h.snapshot().positions, updated);
+    do_it(&h, json!({"action":"resetLayout"}));
+    assert_eq!(h.snapshot().positions[LOCAL], Position::default());
+    h.stop();
+    m.stop();
+    l.stop();
+}

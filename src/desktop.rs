@@ -26,6 +26,7 @@ mod preview;
 mod shell;
 #[cfg(test)]
 mod tests;
+mod updates;
 mod views;
 mod welcome;
 #[cfg(windows)]
@@ -46,6 +47,8 @@ struct Preferences {
     close: CloseChoice,
     dark: bool,
     guide_done: bool,
+    auto_check: bool,
+    last_check: u64,
 }
 impl Preferences {
     fn read(path: &Path) -> Self {
@@ -64,6 +67,12 @@ impl Preferences {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+enum SettingsPage {
+    General,
+    Network,
+    Updates,
+}
 #[derive(Clone, Debug, PartialEq)]
 enum Panel {
     Main,
@@ -100,14 +109,16 @@ struct Window {
     name: String,
     address: String,
     network_options: bool,
-    settings_network: bool,
+    settings_page: SettingsPage,
+    updater: crate::update::Updater,
+    auto_attempted: bool,
     guided: bool,
     guiding_connection: bool,
     receive_only: bool,
     join_address: String,
     side: String,
     error: String,
-    drag: Option<String>,
+    drag: Option<(String, Vec2)>,
     notice: Option<(String, f64)>,
     ending: bool,
     background: Rc<Cell<bool>>,
@@ -192,7 +203,9 @@ impl Window {
             name: String::new(),
             address: String::new(),
             network_options: false,
-            settings_network: false,
+            settings_page: SettingsPage::General,
+            updater: Default::default(),
+            auto_attempted: false,
             guided: false,
             guiding_connection: false,
             receive_only: false,
@@ -269,12 +282,12 @@ impl Window {
         match &panel {
             Panel::Settings => {
                 self.name = s.local.name.clone();
-                self.settings_network = false;
+                self.settings_page = SettingsPage::General;
             }
             Panel::Join => self.join_address.clear(),
 
-            Panel::Add if self.side.is_empty() || s.devices.iter().any(|d| d.side == self.side) => {
-                self.side = free_side(s).unwrap_or_default().to_string();
+            Panel::Add if self.side.is_empty() => {
+                self.side = preferred_side(s).to_string();
             }
             _ => {}
         }
@@ -361,6 +374,13 @@ impl Window {
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
     fn tick(&mut self, ctx: &Context) {
+        self.update_tick(ctx);
+        if matches!(self.updater.state, crate::update::State::Installing) && !self.ending {
+            if ctx.input(|i| i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            }
+            return;
+        }
         while let Ok(event) = self.events.try_recv() {
             match event {
                 shell::Event::Show => {
@@ -410,6 +430,31 @@ impl Window {
         }
     }
     fn draw(&mut self, ctx: &Context, s: &Snapshot) {
+        if matches!(self.updater.state, crate::update::State::Installing) {
+            let p = Palette::new(self.prefs.dark);
+            CentralPanel::default()
+                .frame(Frame::NONE.fill(p.surface))
+                .show(ctx, |ui| {
+                    let at = ui.max_rect().center();
+                    icon(
+                        ui.painter(),
+                        Glyph::Refresh,
+                        at - vec2(0., 25.),
+                        32.,
+                        p.blue,
+                    );
+                    text(
+                        ui.painter(),
+                        at + vec2(0., 21.),
+                        Align2::CENTER_CENTER,
+                        tr!(update_progress),
+                        16.,
+                        true,
+                        p.ink,
+                    );
+                });
+            return;
+        }
         self.sync_panel(s);
         self.first_connection_hint(ctx, s);
         self.refresh_views(ctx);
@@ -457,10 +502,15 @@ impl eframe::App for Window {
         }
     }
 }
-fn free_side(s: &Snapshot) -> Option<&'static str> {
+fn preferred_side(s: &Snapshot) -> &'static str {
     ["right", "left", "up", "down"]
         .into_iter()
-        .find(|side| !s.devices.iter().any(|d| d.side == *side))
+        .find(|side| {
+            !s.positions
+                .values()
+                .any(|p| p.overlaps(s.positions[LOCAL].step(side)))
+        })
+        .unwrap_or("right")
 }
 fn direction(s: &str) -> &'static str {
     match s {

@@ -93,7 +93,7 @@ Section: utils
 Priority: optional
 Maintainer: Omni Arrow contributors
 Depends: libc6 (>= 2.28), libgcc-s1 | libgcc1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1
-Recommends: fonts-noto-cjk | fonts-wqy-microhei | fonts-droid-fallback
+Recommends: xdg-utils, fonts-noto-cjk | fonts-wqy-microhei | fonts-droid-fallback
 Description: Share a keyboard and mouse between LAN desktops
  Host or receive input using a graphical X11 desktop.
 """
@@ -127,11 +127,11 @@ def documentation(version):
                 "docs/quick-start.en.md", "docs/quick-start.zh-Hans.md", "docs/quick-start.ja.md",
                 "docs/guide.zh.png", "docs/guide.en.png", "docs/guide.ja.png", "docs/console.png",
                 "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",
-                "docs/macos-release.zh-CN.md",
+                "docs/macos-release.zh-CN.md", "docs/updates.md", "docs/updates.png", "docs/screen-row.png",
                 "locales/README.md", "locales/fonts/OFL.txt",
                 "docs/board-demo.gif", "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
                 "docs/connection-code.png", "docs/create-invite.png",
-                "docs/network-options.png", "docs/settings-dark.png",
+                "docs/network-options.png", "docs/settings-dark.png", "docs/network.png", "docs/tray.png",
                 "docs/view-options.png", "docs/view-invitation.png",
                 "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:
         files[doc] = (ROOT / doc).read_bytes()

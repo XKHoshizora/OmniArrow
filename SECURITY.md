@@ -4,7 +4,7 @@ Treat the controlling computer as having the same power as a person at your keyb
 
 ## Hybrid key agreement
 
-Omni Arrow 0.6.x requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
+Omni Arrow 0.7.x requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
 
 The [device handshake](src/link.rs) keeps the existing Noise XX identity and three-group pairing check. It binds a fresh Ed25519 public key for each endpoint to that handshake. Both TLS peers require the exact [raw public key](https://www.rfc-editor.org/rfc/rfc7250.html) from the other device and verify its TLS signature. There is no general-purpose certificate authority or DNS trust on this connection.
 
@@ -12,7 +12,7 @@ The [device handshake](src/link.rs) keeps the existing Noise XX identity and thr
 
 Both devices also have a persistent **ML-DSA-65** signing key, independent of the Noise key. Before any names, layout, input or preview data are exchanged, each peer verifies a role-specific [device proof](src/link/device.rs) made with [AWS-LC](https://docs.rs/aws-lc-rs/latest/aws_lc_rs/signature/index.html). The proof binds the Noise handshake, the [TLS exporter](https://www.rfc-editor.org/rfc/rfc9266.html), the protocol version and both ordered ML-DSA public keys. Both sides compare a short code derived from this same transcript, then pin both identities. Each connection requires both proofs and both saved identities for unattended recognition. A changed signing key for a known device is rejected.
 
-Version 0.5 stored only the Noise identity. The first run of 0.6 copies the previous layout and identity, creates a new signing key and requires a fresh comparison on both devices. A previous approval cannot authenticate a new key. A failed or declined comparison does not enroll that key. Existing preview permissions never carry over. The on-disk migration leaves the old file intact. Upgrade all computers together.
+Version 0.5 stored only the Noise identity. The first run of 0.6 or newer copies the previous layout and identity, creates a new signing key and requires a fresh comparison on both devices. A previous approval cannot authenticate a new key. A failed or declined comparison does not enroll that key. Existing preview permissions never carry over. The on-disk migration leaves the old file intact. Upgrade all computers together.
 
 [ML-DSA](https://csrc.nist.gov/pubs/fips/204/final) is used at the application layer. Noise X25519 and TLS Ed25519 operations still run. The operating system's publisher signatures are separate. The combined protocol is specific to Omni Arrow and has not been independently audited. The project makes no claim of FIPS validation or protection from a compromised endpoint.
 
@@ -39,6 +39,10 @@ Every connection starts with built-in art. In the native app each sender must co
 An approved sender can keep sending while its own window is hidden. Revoke access with **停止发送** or the tray or menu bar action **停止发送画面**. Disconnecting also clears the grant. F12 changes input focus only. Stale thumbnails expire. Lock checks depend on the operating system and desktop environment. Close previews before sensitive work even if the monitor is off. A recipient can retain anything already received.
 
 There is no input history feature, telemetry service, remote shell or shared clipboard protocol. The UI can copy the host IP at the user's request. The application cannot protect a compromised endpoint, a malicious local process with the user's permissions, or input entered on a deliberately trusted but unsafe machine. An unexpected process crash can interrupt normal key cleanup. The protocol and binaries have not undergone an independent security audit.
+
+## Application updates
+
+The native app contacts GitHub Releases when a user checks for updates or opts into daily checks. Downloading and activating a release require separate confirmation. The client accepts only verified metadata signed by the dedicated publisher key and verifies the exact file length and SHA-256 digest before activation. The host and its peers cannot trigger installation on another device. This distribution signature is independent of LAN authentication, Apple Developer ID and Windows Authenticode. The portable Windows executable is not Authenticode-signed. Check the origin of a first install separately. See [updating and signing](docs/updates.md).
 
 ## Reporting
 

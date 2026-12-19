@@ -4,32 +4,38 @@
 
 Use one keyboard and mouse across **Windows, macOS and Linux** computers on the same LAN. Move the pointer past a screen edge to switch computers. Keep typing in your editor on Windows while you scroll through documentation on a Mac, or let the keyboard follow the pointer.
 
-[Download 0.6.1](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1) · [Quick start](docs/quick-start.en.md) · [User guide](docs/README.en.md) · [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md)
+[Download 0.7.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.7.0) · [Quick start](docs/quick-start.en.md) · [User guide](docs/README.en.md) · [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md)
 
 ![Omni Arrow with a Windows host between a Linux desktop and a Mac. The mouse and keyboard are on the host.](docs/console.en.png)
 
 Install the same native Rust app on each computer. Each one keeps its own desktop and apps. You can use it without an account, cloud service or browser. The screenshot shows sample devices. Sharing and previews are off until you turn them on.
 
-In **0.6.1**, online screens stay close even on an ultrawide display. Look for a blue line with gently pulsing dots. When the mouse or keyboard changes computers, a bright dot travels in that direction on the host. A dashed line leads to an empty position or an offline computer. The keyboard icon shows where your next keystroke goes. [Watch a five-second demo](docs/board-demo.gif) with sample devices.
+**0.7.0** lets you drag the host as well as the other screens. Snap them into a row, stagger them or swap two positions. The blue line shows where the pointer can cross. A moving dot follows a change in focus and a dashed line marks an empty position or an offline neighbour. [Watch a five-second demo](docs/board-demo.gif) with sample devices.
 
 ## Install
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-armv7hf.tar.gz) |
+| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-armv7hf.tar.gz) |
 
-Compare your download with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/SHA256SUMS.txt). See the [platform commands](docs/troubleshooting.md#checksums) for Windows, macOS and Linux.
+Compare your download with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/SHA256SUMS.txt). See the [platform commands](docs/troubleshooting.md#checksums) for Windows, macOS and Linux.
 
 - **Mac** · Grant Accessibility to the copy in Applications. If the keyboard and mouse are attached to that Mac, also grant Input Monitoring. Quit and reopen Omni Arrow after granting access. Live previews may require Screen Recording separately.
 - **Linux** · Choose the package for your installed operating system. On Debian, Ubuntu or Raspberry Pi OS, check `dpkg --print-architecture`. Open the matching `.deb` in the software installer or extract the archive and run `./omniarrow`. You need a graphical X11 session, XInput 2.1, XTest, OpenGL and glibc 2.28 or later. Wayland, XWayland alone and headless systems are unsupported.
 
-**Already on 0.6.0?** The protocol and saved pairings are unchanged in 0.6.1. Quit the running app before replacing it.
+## Updating in the app
 
-**Upgrading from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0)?** Update every computer to the 0.6 series before connecting. Quit the old app first. Your device name, screen layout, keyboard preference and original identity stay in place. Verify the pairing code again on the first connection to register the new signing keys.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.7.0 manually once. Existing 0.6 pairings and screen positions carry over. Keep the same profile on the same computer.
+
+1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
+2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
+3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
+
+**Upgrading from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0)?** Update every computer to 0.7.0 before connecting. Quit the old app first. Your device name, screen layout, keyboard preference and original identity stay in place. Verify the pairing code again on the first connection to register the new signing keys.
 
 ## Pair two computers
 
@@ -42,9 +48,19 @@ The **host** is the computer with the physical keyboard and mouse. The **receive
 3. **On both screens**, check the device names and all three groups of the pairing code. If everything matches, select **Codes match · Pair** on each computer. Cancel if anything differs. The short connection code locates the host. The comparison on both screens verifies who you are connecting to.
 4. **Try it** by moving past the chosen edge. A computer on the right receives the pointer at its left edge. Move back across that edge or press **F12** to return both inputs to the host.
 
-You can add one receiver on each of the four sides. Drag a screen to move it or drop it onto another screen to swap their positions. If you skipped the guide, use **Add device** and **Join host**. For a saved connection, select **Start sharing** on the host and choose the saved host on the receiver.
+If you skipped the guide, use **Add device** and **Join host**. For a saved connection, select **Start sharing** on the host and choose the saved host on the receiver.
 
 Omni Arrow follows the system language by default. Choose English, 简体中文 or 日本語 in the guide or under **Settings → Preferences → Language**. Changing language keeps the connection open.
+
+## Arrange your desk
+
+On the host, drag **any screen**, including the host itself. Edges snap together. Drop on another screen’s centre to swap places or press **Esc** to cancel. The direction buttons surround the host in the same order as your desk.
+
+- **Three in a row** — Add two computers on the right. Move through the middle screen to reach the last one. Press **F11** to pin or unpin the keyboard. Press **F12** to return straight home.
+- **Offset screens** — Move through the overlapping part of a shared edge. A corner, a gap or an offline middle computer breaks that route.
+- **Start over** — Use **Arrange screens automatically** beside the layout heading when you have a custom layout. Changing the arrangement returns both inputs to the host.
+
+![A host and two receivers in a row](docs/screen-row.png)
 
 ## Control where you type
 
@@ -76,9 +92,9 @@ Choose **View only** to request the other computer’s picture without sharing y
 
 The host listens on TCP 44171 at the chosen private IPv4 address while sharing. Keep it on a trusted LAN. If the devices cannot connect, check the versions, network selection, guest Wi-Fi isolation and firewall permissions. Do not forward the port to the internet.
 
-Omni Arrow 0.6 uses TLS 1.3 with X25519MLKEM768 hybrid key agreement, Noise XX identity checks and ML-DSA-65 device signatures. TLS itself still uses Ed25519. Keep each device’s configuration private. Never copy the profile to another machine.
+Connections are encrypted. The app checks a paired computer’s identity every time it reconnects. A changed identity stops the connection. Keep each device’s configuration private. Never copy a profile to another machine.
 
-[Security model](SECURITY.md) · [Architecture and protocol](docs/architecture.md) · [0.6.1 checks](docs/verification-0.6.1.zh-CN.md) · [0.6.0 Windows and Mac tests](docs/verification-0.6.0.zh-CN.md#lan-retest) (in Chinese)
+[How updates work](docs/updates.md) · [Security model](SECURITY.md) · [Architecture and protocol](docs/architecture.md) · [0.7.0 checks](docs/verification-0.7.0.zh-CN.md) · [0.6.0 Windows and Mac tests](docs/verification-0.6.0.zh-CN.md#lan-retest) (in Chinese)
 
 ## Build from source
 

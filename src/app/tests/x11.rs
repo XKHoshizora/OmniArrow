@@ -1,4 +1,4 @@
-//! Exercise the entire connection with two disposable X servers. This test
+//! Exercise the entire connection with three disposable X servers. This test
 //! must only be invoked by scripts/test-x11.sh, never on a physical display.
 use super::*;
 use std::sync::Arc;
@@ -8,13 +8,14 @@ use x11rb::{
 };
 
 #[test]
-#[ignore = "requires two isolated Xvfb displays"]
-fn two_virtual_desktops() {
+#[ignore = "requires three isolated Xvfb displays"]
+fn three_virtual_desktops() {
     let _guard = SERIAL.lock();
     let from = std::env::var("OA_TEST_HOST").expect("use scripts/test-x11.sh");
     let to = std::env::var("OA_TEST_PEER").expect("use scripts/test-x11.sh");
-    assert_ne!(from, to);
-    for display in [&from, &to] {
+    let far = std::env::var("OA_TEST_THIRD").expect("use scripts/test-x11.sh");
+    assert!(from != to && from != far && to != far);
+    for display in [&from, &to, &far] {
         assert!(display.starts_with(':') && display[1..].parse::<u16>().unwrap() >= 90);
     }
     let (obs, screen) = x11rb::connect(Some(&to)).unwrap();
@@ -41,7 +42,18 @@ fn two_virtual_desktops() {
     )
     .unwrap();
     let c = App::with_desktop(dir.path().join("c"), factory(to), "Linux", vec![IP.into()]).unwrap();
+    let (fc, screen) = x11rb::connect(Some(&far)).unwrap();
+    let far_position = || {
+        fc.query_pointer(fc.setup().roots[screen].root)
+            .unwrap()
+            .reply()
+            .unwrap()
+    };
+    let d =
+        App::with_desktop(dir.path().join("d"), factory(far), "Linux", vec![IP.into()]).unwrap();
     let id = pair(&h, &c, "right");
+    let third_id = pair(&h, &d, "right");
+    assert_eq!(h.snapshot().positions[&third_id].x, 2000);
     let (hc, idx) = x11rb::connect(Some(&from)).unwrap();
     let home = || {
         hc.query_pointer(hc.setup().roots[idx].root)
@@ -99,6 +111,27 @@ fn two_virtual_desktops() {
     do_it(&h, json!({"action":"mode","mode":"always"}));
     send(Event::Move(1279, 360));
     wait_for(|| home().root_x == 640 && position().root_x == 6);
+    // A confined pointer recentres between large relative moves. The middle
+    // desktop must hand off directly to the far desktop, including modifiers.
+    send(Event::Move(1240, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 606);
+    send(Event::Move(1240, 360));
+    wait_for(|| home().root_x == 640 && far_position().root_x == 6 && far_position().root_y == 450);
+    assert_eq!(router(&h).lock().focus.keyboard, third_id);
+    send(Event::Key(29, true));
+    wait_for(|| far_position().mask.contains(KeyButMask::CONTROL));
+    assert!(!position().mask.contains(KeyButMask::CONTROL));
+    send(Event::Key(29, false));
+    wait_for(|| !far_position().mask.contains(KeyButMask::CONTROL));
+    send(Event::Move(40, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 1017);
+    assert_eq!(router(&h).lock().focus.keyboard, id);
+    send(Event::Move(40, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 417);
+    send(Event::Move(40, 360));
+    wait_for(|| home().root_x == 1273 && router(&h).lock().focus.mouse == LOCAL);
+    send(Event::Move(1279, 360));
+    wait_for(|| home().root_x == 640 && position().root_x == 6);
     send(Event::Key(29, true));
     send(Event::Button(1, true));
     wait_for(|| {
@@ -114,6 +147,7 @@ fn two_virtual_desktops() {
             .intersects(KeyButMask::CONTROL | KeyButMask::BUTTON1)
     });
     until(&c, |s| s["role"] == "idle");
+    until(&d, |s| s["role"] == "idle");
     send(Event::Key(29, false));
     send(Event::Button(1, false));
 }

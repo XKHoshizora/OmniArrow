@@ -8,25 +8,33 @@
 
 画像はサンプル端末を使って撮影したアプリの画面です。起動した時点では、入力の共有もプレビューもオフです。
 
-**0.6.1** では、横長のウィンドウでも隣り合うパソコンを近くに表示します。接続中の画面は青い線でつながり、線上の点がゆっくり明滅します。マウスやキーボードの操作先を切り替えると、ホストの画面では光る点が移動先に向かって進みます。空き位置やオフラインのパソコンは破線で表示します。文字の入力先はキーボードのアイコンで確認できます。[切り替えのデモを見る](board-demo.gif)（5 秒、サンプル端末）。
+**0.7.0** では、ホストを含むすべての画面をドラッグして配置できます。青い線は接続中の画面を結び、操作先が変わると光る点がその方向へ移動します。空き位置やオフラインのパソコンは破線で表示します。[デモを見る](board-demo.gif)。
 
-## 0.6.1 のインストール
+## 0.7.0 のインストール
 
-**すべての端末を一緒に更新してください。** 0.6 では端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
+**すべての端末を一緒に更新してください。** 0.7 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/omniarrow_0.6.1_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/OmniArrow-0.6.1-linux-armv7hf.tar.gz) |
+| Windows x64 | [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.1)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.1/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.7.0)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
 
 **Mac の権限**　「システム設定」→「プライバシーとセキュリティ」で「アプリケーション」にある Omni Arrow に「アクセシビリティ」を許可します。Mac をホストにする場合は「入力監視」も必要です。ローカルネットワークへの接続を求められたら確認してください。権限を変更した後は、メニューバーからアプリを終了して開き直します。画面のプレビューには別途、画面収録の許可が必要になる場合があります。
 
 **Linux の環境**　Debian 系では `dpkg --print-architecture` でアーキテクチャを確認できます。Raspberry Pi や ARM 搭載ノートパソコン、開発ボードでも、使用中の OS に合わせて選びます。ソフトウェアインストーラーで .deb を開くか、アーカイブを展開し、デスクトップ上で `./omniarrow` を実行します。glibc 2.28 以降、OpenGL、XInput 2.1 と XTest を備えた X11 が必要です。`echo "$XDG_SESSION_TYPE"` で `x11` と表示されることを確認してください。Wayland、XWayland のみの環境、画面のない環境、ARMv6 には対応していません。
+
+## アプリから更新する
+
+0.6.1 以前のアプリを終了し、一度だけ 0.7.0 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
+
+1. 「設定 → アップデート → 更新を確認」を選ぶと GitHub に接続します。毎日の自動確認は初期状態でオフです。
+2. ダウンロードを承認します。アプリが配布元の署名とファイルを検証します。
+3. 共有を停止し、「再起動して更新」を選びます。アプリのフォルダへの書き込み権限が必要です。Debian パッケージの場合はシステムのインストーラで続けます。
 
 ## 初めて接続する
 
@@ -36,11 +44,19 @@
 2. キーボードとマウスがつながっているパソコンをホストと呼びます。ホストで **「この端末にある」** を選び、もう一台のパソコンが置いてある方向を指定します。ネットワークは自動のまま「招待を作成」を押します。
 3. もう一台では **「もう一台の端末にある」** を選びます。ホストに表示された英数字 6 文字の接続コードを入力し、「ホストに接続」を押します。空白は省略でき、大文字と小文字は区別されません。ホストの LAN 内の IPv4 アドレスも使えます。
 4. 両方の画面で相手の端末名と **3 組のペアリングコード** を確認します。相手が自分の端末で、すべての組が一致した場合のみ、両方で「一致を確認してペアリング」を押してください。異なる場合はキャンセルします。招待と照合の制限時間はそれぞれ 90 秒です。6 文字の接続コードはホストの場所を示すためのもので、同じアドレスなら同じコードになります。
-5. キーとマウスボタンを離し、画面の端からポインタを外へ動かします。ノートパソコンが右にあれば、右端から出るとノートパソコンの左端に現れます。左に戻すか、ホストで **F12** を押すと手元に戻ります。画面の配置はドラッグで変更できます。端末がある場所に重ねると位置が入れ替わります。上下左右に 1 台ずつ追加できます。
+5. キーとマウスボタンを離し、画面の端からポインタを外へ動かします。ノートパソコンが右にあれば、右端から出るとノートパソコンの左端に現れます。左に戻すか、ホストで **F12** を押すと手元に戻ります。
 
 使い方をスキップした場合は、ホストの「端末を追加」と、もう一台の「ホストに接続」から始めます。「設定」→「使い方をもう一度見る」で最初の説明に戻れます。次回からはホストで「共有を開始」を押し、もう一台で登録済みのホストを選びます。登録した両方の鍵を確認できれば、再度コードを照合する必要はありません。
 
 ウィンドウを閉じると、初期設定では毎回、動作を確認します。「バックグラウンド」なら接続が続きます。Windows の通知領域、Mac のメニューバー、またはタスクバーから再表示できます。「終了」では接続も終了します。「次回から確認しない」にチェックを入れて動作を選ぶと設定が保存されます。「設定」で「毎回確認」に戻せます。
+
+## 3 台を横一列に配置する
+
+ホストで右側に 2 台追加すると、中央の画面を通って右端まで移動できます。ホストの画面もドラッグできます。辺を近づけると自動で吸着し、別の画面の中央に重ねると位置が入れ替わります。**Esc** でドラッグをキャンセルできます。
+
+上下にずらした場合は、辺が接する部分から移動します。隙間がある場合、角しか接していない場合や途中の端末がオフラインの場合は通過できません。**F12** でホストに戻れます。配置を変更すると操作先はホストに戻ります。配置を整えるには「画面を自動整列」を選びます。
+
+![ホストの右にパソコンを 2 台並べた例](screen-row.png)
 
 ## キーボードの切り替え
 
@@ -67,9 +83,9 @@
 
 まず両方のバージョンとネットワークを確認します。ホストは共有中だけ、指定されたプライベート IPv4 アドレスの TCP 44171 で待ち受けます。インターネットへのポート開放は不要です。ゲスト Wi-Fi などで端末間通信が制限されていないか、信頼するネットワークでファイアウォールがアプリの通信を許可しているかを確認します。ネットワークが複数ある場合は、共有を停止してネットワークを選び直し、招待を作り直してください。
 
-接続時には毎回、TLS 1.3 の X25519MLKEM768、Noise XX による端末確認、両端末の ML-DSA-65 署名が必要です。TLS の署名には引き続き Ed25519 を使います。登録した鍵と異なる場合は接続を停止します。端末を交換したときは相手を確認してから古い登録を削除し、再度ペアリングします。`device-v1.json` と `device-v2.json` には秘密鍵が含まれます。共有したり他の端末にコピーしたりしないでください。
+接続は暗号化され、ペアリングした端末の識別情報は接続のたびに確認されます。登録した鍵と異なる場合は接続を停止します。端末を交換したときは相手を確認してから古い登録を削除し、再度ペアリングします。`device-v1.json` と `device-v2.json` には秘密鍵が含まれます。共有したり他の端末にコピーしたりしないでください。
 
-詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.6.1.zh-CN.md)をご覧ください。
+詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.7.0.zh-CN.md)をご覧ください。
 
 ## ソースからビルドする
 

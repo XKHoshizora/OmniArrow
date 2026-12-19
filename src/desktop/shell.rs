@@ -1,6 +1,8 @@
 //! Native menu and single-instance wakeups keep working when a hidden
 //! window no longer receives paint events.
 use super::{App, Instance};
+#[cfg(windows)]
+mod popup;
 #[cfg(target_os = "macos")]
 mod reopen;
 use std::{
@@ -21,6 +23,8 @@ pub(super) enum Event {
 }
 pub(super) struct Shell {
     stop: mpsc::Sender<()>,
+    #[cfg(windows)]
+    popup: Arc<popup::Popup>,
     worker: Option<thread::JoinHandle<()>>,
     #[cfg(target_os = "macos")]
     _reopen: reopen::Registration,
@@ -32,6 +36,8 @@ pub(super) struct Shell {
 impl Drop for Shell {
     fn drop(&mut self) {
         let _ = self.stop.send(());
+        #[cfg(windows)]
+        self.popup.close();
         if let Some(join) = self.worker.take() {
             let _ = join.join();
         }
@@ -59,6 +65,7 @@ fn tray() -> anyhow::Result<(TrayIcon, [MenuItem; 5])> {
     #[cfg(windows)]
     let builder = builder
         .with_menu_on_left_click(false)
+        .with_menu_on_right_click(false)
         .with_icon(Icon::from_rgba(
             include_bytes!("../../web/dist-native/tray.rgba").to_vec(),
             32,
@@ -176,6 +183,10 @@ impl Shell {
         let ctx = cc.egui_ctx.clone();
         #[cfg(target_os = "macos")]
         let registration = reopen::Registration::install(tx.clone(), ctx.clone());
+        #[cfg(windows)]
+        let popup = Arc::new(popup::Popup::default());
+        #[cfg(windows)]
+        let menu = popup.clone();
         let worker = thread::spawn(move || {
             while let Err(mpsc::RecvTimeoutError::Timeout) =
                 rx.recv_timeout(Duration::from_millis(160))
@@ -193,38 +204,60 @@ impl Shell {
                 }
                 #[cfg(any(windows, target_os = "macos"))]
                 if let Some([show, home, revoke, stop, quit]) = &ids {
-                    while let Ok(event) = TrayIconEvent::receiver().try_recv() {
-                        if cfg!(windows)
-                            && matches!(
-                                event,
-                                TrayIconEvent::Click {
-                                    button: tray_icon::MouseButton::Left,
-                                    button_state: tray_icon::MouseButtonState::Up,
-                                    ..
-                                }
-                            )
-                        {
-                            post(Event::Show)
-                        }
-                    }
-                    while let Ok(event) = MenuEvent::receiver().try_recv() {
-                        if event.id == show {
-                            post(Event::Show)
-                        } else if event.id == home {
-                            let _ = _app.command(crate::app::Command {
-                                action: "home".into(),
-                                ..Default::default()
-                            });
-                        } else if event.id == revoke {
-                            for peer in _app.previews.all().into_iter().filter(|p| p.session != 0) {
-                                peer.allow(crate::preview::Mode::Static)
+                    let perform = |index: usize| {
+                        match index {
+                            0 => post(Event::Show),
+                            1 => {
+                                let _ = _app.command(crate::app::Command {
+                                    action: "home".into(),
+                                    ..Default::default()
+                                });
                             }
-                        } else if event.id == stop {
-                            _app.stop()
-                        } else if event.id == quit {
-                            post(Event::Quit)
+                            2 => {
+                                for peer in
+                                    _app.previews.all().into_iter().filter(|p| p.session != 0)
+                                {
+                                    peer.allow(crate::preview::Mode::Static)
+                                }
+                            }
+                            3 => _app.stop(),
+                            4 => post(Event::Quit),
+                            _ => return,
                         }
                         ctx.request_repaint();
+                    };
+                    while let Ok(event) = TrayIconEvent::receiver().try_recv() {
+                        #[cfg(windows)]
+                        if let TrayIconEvent::Click {
+                            position,
+                            button,
+                            button_state: tray_icon::MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            match button {
+                                tray_icon::MouseButton::Left => perform(0),
+                                tray_icon::MouseButton::Right => {
+                                    let dark = ctx.style().visuals.dark_mode;
+                                    if let Some(index) =
+                                        menu.show(position.x as i32, position.y as i32, dark)
+                                    {
+                                        perform(index);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                        #[cfg(target_os = "macos")]
+                        let _ = event;
+                    }
+                    while let Ok(event) = MenuEvent::receiver().try_recv() {
+                        if let Some(index) = [show, home, revoke, stop, quit]
+                            .iter()
+                            .position(|id| event.id == **id)
+                        {
+                            perform(index);
+                        }
                     }
                 }
             }
@@ -232,6 +265,8 @@ impl Shell {
         Self {
             stop,
             worker: Some(worker),
+            #[cfg(windows)]
+            popup,
             #[cfg(target_os = "macos")]
             _reopen: registration,
             #[cfg(any(windows, target_os = "macos"))]

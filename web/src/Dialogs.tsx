@@ -57,25 +57,21 @@ export function Modal({
   )
 }
 
-function Direction({
-  current,
-  disabled = [],
-  pick,
-}: {
-  current?: Side
-  disabled?: Side[]
-  pick: (side: Side) => void
-}) {
+function Direction({ current, pick }: { current?: Side; pick: (side: Side) => void }) {
   const arrows = { left: ArrowLeft, right: ArrowRight, up: ArrowUp, down: ArrowDown }
   return (
-    <div className="directions">
+    <div className="directions" role="group" aria-label={t('position')}>
+      <span>
+        <Monitor />
+        {t('local')}
+      </span>
       {directions.map((side) => {
         const Icon = arrows[side]
         return (
           <button
             key={side}
             aria-pressed={side === current}
-            disabled={disabled.includes(side)}
+            style={{ gridArea: side }}
             onClick={() => pick(side)}
           >
             <Icon />
@@ -152,7 +148,9 @@ export function Connect({
   const [join, setJoin] = useState(startJoining)
   const [net, setNet] = useState(false)
   const used = s.devices.map((d) => d.side)
-  const [side, setSide] = useState(initial ?? directions.find((p) => !used.includes(p)))
+  const [side, setSide] = useState<Side>(
+    initial ?? directions.find((p) => !used.includes(p)) ?? 'right',
+  )
   const [chosenIP, setIP] = useState('')
   const ip = s.address || (s.addresses.includes(chosenIP) ? chosenIP : s.addresses[0]) || ''
   const [addr, setAddr] = useState('')
@@ -223,34 +221,36 @@ export function Connect({
                 <ChevronDown />
               </button>
               {(net || !ip) && (
-                <div className="net-list">
-                  {s.addresses.map((a) => (
-                    <button
-                      key={a}
-                      className="net-row"
-                      aria-pressed={ip === a}
-                      onClick={() => {
-                        setIP(a)
-                        setNet(false)
-                      }}
-                    >
-                      {a}
-                      {ip === a && <Check />}
-                    </button>
-                  ))}
+                <>
                   <button className="net-row" onClick={() => send({ action: 'refresh' })}>
                     {t('refresh')}
                     <RefreshCw />
                   </button>
-                </div>
+                  <div className="net-list">
+                    {s.addresses.map((a) => (
+                      <button
+                        key={a}
+                        className="net-row"
+                        aria-pressed={ip === a}
+                        onClick={() => {
+                          setIP(a)
+                          setNet(false)
+                        }}
+                      >
+                        {a}
+                        {ip === a && <Check />}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </>
           )}
           {!hostOnly && (
             <>
               <h3>{t('position')}</h3>
-              <Direction current={side} disabled={used} pick={setSide} />
-              {!side && <p>{t('no_space')}</p>}
+              <Direction current={side} pick={setSide} />
+              {used.includes(side) && <p>{t('extend_row')}</p>}
             </>
           )}
           <button className="primary wide" disabled={!ip || (!hostOnly && !side)} onClick={start}>
@@ -389,72 +389,104 @@ function CopyAddress({ addr }: { addr: string }) {
 }
 export function Settings({ s, send, close, guide }: Closeable & { guide: () => void }) {
   const [name, setName] = useState(s.local.name)
+  const [network, setNetwork] = useState(false)
   const idle = s.role === 'idle'
   return (
     <>
       <h2 id="dialog-title">{t('local_settings')}</h2>
-      <LanguagePicker s={s} send={send} />
-      {idle && (
-        <button className="guide-link" onClick={guide}>
-          <CircleHelp />
-          {t('replay')}
+      <div className="segmented settings-pages" role="group" aria-label={t('settings')}>
+        <button aria-pressed={!network} onClick={() => setNetwork(false)}>
+          {t('configure')}
         </button>
-      )}
-      <label>
-        {t('device_name')}
-        <input
-          value={name}
-          disabled={!idle}
-          maxLength={32}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      {!idle && (
-        <p>
-          {s.address} · {t('stop_to_edit')}
-        </p>
-      )}
-      {idle && name !== s.local.name && (
-        <button
-          className="primary wide"
-          onClick={async () => {
-            if (await send({ action: 'rename', name })) close()
-          }}
-        >
-          {t('save_name')}
+        <button aria-pressed={network} onClick={() => setNetwork(true)}>
+          {t('address_more')}
         </button>
+      </div>
+      {network && (
+        <div className="network-header">
+          <h3>{t('addresses')}</h3>
+          <button onClick={() => send({ action: 'refresh' })}>
+            <RefreshCw />
+            {t('refresh')}
+          </button>
+        </div>
       )}
-      <h3>{t('addresses')}</h3>
-      {s.addresses.map((a) => (
-        <CopyAddress key={a} addr={a} />
-      ))}
-      {s.hosts.length > 0 && (
-        <>
-          <h3>{t('trusted_hosts')}</h3>
-          {s.hosts.map((addr) => (
-            <div key={addr} className="host-row">
-              {addr}
-              <button disabled={!idle} onClick={() => send({ action: 'forgetHost', addr })}>
-                {t('forget')}
+      <div className="settings-scroll" key={String(network)}>
+        {!network && (
+          <>
+            <LanguagePicker s={s} send={send} />
+            {idle && (
+              <button className="guide-link" onClick={guide}>
+                <CircleHelp />
+                {t('replay')}
               </button>
-            </div>
-          ))}
-        </>
-      )}
-      <h3>{t('security')}</h3>
-      <p className="preserve">{t('security_details')}</p>
-      <p>{t('network_trust_tip')}</p>
-      <h3>{t('follow_guide')}</h3>
-      <p>{t('smart_explain')}</p>
-      <p>{t('click_explain')}</p>
-      <p>{t('always_explain')}</p>
-      <h3>{t('keys')}</h3>
-      <p>
-        <kbd>F11</kbd> {t('pick_key')}
-        <br />
-        <kbd>F12</kbd> {t('return_home')}
-      </p>
-      <p>{t('web_settings')}</p>
+            )}
+            <label>
+              {t('device_name')}
+              <input
+                value={name}
+                disabled={!idle}
+                maxLength={32}
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            {!idle && (
+              <p>
+                {s.address} · {t('stop_to_edit')}
+              </p>
+            )}
+            {idle && name !== s.local.name && (
+              <button
+                className="primary wide"
+                onClick={async () => {
+                  if (await send({ action: 'rename', name })) close()
+                }}
+              >
+                {t('save_name')}
+              </button>
+            )}
+          </>
+        )}
+        {network && (
+          <>
+            {!s.addresses.length && <p>{t('unavailable')}</p>}
+            {s.addresses.map((a) => (
+              <CopyAddress key={a} addr={a} />
+            ))}
+            {s.hosts.length > 0 && (
+              <>
+                <h3>{t('trusted_hosts')}</h3>
+                {s.hosts.map((addr) => (
+                  <div key={addr} className="host-row">
+                    {addr}
+                    <button disabled={!idle} onClick={() => send({ action: 'forgetHost', addr })}>
+                      {t('forget')}
+                    </button>
+                  </div>
+                ))}
+              </>
+            )}
+            <h3>{t('security')}</h3>
+            <p className="preserve">{t('security_details')}</p>
+            <p>{t('network_trust_tip')}</p>
+          </>
+        )}
+        {!network && (
+          <>
+            <h3>{t('follow_guide')}</h3>
+            <p>{t('smart_explain')}</p>
+            <p>{t('click_explain')}</p>
+            <p>{t('always_explain')}</p>
+            <h3>{t('keys')}</h3>
+            <p>
+              <kbd>F11</kbd> {t('pick_key')}
+              <br />
+              <kbd>F12</kbd> {t('return_home')}
+            </p>
+            <p>{t('web_settings')}</p>
+          </>
+        )}
+      </div>
       <button className="wide" onClick={() => send({ action: 'quit' })}>
         {t('quit_app')}
       </button>

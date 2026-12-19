@@ -46,7 +46,7 @@ For macOS exit checks, run a disposable profile as a child process. Enter and le
 
 After each Windows test, including failures and interrupted runs, release only the test sessions and processes you started. Dispose of each temporary working directory in a `finally` block. Run `python -B scripts/finish_test.py` for the read-only release audit. Follow [the project cleanup rules](AGENTS.md) and verify the current release independently on each platform before marking it accepted. Review the plan with `--accepted windows=VERSION` and any other accepted platforms. Add `--apply` only for a verified plan on Windows with the Python package Send2Trash installed. Keep unknown files for manual review. Never empty the Recycle Bin.
 
-On Linux install `xvfb` and `xauth` and run `sh scripts/test-x11.sh`. This creates two temporary X servers. The ignored desktop test uses synthetic input there. Never point this test at a real user's display.
+On Linux install `xvfb` and `xauth` and run `sh scripts/test-x11.sh`. This creates three temporary X servers. The ignored desktop test uses synthetic input there. Never point this test at a real user's display.
 
 On any supported graphical desktop, `python scripts/smoke.py target/release/omniarrow` checks three launches against temporary settings without enabling sharing. Append `.exe` on Windows. On a Linux build server use `xvfb-run -a python3 scripts/smoke.py target/release/omniarrow`.
 
@@ -70,6 +70,12 @@ python3 scripts/package_macos.py target/aarch64-apple-darwin/release/omniarrow t
 For prebuilt Mach-O binaries from a cross builder, pass `--rcodesign /path/to/rcodesign`. The script checks each ad-hoc code directory and resource seal. Confirm the archive on a Mac with `codesign --verify --strict --verbose "Omni Arrow.app"` and perform the manual checks below.
 
 For Developer ID distribution, follow the [macOS signing and notarization guide](docs/macos-release.zh-CN.md). From a checkout with the trusted preview ZIP and its SHA-256 manifest in `dist`, use `python3 scripts/release_macos.py check`. Run `python3 scripts/package_macos_kit.py` to prepare a portable maintainer ZIP in `target`. Keep the kit separate from public downloads. Run `python3 -m unittest discover -s scripts -p "test_*.py"` on any platform to test the release logic with simulated Apple tools. CI requires no signing credentials.
+
+### Layout and release checks
+
+Run `cargo test --locked layout`, `cargo test --locked router` and `cargo test --locked update` for changes to placement, routing or updates. Check an offset pair, a three-screen row, a gap and the loss of the middle connection. On Windows, the optional `cargo test --locked native_popup_dismiss -- --ignored` needs an interactive desktop using the normal contrast mode. It briefly displays and dismisses a test menu. Run only in a session where that is appropriate.
+
+Read [publishing a stable release](docs/updates.md#publishing-a-stable-release). CI uses disposable test keys. Never include a signing key or a user profile in test data or build outputs.
 
 ### Manual acceptance
 

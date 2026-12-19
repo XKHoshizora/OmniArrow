@@ -1,4 +1,4 @@
-# Omni Arrow 0.6 · Your first crossing
+# Omni Arrow 0.7 · Your first crossing
 
 Run the same version on both computers and connect them to the same trusted local network. Wallpaper and screen previews are off by default. Input sharing works with both off.
 
@@ -10,12 +10,20 @@ Run the same version on both computers and connect them to the same trusted loca
 
 Release any held buttons or keys. Move the pointer past the right edge of the first screen. It should appear at the left of the laptop. Move back to the left or press **F12** on the host to bring input home. Press **F11** to pin or unpin the keyboard. The default Smart mode keeps your typing on the original screen while you write. Release the keys and click the new screen to switch.
 
+## Arrange three or more computers
+
+On the host, drag any screen, including your own. Move it near a neighbour to snap their edges together. Drop on a screen’s centre to swap places. You can put two computers to the right of the host and move through them in order. With staggered screens, cross along the part where the edges meet. A gap, a corner or an offline computer breaks the route. Press **F12** to return home.
+
 ## Next time
 
 Choose **Start sharing** on the host. On the laptop choose **Join host** and select the saved host. Open **Settings** to change language or show Quick start again. Background mode keeps connections open. Quitting disconnects them.
 
-**Coming from 0.5?** Upgrade both computers. Compare the codes once more to enroll each new ML-DSA-65 signing identity. Your layout is kept. The short connection code only locates the host.
+## Get updates
+
+Install 0.7.0 manually once if you use 0.6.1 or earlier. From then on, open **Settings → Updates → Check for updates**. Daily checks are optional. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
+
+**Coming from 0.5?** Update both computers. Compare the pairing codes again to recognize the new device identities. Your saved layout is kept. The short connection code only locates the host.
 
 **Can’t connect?** Stop sharing and check both computers are on the same network. Recreate the invite, using the network options if needed. Check the host firewall on the trusted network and Wi-Fi client isolation. On macOS, allow Accessibility and, when hosting, Input Monitoring if prompted. On Linux use X11.
 
-[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.1/docs/README.en.md)
+[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.7.0/docs/README.en.md)

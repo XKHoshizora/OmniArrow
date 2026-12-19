@@ -1,4 +1,4 @@
-import { type PointerEvent, useRef, useState } from 'react'
+import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import {
   ChevronDown,
   CirclePlus,
@@ -8,12 +8,33 @@ import {
   Mouse,
   Pin,
   PinOff,
+  Undo2,
 } from 'lucide-react'
 import { t } from './i18n'
-import { directions, sideLabel, type Device, type Props, type Side, type Status } from './api'
+import {
+  directions,
+  sideLabel,
+  type Device,
+  type Props,
+  type Side,
+  type Status,
+  type Point,
+} from './api'
 
 type BoardProps = Props & { add: (side: Side) => void; inspect: (id: string) => void }
-type Drag = { d: Device; x: number; y: number; over?: Side }
+type Drag = { id: string; at: Point }
+const unit = 1000
+function adjacent(a: Point, b: Point) {
+  const dx = Math.abs(a.x - b.x),
+    dy = Math.abs(a.y - b.y)
+  return Math.max(dx, dy) === unit && Math.min(dx, dy) < unit
+}
+function step(p: Point, side: Side) {
+  return {
+    x: p.x + (side === 'right' ? unit : side === 'left' ? -unit : 0),
+    y: p.y + (side === 'down' ? unit : side === 'up' ? -unit : 0),
+  }
+}
 
 function Display({ d, s }: { d: Device; s: Status }) {
   const local = d.id === 'local'
@@ -59,86 +80,210 @@ function Display({ d, s }: { d: Device; s: Status }) {
 }
 
 export function Board({ s, send, add, inspect }: BoardProps) {
-  const start = useRef<{ x: number; y: number; dragged: boolean } | null>(null)
+  const board = useRef<HTMLDivElement>(null)
+  const start = useRef<{ x: number; y: number; dragged: boolean; at: Point } | null>(null)
   const [drag, setDrag] = useState<Drag>()
-  function begin(e: PointerEvent<HTMLButtonElement>) {
-    if (e.button !== 0 || !e.isPrimary) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    start.current = { x: e.clientX, y: e.clientY, dragged: false }
+  const [area, resize] = useState({ width: 760, height: 437 })
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      resize({ width: entry.contentRect.width, height: entry.contentRect.height }),
+    )
+    observer.observe(board.current!)
+    return () => observer.disconnect()
+  }, [])
+  const devices = [s.local, ...s.devices]
+  const home = s.positions.local
+  const points = Object.values(s.positions)
+  const tall = points.some((p) => p.y !== home.y)
+  function axis(key: 'x' | 'y', available: number, maximum: number) {
+    const low = Math.min(...points.map((p) => p[key])) / unit
+    const high = Math.max(...points.map((p) => p[key])) / unit
+    const span = Math.max(3, high - low + 1)
+    const pitch = Math.min(maximum, (available - 8) / span)
+    const origin = Math.min(
+      available - (high + 0.5) * pitch - 4,
+      Math.max(available / 2, 4 + (0.5 - low) * pitch),
+    )
+    return { pitch, origin }
   }
-  function destination(e: PointerEvent<HTMLButtonElement>) {
-    return document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-side]')
-      ?.dataset.side as Side | undefined
-  }
-  function move(e: PointerEvent<HTMLButtonElement>, d: Device) {
-    const a = start.current
-    if (!a || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    const x = e.clientX - a.x,
-      y = e.clientY - a.y
-    if (!a.dragged && Math.hypot(x, y) < 5) return
-    a.dragged = true
-    setDrag({ d, x, y, over: destination(e) })
-  }
-  function drop(e: PointerEvent<HTMLButtonElement>, d: Device) {
-    if (!e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
-    // Pointer-up can precede the render of the last pointer-move.
-    const over = destination(e)
-    if (start.current?.dragged && over && over !== d.side) {
-      send({ action: 'layout', id: d.id, side: over })
-    }
+  const X = axis('x', area.width, 308),
+    Y = axis('y', area.height, 184)
+  const center = (p: Point) => ({
+    x: X.origin + (p.x / unit) * X.pitch,
+    y: Y.origin + (p.y / unit) * Y.pitch,
+  })
+  const small = X.pitch < 185 || Y.pitch < 125
+  const coords = (d: Device) => (drag?.id === d.id ? drag.at : s.positions[d.id])
+  function cancel() {
+    if (start.current) start.current.dragged = true
     setDrag(undefined)
   }
-  const tall = s.devices.some((d) => d.side === 'up' || d.side === 'down')
+  function begin(e: PointerEvent<HTMLButtonElement>, d: Device) {
+    if (e.button !== 0 || !e.isPrimary) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    start.current = { x: e.clientX, y: e.clientY, dragged: false, at: s.positions[d.id] }
+  }
+  function destination(e: PointerEvent<HTMLButtonElement>, d: Device) {
+    const a = start.current
+    if (!a || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    const dx = e.clientX - a.x,
+      dy = e.clientY - a.y
+    if (!a.dragged && Math.hypot(dx, dy) < 5) return
+    a.dragged = true
+    const r = board.current!.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+      return
+    const raw = {
+      x: a.at.x + Math.round((dx * unit) / X.pitch),
+      y: a.at.y + Math.round((dy * unit) / Y.pitch),
+    }
+    const side = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.vacant')
+      ?.dataset.side as Side | undefined
+    return side && d.id !== 'local' ? step(home, side) : raw
+  }
+  function move(e: PointerEvent<HTMLButtonElement>, d: Device) {
+    const at = destination(e, d)
+    if (!at) return
+    // Preview the nearest edge. Rust validates the actual drop and resolves swaps.
+    for (const other of devices) {
+      if (other.id === d.id) continue
+      const p = s.positions[other.id]
+      const dx = at.x - p.x,
+        dy = at.y - p.y
+      if (Math.abs(Math.abs(dx) - unit) <= 240 && Math.abs(dy) < unit) {
+        at.x = p.x + Math.sign(dx) * unit
+        if (Math.abs(dy) <= 125) at.y = p.y
+      } else if (Math.abs(Math.abs(dy) - unit) <= 240 && Math.abs(dx) < unit) {
+        at.y = p.y + Math.sign(dy) * unit
+        if (Math.abs(dx) <= 125) at.x = p.x
+      }
+    }
+    setDrag({ id: d.id, at })
+  }
+  function drop(e: PointerEvent<HTMLButtonElement>, d: Device) {
+    const position = destination(e, d)
+    if (position) send({ action: 'layout', id: d.id, position })
+    setDrag(undefined)
+  }
+  const card = (p: Point, local: boolean) => {
+    const c = center(p)
+    return {
+      left: c.x,
+      top: c.y,
+      width: X.pitch * (local ? 0.91 : 0.82),
+      height: Math.min(local ? 160 : 136, Y.pitch * (local ? 0.91 : 0.82)),
+    }
+  }
+  const custom =
+    home.x !== 0 ||
+    home.y !== 0 ||
+    s.devices.some((d) => {
+      const p = step(home, d.side),
+        actual = s.positions[d.id]
+      return p.x !== actual.x || p.y !== actual.y
+    })
   return (
-    <div className={'board' + (tall ? ' tall' : '')} aria-label={t('board_area')}>
-      <button className="screen local" onClick={() => inspect('local')} title={t('local_settings')}>
-        <Display d={s.local} s={s} />
-      </button>
+    <div
+      ref={board}
+      className={
+        'board' +
+        (tall ? ' tall' : '') +
+        (small ? ' compact' : '') +
+        (X.pitch < 125 || Y.pitch < 90 ? ' miniature' : '')
+      }
+      aria-label={t('board_area')}
+    >
+      <svg className="links" aria-hidden>
+        {devices.flatMap((a, i) =>
+          devices.slice(i + 1).map((b) => {
+            if (!adjacent(coords(a), coords(b))) return null
+            const from = center(coords(a)),
+              to = center(coords(b))
+            const online = (a.id === 'local' || a.online) && b.online
+            return (
+              <line
+                key={a.id + '-' + b.id}
+                x1={from.x}
+                y1={from.y}
+                x2={to.x}
+                y2={to.y}
+                className={online ? 'live' : ''}
+              />
+            )
+          }),
+        )}
+      </svg>
       {directions.map((side) => {
-        const d = s.devices.find((item) => item.side === side)
-        const active = drag && d && drag.d.id === d.id
+        const p = step(home, side),
+          pos = center(p)
+        if (points.some((q) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) < unit))
+          return null
+        if (Math.min(pos.x, area.width - pos.x, pos.y, area.height - pos.y) < 28) return null
         return (
           <div
             key={side}
-            className={'slot ' + side + (drag?.over === side ? ' over' : '') + (d ? ' filled' : '')}
+            className={'slot vacant ' + side}
             data-side={side}
+            style={{ left: pos.x, top: pos.y }}
           >
-            {d ? (
-              <button
-                className={'screen peer' + (active ? ' moving' : '') + (d.online ? '' : ' offline')}
-                title={
-                  d.name + ' · ' + sideLabel(side) + ' · ' + (d.online ? t('online') : t('offline'))
-                }
-                onPointerDown={begin}
-                onPointerMove={(e) => move(e, d)}
-                onPointerUp={(e) => drop(e, d)}
-                onPointerCancel={() => {
-                  start.current = null
-                  setDrag(undefined)
-                }}
-                onClick={(e) => {
-                  if (!e.detail || !start.current?.dragged) inspect(d.id)
-                  start.current = null
-                }}
-                style={
-                  active ? { transform: 'translate(' + drag.x + 'px,' + drag.y + 'px)' } : undefined
-                }
-              >
-                <Display d={d} s={s} />
-              </button>
-            ) : (
-              <button
-                className="empty"
-                aria-label={t('place_device', sideLabel(side))}
-                title={t('place_device', sideLabel(side))}
-                onClick={() => add(side)}
-              >
-                <CirclePlus />
-              </button>
-            )}
+            <button
+              className="empty"
+              aria-label={t('place_device', sideLabel(side))}
+              title={t('place_device', sideLabel(side))}
+              onClick={() => add(side)}
+            >
+              <CirclePlus />
+            </button>
           </div>
         )
       })}
+      {devices.map((d) => {
+        const local = d.id === 'local',
+          moving = d.id === drag?.id
+        return (
+          <div
+            key={d.id}
+            className={'slot filled ' + (local ? 'home' : d.side) + (moving ? ' dragging' : '')}
+            style={card(coords(d), local)}
+          >
+            <button
+              className={
+                'screen ' +
+                (local ? 'local' : 'peer') +
+                (moving ? ' moving' : '') +
+                (!local && !d.online ? ' offline' : '')
+              }
+              title={local ? t('local_settings') : t('drag_tip', d.name, d.w, d.h)}
+              onPointerDown={(e) => begin(e, d)}
+              onPointerMove={(e) => move(e, d)}
+              onPointerUp={(e) => drop(e, d)}
+              onPointerCancel={cancel}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && drag) {
+                  if (start.current) start.current = null
+                  setDrag(undefined)
+                }
+              }}
+              onClick={(e) => {
+                if (!e.detail || start.current?.dragged === false) inspect(d.id)
+                start.current = null
+              }}
+            >
+              <Display d={d} s={s} />
+            </button>
+          </div>
+        )
+      })}
+      {custom && (
+        <button
+          className="reset-layout icon"
+          title={t('reset_layout')}
+          aria-label={t('reset_layout')}
+          onClick={() => send({ action: 'resetLayout' })}
+        >
+          <Undo2 />
+        </button>
+      )}
     </div>
   )
 }

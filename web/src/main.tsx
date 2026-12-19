@@ -188,7 +188,7 @@ function App() {
               {t('web_return')}
             </button>
           )}
-          <span title={encrypted ? t('security_tip', 'X25519MLKEM768') : undefined}>
+          <span title={encrypted ? t('security_tip') : undefined}>
             {encrypted ? (
               <>
                 <ShieldCheck className="green" />

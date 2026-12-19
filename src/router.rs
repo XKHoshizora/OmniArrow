@@ -1,4 +1,5 @@
 //! Physical focus and geometry. No I/O, OS calls or blocking socket writes here.
+use crate::layout::{Position, Positions, UNIT};
 use anyhow::{Result, ensure};
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
@@ -220,6 +221,7 @@ type Point = (i32, i32);
 pub type Shared = Arc<Mutex<Router>>;
 pub struct Router {
     local: Device,
+    positions: Positions,
     peers: BTreeMap<String, (Device, Arc<Outbox>)>,
     pub focus: Focus,
     pub crossings: u64,
@@ -231,14 +233,20 @@ pub struct Router {
     buttons: HashMap<u16, String>,
 }
 
-fn scale(v: i32, from: i32, to: i32) -> i32 {
-    (v.clamp(0, from - 1) * (to - 1) + (from - 1) / 2) / (from - 1)
+fn project(v: i32, from: i32, to: i32, offset: i32) -> Option<i32> {
+    let span = i64::from(from - 1);
+    let den = span * i64::from(UNIT);
+    let num = i64::from(v.clamp(0, from - 1)) * i64::from(UNIT) + span * i64::from(offset);
+    (0..=den)
+        .contains(&num)
+        .then(|| ((num * i64::from(to - 1) + den / 2) / den) as i32)
 }
 
 impl Router {
     pub fn new(local: Device) -> Self {
         Self {
             local,
+            positions: Positions::from([(LOCAL.into(), Position::default())]),
             peers: BTreeMap::new(),
             focus: Focus::default(),
             crossings: 0,
@@ -251,6 +259,10 @@ impl Router {
         }
     }
     pub fn connect(&mut self, d: Device, out: Arc<Outbox>) {
+        let home = self.positions[LOCAL];
+        self.positions
+            .entry(d.id.clone())
+            .or_insert_with(|| home.step(&d.side));
         self.peers.insert(d.id.clone(), (d, out));
     }
     pub fn online(&self, id: &str) -> bool {
@@ -261,16 +273,18 @@ impl Router {
             self.home()
         }
         if let Some((_, queue)) = self.peers.remove(id) {
-            queue.close()
-        }
-    }
-    pub fn layout(&mut self, devices: &[Device]) {
-        self.home();
-        for d in devices {
-            if let Some((p, _)) = self.peers.get_mut(&d.id) {
-                p.side.clone_from(&d.side)
+            queue.close();
+            if self.focus.mouse != LOCAL && !self.reachable(&self.focus.mouse) {
+                self.home();
             }
         }
+    }
+    // A middle machine going offline must not strand the pointer on an island.
+    fn reachable(&self, id: &str) -> bool {
+        crate::layout::connected(&self.positions, |key| self.peers.contains_key(key)).contains(&id)
+    }
+    pub fn positions(&mut self, positions: Positions) {
+        self.positions = positions;
     }
     pub fn poll(&mut self) -> (bool, bool, Option<Point>) {
         (
@@ -409,62 +423,79 @@ impl Router {
         }
     }
     // OS callbacks give absolute desktop coordinates at home, deltas while away.
-    // Only cross the edge that leads back to the host. Other edges are walls.
     pub fn motion(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> bool {
         const INSET: i32 = 6;
-        let (w, h) = (self.local.w, self.local.h);
-        if self.focus.mouse == LOCAL {
-            if self.warp.is_some()
+        let local = self.focus.mouse == LOCAL;
+        if local
+            && (self.warp.is_some()
                 || !self.buttons.is_empty()
                 || (!self.focus.split
                     && (self
                         .keys
                         .keys()
                         .any(|k| matches!(k, 29 | 42 | 54 | 56 | 97 | 100 | 125 | 126))
-                        || self.policy == Follow::Always && !self.keys.is_empty()))
-            {
-                return false;
-            }
+                        || self.policy == Follow::Always && !self.keys.is_empty())))
+        {
+            return false;
+        }
+        let (p, a, b) = if local {
+            (&self.local, x, y)
+        } else {
+            (
+                &self.peers[&self.focus.mouse].0,
+                self.pos.0.saturating_add(dx),
+                self.pos.1.saturating_add(dy),
+            )
+        };
+        let margin = i32::from(!local);
+        let left = a <= -margin && dx < 0;
+        let right = a >= p.w - 1 + margin && dx > 0;
+        let up = b <= -margin && dy < 0;
+        let down = b >= p.h - 1 + margin && dy > 0;
+        if self.buttons.is_empty() && (left || right || up || down) {
+            let start = self.positions[&self.focus.mouse];
             let mut target = None;
-            for (p, _) in self.peers.values() {
-                let (a, b) = (scale(x, w, p.w), scale(y, h, p.h));
-                let dest = match p.side.as_str() {
-                    "left" if x <= 0 && dx < 0 => (p.w - 1 - INSET, b),
-                    "right" if x >= w - 1 && dx > 0 => (INSET, b),
-                    "up" if y <= 0 && dy < 0 => (a, p.h - 1 - INSET),
-                    "down" if y >= h - 1 && dy > 0 => (a, INSET),
+            for (id, d) in std::iter::once((LOCAL, &self.local))
+                .chain(self.peers.iter().map(|(id, (d, _))| (id.as_str(), d)))
+            {
+                let end = self.positions[id];
+                let Some(edge) = start.edge(end) else {
+                    continue;
+                };
+                let cross = match edge {
+                    "left" if left => (false, d.w - 1 - INSET),
+                    "right" if right => (false, INSET),
+                    "up" if up => (true, d.h - 1 - INSET),
+                    "down" if down => (true, INSET),
                     _ => continue,
                 };
-                let strength = if p.side == "left" || p.side == "right" {
-                    dx.unsigned_abs()
+                let (dest, strength) = if cross.0 {
+                    (
+                        project(a, p.w, d.w, start.x - end.x).map(|n| (n, cross.1)),
+                        dy.unsigned_abs(),
+                    )
                 } else {
-                    dy.unsigned_abs()
+                    (
+                        project(b, p.h, d.h, start.y - end.y).map(|n| (cross.1, n)),
+                        dx.unsigned_abs(),
+                    )
                 };
-                if target.as_ref().is_none_or(|&(_, _, v)| strength > v) {
-                    target = Some((p.id.clone(), dest, strength))
+                if let Some(at) = dest
+                    && target.is_none_or(|(_, _, v)| strength > v)
+                {
+                    target = Some((id, at, strength));
                 }
             }
             if let Some((id, at, _)) = target {
-                self.set_mouse(&id, at)
-            }
-            return self.focus.mouse != LOCAL;
-        }
-        let (p, q) = &self.peers[&self.focus.mouse];
-        let a = self.pos.0.saturating_add(dx);
-        let b = self.pos.1.saturating_add(dy);
-        if self.buttons.is_empty() {
-            let back = match p.side.as_str() {
-                "left" if a >= p.w => Some((INSET, scale(b, p.h, h))),
-                "right" if a < 0 => Some((w - 1 - INSET, scale(b, p.h, h))),
-                "up" if b >= p.h => Some((scale(a, p.w, w), INSET)),
-                "down" if b < 0 => Some((scale(a, p.w, w), h - 1 - INSET)),
-                _ => None,
-            };
-            if let Some(at) = back {
-                self.set_mouse(LOCAL, at);
-                return true;
+                let id = id.to_owned();
+                self.set_mouse(&id, at);
+                return !local || self.focus.mouse != LOCAL;
             }
         }
+        if local {
+            return false;
+        }
+        let q = &self.peers[&self.focus.mouse].1;
         let next = (a.clamp(0, p.w - 1), b.clamp(0, p.h - 1));
         if next != self.pos {
             self.pos = next;

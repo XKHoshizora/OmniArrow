@@ -38,7 +38,9 @@ The host samples the typing window once when crossing. There is no timer that mo
 
 Choosing a keyboard destination pins it. Changing policy preserves the pin. F11 toggles the pin and releasing it aligns both inputs immediately. F12, layout changes and loss of a focused peer reset both inputs to the host. Choosing Always when unpinned aligns immediately. Changing to Smart or Click leaves a pending click intact.
 
-The router only considers online neighbors on a matching edge with outward motion. At a corner the stronger outward component wins. A crossing scales the orthogonal coordinate between the two visible extents and lands six units inside the destination. On the peer, motion is relative, clamped to the screen and returned as absolute positions. Only its entry edge leads home. Dragging blocks a crossing. Unpinned local modifier chords also block leaving the host. Always waits for held local keys to be released before leaving.
+[Layout](../src/layout.rs) is owned by the host and saved by device ID. Coordinates are signed logical centres. One display spans 1,000 units on each axis. Old cardinal slots become adjacent centres around the host. Repeated additions extend a row or column. Dropping close to a seam snaps it, leaving deliberate offsets intact. A central drop exchanges devices. Overlap and invalid coordinates are rejected before committing any settings. Window resizing affects only the drawing transform.
+
+The router considers outward motion toward online neighbours sharing a positive length of edge. Pixel coordinates project onto that shared span at the destination resolution. Corners alone never connect. At a choice of two edges, the stronger outward component wins. The landing is six pixels inside the destination. Relative motion while away is clamped and delivered in absolute coordinates. The host can route directly from one receiver to another, with no peer-to-peer connection or intermediate local warp. A failed middle link returns input to the host if it breaks the path to the focused screen. Layout changes return input home as well. Dragging blocks a crossing. Unpinned local modifier chords also block leaving the host. Always waits for held local keys to be released before leaving.
 
 ## Consent and transport
 
@@ -76,6 +78,10 @@ The adapters under `src/preview` read stills separately from the live capture pa
 | `linux.rs` | XInput 2.1 for local activity, separate X11 grabs and pointer queries | XTest with evdev-based X11 keycodes |
 
 `mod.rs` tracks held inputs and cleans up on loss of focus or connection. Windows hides the local cursor and parks it close to the departure edge. macOS parks an idle pointer along the lower edge, away from hot corners. The router uses one desktop rectangle per computer. Reconnect after changes to monitor geometry.
+
+## Release updates
+
+[Native updates](updates.md) run on worker threads separate from the router and the preview queues. A daily check is opt-in. The user approves download and installation separately. The latter requires an idle application. The LAN protocol and local web console expose no update command. The client trusts one embedded public key, a fixed asset set and stable versioned URLs. Desktop installation and restart use a separate single-instance handoff.
 
 ## Local control
 

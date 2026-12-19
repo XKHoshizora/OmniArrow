@@ -1,4 +1,5 @@
 use crate::{
+    layout::{self, Positions},
     link,
     router::{Device, Follow, SIDES, valid_name},
 };
@@ -29,6 +30,8 @@ pub struct Config {
     pub signatures: BTreeMap<String, String>,
     pub name: String,
     pub peers: Vec<Device>,
+    #[serde(default)]
+    pub positions: Positions,
     pub hosts: BTreeMap<String, String>,
     #[serde(default)]
     pub follow: Follow,
@@ -37,13 +40,14 @@ impl Config {
     pub fn load(path: &Path) -> Result<Self> {
         let previous = path.with_file_name("device-v1.json");
         let create = !path.try_exists()?;
-        let c: Self = if !create {
+        let mut c: Self = if !create {
             serde_json::from_slice(&Zeroizing::new(fs::read(path)?))?
         } else if path.file_name() == Some("device-v2.json".as_ref()) && previous.try_exists()? {
             let old: Previous = serde_json::from_slice(&Zeroizing::new(fs::read(&previous)?))?;
             Self {
                 identity: link::Identity::upgrade(old.key)?,
                 signatures: BTreeMap::new(),
+                positions: Positions::new(),
                 name: old.name,
                 peers: old.peers,
                 hosts: old.hosts,
@@ -58,6 +62,7 @@ impl Config {
             Self {
                 identity: link::identity()?,
                 signatures: BTreeMap::new(),
+                positions: Positions::new(),
                 name,
                 peers: Vec::new(),
                 hosts: BTreeMap::new(),
@@ -80,10 +85,17 @@ impl Config {
                     && SIDES.contains(&p.side.as_str())
                     && c.peers[..i]
                         .iter()
-                        .all(|q| q.id != p.id && q.side != p.side),
+                        .all(|q| q.id != p.id && (!c.positions.is_empty() || q.side != p.side)),
                 "invalid layout"
             );
         }
+        if c.positions.is_empty() {
+            c.positions = layout::aligned(&c.peers);
+        }
+        ensure!(
+            layout::valid(&c.positions, &c.peers),
+            "invalid screen coordinates"
+        );
         if create {
             c.save(path)?;
         }

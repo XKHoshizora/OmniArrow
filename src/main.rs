@@ -8,10 +8,12 @@ mod connect_code;
 mod console;
 mod desktop;
 mod instance;
+mod layout;
 mod link;
 mod native;
 mod preview;
 mod router;
+mod update;
 
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
@@ -45,11 +47,15 @@ async fn launch() -> Result<()> {
     let mut dir = None;
     let mut interactive = true;
     let mut stats = false;
+    let mut previous = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--no-open") => interactive = false,
             Some("--session-stats") => stats = true,
+            Some("--after-update") => {
+                previous = Some(args.next().context("missing update reference")?);
+            }
             Some("--config-dir") => {
                 dir = Some(PathBuf::from(
                     args.next().context("missing configuration path")?,
@@ -76,7 +82,12 @@ async fn launch() -> Result<()> {
         None => config::default_dir()?,
     };
     i18n::initialize(&dir);
-    let Some(owner) = instance::Instance::acquire(&dir, interactive)? else {
+    let Some(owner) = (if let Some(previous) = previous {
+        anyhow::ensure!(interactive && !stats, "invalid update launch");
+        Some(update::resume(&dir, &previous)?)
+    } else {
+        instance::Instance::acquire(&dir, interactive)?
+    }) else {
         return Ok(());
     };
     let app = app::App::new(dir.join("device-v2.json"))?;

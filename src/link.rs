@@ -27,6 +27,7 @@ pub use device::{Identity, identity};
 
 const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 const PROTOCOL: &[u8] = b"OmniArrow/LAN/3/TLS13/X25519MLKEM768/ML-DSA-65";
+#[cfg(test)]
 pub(crate) const KEY_EXCHANGE: &str = "X25519MLKEM768";
 const MAX: usize = 2048;
 const IDLE: Duration = Duration::from_secs(3);

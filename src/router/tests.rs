@@ -221,3 +221,77 @@ fn input_validation() {
     assert!(!valid_name("device\u{202e}txt"));
     assert!(!valid_name("  "));
 }
+
+#[test]
+fn row_crosses_between_peers_without_a_host_warp_and_recovers_if_bridge_leaves() {
+    for follow in [Follow::Smart, Follow::Always, Follow::Click] {
+        let mut r = desk();
+        r.follow(follow);
+        let one = connect(&mut r, "right");
+        let two = connect(&mut r, "left");
+        let origin = Position { x: -1555, y: 234 };
+        r.positions(Positions::from([
+            (LOCAL.into(), origin),
+            ("right".into(), origin.step("right")),
+            ("left".into(), origin.step("right").step("right")),
+        ]));
+        assert!(r.motion(1919, 540, 6, 0));
+        assert_eq!(one.next(), Some(Event::Move(6, 360)));
+        assert!(r.motion(0, 0, 1500, 0));
+        assert_eq!(r.focus.mouse, "left");
+        assert_eq!(
+            r.focus.keyboard,
+            if follow == Follow::Click {
+                LOCAL
+            } else {
+                "left"
+            }
+        );
+        assert_eq!(one.next(), Some(Event::ReleaseMouse));
+        if follow != Follow::Click {
+            assert_eq!(one.next(), Some(Event::ReleaseKeys));
+        }
+        assert_eq!(two.next(), Some(Event::Move(6, 360)));
+        assert_eq!(r.poll().2, None);
+        r.motion(0, 0, -9, 0);
+        assert_eq!(r.focus.mouse, "right");
+        assert_eq!(one.next(), Some(Event::Move(1273, 360)));
+        r.motion(0, 0, -1500, 0);
+        assert_eq!(r.poll(), (false, false, Some((1913, 540))));
+        r.motion(1919, 20, 6, 0);
+        r.motion(0, 0, 1500, 0);
+        r.disconnect("right");
+        assert_eq!(r.focus, Focus::default());
+        r.poll();
+        assert!(!r.motion(1919, 540, 6, 0));
+    }
+}
+
+#[test]
+fn offset_edges_project_the_shared_segment_and_leave_gaps_closed() {
+    let mut r = desk();
+    let lower = connect(&mut r, "down");
+    r.positions
+        .insert("down".into(), Position { x: 1000, y: 500 });
+    assert!(!r.motion(1919, 300, 1, 0));
+    r.motion(1919, 540, 1, 0);
+    assert_eq!(lower.next(), Some(Event::Move(6, 0)));
+    r.motion(0, 0, -12, 610);
+    assert_eq!(r.focus.mouse, "down");
+    r.motion(0, 0, -5, -610);
+    assert_eq!(r.poll().2, Some((1913, 540)));
+    let upper = connect(&mut r, "up");
+    r.positions
+        .insert("up".into(), Position { x: 1000, y: -500 });
+    r.motion(1919, 0, 1, 0);
+    assert_eq!(upper.next(), Some(Event::Move(6, 360)));
+    r.split(true);
+    r.motion(0, 0, 0, 400);
+    assert_eq!(r.focus.mouse, "down");
+    assert_eq!(r.focus.keyboard, "up");
+    r.positions
+        .insert("up".into(), Position { x: 1001, y: -500 });
+    r.home();
+    r.poll();
+    assert!(!r.motion(1919, 0, 1, 0));
+}

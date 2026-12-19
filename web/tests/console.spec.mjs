@@ -119,6 +119,20 @@ test('quick start switches languages, fits narrow windows and survives reload', 
   await expect(button(host, '启动共享')).toBeVisible()
   await expect(host).toHaveURL(desktops.origin + '/')
   await shot(host, 'idle')
+  await host.locator('.screen.local').click()
+  await button(host, '网络与信任').click()
+  await expect(dialog).not.toContainText(/ML-KEM|X25519|ML-DSA|Noise XX/)
+  await host.setViewportSize({ width: 390, height: 480 })
+  const tabs = dialog.locator('.settings-pages')
+  const refresh = button(host, '刷新网络地址')
+  await expect(refresh).toBeInViewport()
+  const before = [await tabs.boundingBox(), await refresh.boundingBox()]
+  await dialog.locator('.settings-scroll').evaluate((node) => {
+    node.scrollTop = node.scrollHeight
+  })
+  expect([await tabs.boundingBox(), await refresh.boundingBox()]).toEqual(before)
+  await refresh.click()
+  await host.keyboard.press('Escape')
 })
 
 test('pair two desktops, move them, split focus and return home', async ({ desktops }) => {
@@ -139,15 +153,19 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
     // test tabs share one foreground slot. Check the joining side first and
     // reactivate the host before waiting for its next state poll.
     await expect(page.getByRole('heading', { name: '核对配对码' })).toBeVisible()
+    const receiverCode = await page.locator('.code').textContent()
     await host.bringToFront()
     await expect(host.getByRole('heading', { name: '核对配对码' })).toBeVisible()
-    expect(await host.locator('.code').textContent()).toBe(
-      await page.locator('.code').textContent(),
-    )
-    await button(host, '配对码一致，确认').click()
+    const hostCode = await host.locator('.code').textContent()
+    // Read each code in its foreground tab. Keep both values out of failure reports.
+    expect(!!receiverCode?.trim() && hostCode === receiverCode).toBe(true)
+    const confirm = (p) => button(p, '配对码一致，确认')
+    await expect(confirm(host)).toBeEnabled()
+    await confirm(host).click()
     await expect(button(host, '等待对方确认')).toBeVisible()
     await page.bringToFront()
-    await button(page, '配对码一致，确认').click()
+    await expect(confirm(page)).toBeEnabled()
+    await confirm(page).click()
     await expect(page.getByRole('heading', { name: '正在接收键鼠输入' })).toBeVisible()
     await host.bringToFront()
     await expect(host.locator('.peer').filter({ hasText: name })).toBeVisible()
@@ -214,6 +232,18 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await host.locator('.return').click()
   await expect(keyboard).toHaveAttribute('value', 'local')
   await expect(mouse).toHaveAttribute('value', 'local')
+  // The host is a real tile. Swap it with DevBox and keep two neighbours
+  // in the same direction after a full reload, then restore the original row.
+  const local = host.locator('.screen.local')
+  const devBox = host.locator('.peer').filter({ hasText: 'DevBox' })
+  await local.dragTo(devBox)
+  await expect(host.locator('.left .peer')).toHaveCount(2)
+  await expect(host.locator('dialog')).not.toBeVisible()
+  await host.reload()
+  await expect(host.locator('.left .peer')).toHaveCount(2)
+  expect((await local.boundingBox()).x).toBeGreaterThan((await devBox.boundingBox()).x)
+  await local.dragTo(devBox)
+  await expect(host.locator('.right .peer')).toContainText('DevBox')
   await host.locator('.left .peer').dragTo(host.locator('.up .empty'))
   await expect(host.locator('.up .peer')).toContainText('MacBook Pro')
   await host.locator('.up .peer').click()

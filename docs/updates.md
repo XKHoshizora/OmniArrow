@@ -1,0 +1,40 @@
+# Updating Omni Arrow
+
+## For users
+
+Install 0.7.0 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+
+![The Updates panel with automatic checks off](updates.png)
+
+1. Click **Check for updates**. This is the first network step. You can opt into a daily check while the app is open in the foreground. Overnight or missed checks run when the app next becomes active. A manual check also resets the 24-hour interval.
+2. If a newer stable release is available, review the version and size. Confirm the download. The in-memory copy can be cancelled or discarded. Closing the app discards any uninstalled portable download.
+3. Stop sharing and disconnect. Confirm installation separately. Desktop replacements restart the app. They leave your personal settings, device identities and pairings in the same profile. Check for updates on each computer separately.
+
+| Installation | File used by the updater | What happens |
+| --- | --- | --- |
+| Portable Windows x64 | `omniarrow.exe` | Replaces the running executable at its current path. The user must have write access to the folder. |
+| macOS Universal | Notarized ZIP | Checks the bundle identifier, the same Apple developer team as the installed copy, its signature and Gatekeeper approval. Replaces the whole app. Copy the app out of the DMG first. |
+| Linux portable | Architecture-specific tar.gz | Replaces the program in place. Only the regular executable from the expected archive directory is extracted. |
+| Debian package | Architecture-specific .deb | Opens the verified package in the desktop’s system handler. Complete installation there and reopen Omni Arrow. |
+
+The updater contacts GitHub and its release download infrastructure over HTTPS. The request contains the project and file names. Like other download sites, those servers see the requesting network address. No pairing information, previews, profiles or input are sent. A network error leaves the current app usable. Manual downloads remain available on [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases).
+
+If a signature or file check fails, keep your current copy. Do not run the rejected file. If installation fails, check free space and write access. A read-only folder or a system-managed install may require reinstalling through the usual installer. On Debian, if a package handler is missing, open the verified .deb from the `updates` folder of the application profile with your system package manager.
+
+## What is verified
+
+The client reads [release metadata](https://github.com/XKHoshizora/OmniArrow/releases/latest/download/OmniArrow-update.json) from one project. The JSON envelope carries a UTF-8 payload string and a hex-encoded P-256 ECDSA signature over its exact bytes, using SHA-256 and the fixed 64-byte signature format. [The public key](../src/update/public-key.hex) is built into the executable. Only a strictly newer stable three-part version with the complete platform set is eligible. The app derives the versioned release URL itself, then checks the signed byte count and SHA-256 digest. The schema accepts no executable commands, file paths or external download URLs.
+
+The portable installer stages beside the current program. It retains the previous image during replacement, attempts to restore it on rename or initial startup failure, and waits for the replacement to read the configuration and acknowledge its compiled version. This acknowledgement is an early startup check. A power failure or a later failure to initialize a graphical session can still require manual recovery. The system package manager owns Debian installation and rollback.
+
+## Publishing a stable release
+
+Only on the designated Windows release account, using PowerShell 7.2 or later, after all platform builds and Apple notarization have finished.
+
+1. Review the release files and verify each of the eight updater assets against the tested builds. Write the review hashes to `SHA256SUMS.txt` in lowercase with two spaces before each filename.
+2. Run `./scripts/sign_update.ps1 -Check`. This checks the current user’s local signing identity, policy and pinned public key. The private key remains in the Windows key store. Never send it to another device, CI, a repository, an archive or a support ticket.
+3. Run `./scripts/sign_update.ps1 -Directory <staging-folder>` once. This creates `OmniArrow-update.json` without overwriting an existing one. Include that file’s digest in the final checksum list.
+4. Set `OMNIARROW_VERIFY_RELEASE` to the staging folder. Run `cargo test --locked published_manifest_and_all_local_assets -- --ignored` from the same release sources. Verify the ordinary ZIP, DMG, source and license downloads separately.
+5. Publish the tested files, metadata and checksums together on a new stable tag. Keep older tags and assets intact. Run `cargo test --locked published_update_round_trip -- --ignored` on a supported platform to check the public path. This downloads into memory and does not install anything.
+
+The one-time setup option is for a new distribution with no pin. A missing key is a release blocker for this channel. Existing clients cannot trust a replacement automatically. If the key is lost, publish a clear migration notice and distribute a manually verified build with a new public key. Keep device authentication, Apple signing and update signing independent.

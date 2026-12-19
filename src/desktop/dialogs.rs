@@ -214,7 +214,6 @@ impl Window {
         let id = Id::new((
             "dialog",
             title,
-            self.settings_network,
             match page {
                 Panel::Grant(session, mode) => (session, mode as u64),
                 Panel::Reply(session, invite) => (session, invite.id),
@@ -243,6 +242,15 @@ impl Window {
                     true,
                     p.ink,
                 );
+                if page == Panel::Settings {
+                    let help = tr!(replay);
+                    let help_w = measure(ui.painter(), help, 14., true) + 46.;
+                    let at = rect(r.right() - help_w - 42., r.top(), help_w, 32.);
+                    if button(ui, at, help, Some(Glyph::Info), Kind::Quiet, true, p).clicked() {
+                        self.navigate(Panel::Welcome, s);
+                        return;
+                    }
+                }
                 let cross =
                     Rect::from_center_size(r.right_center() - vec2(12., 0.), Vec2::splat(31.));
                 if button(ui, cross, "", Some(Glyph::Cross), Kind::Quiet, true, p)
@@ -259,9 +267,11 @@ impl Window {
                     self.dialog_error(ui, p);
                     return;
                 }
-                let settings = page == Panel::Settings;
-                let footer = if settings { 64. } else { 0. };
-                let max = (ctx.content_rect().height() - 163. - footer).max(240.);
+                if page == Panel::Settings {
+                    self.settings(ui, s, p);
+                    return;
+                }
+                let max = (ctx.content_rect().height() - 163.).max(240.);
                 ScrollArea::vertical()
                     .max_height(max)
                     .auto_shrink([false, true])
@@ -270,9 +280,6 @@ impl Window {
                         self.dialog_body(ui, s, p, &page, w);
                         self.dialog_error(ui, p);
                     });
-                if settings {
-                    self.settings_footer(ui, p);
-                }
             });
         if modal.should_close() && self.panel == page {
             self.dismiss();
@@ -293,7 +300,7 @@ impl Window {
             Panel::Grant(id, mode) => self.grant_view(ui, *id, *mode, None, p),
             Panel::Reply(id, invite) => self.grant_view(ui, *id, invite.mode, Some(*invite), p),
             Panel::Peer(id) => self.peer_view(ui, s, *id, p),
-            Panel::Settings => self.settings(ui, s, p),
+            Panel::Settings => unreachable!("fixed settings frame"),
             Panel::Host | Panel::Add | Panel::Join => self.connect_dialog(ui, s, p),
             Panel::Waiting => {
                 if self.guided {
@@ -458,8 +465,7 @@ impl Window {
                     ui.add_space(10.);
                     label(ui, tr!(position), p);
                     self.side = d.side.clone();
-                    self.direction_picker(ui, s, false, p);
-                    if self.side != d.side
+                    if self.direction_picker(ui, s, false, p)
                         && self.command(Command {
                             action: "layout".into(),
                             side: self.side.clone(),
@@ -629,36 +635,77 @@ impl Window {
         }
     }
 
-    fn direction_picker(&mut self, ui: &mut Ui, s: &Snapshot, only_empty: bool, p: Palette) {
+    fn direction_picker(&mut self, ui: &mut Ui, s: &Snapshot, adding: bool, p: Palette) -> bool {
+        let compact = ui.ctx().content_rect().height() < 635.;
+        let h = if compact { 32. } else { 38. };
+        let gap = if compact { 5. } else { 8. };
         let w = ui.available_width();
-        let (row, _) = ui.allocate_exact_size(vec2(w, 39.), Sense::hover());
-        for (idx, (side, g)) in SIDES
-            .into_iter()
-            .zip([Glyph::Left, Glyph::Right, Glyph::Up, Glyph::Bottom])
-            .enumerate()
-        {
-            let ww = (w - 24.) / 4.;
-            let b = rect(row.left() + idx as f32 * (ww + 8.), row.top(), ww, 39.);
-            let on = !only_empty || !s.devices.iter().any(|d| d.side == side);
-            if button(
+        let (area, _) = ui.allocate_exact_size(vec2(w, 3. * h + 2. * gap), Sense::hover());
+        let mid = area.center();
+        let width = ((w - 2. * gap) / 3.).min(128.);
+        let span = width + gap;
+        let mut clicked = false;
+        let label = tr!(local);
+        let start = mid - vec2((measure(ui.painter(), label, 13., true) + 25.) / 2., 0.);
+        icon(
+            ui.painter(),
+            Glyph::Monitor,
+            start + vec2(9., 0.),
+            18.,
+            p.muted,
+        );
+        text(
+            ui.painter(),
+            start + vec2(25., 0.),
+            Align2::LEFT_CENTER,
+            label,
+            13.,
+            true,
+            p.muted,
+        );
+        for (side, (g, delta)) in SIDES.into_iter().zip([
+            (Glyph::Left, vec2(-span, 0.)),
+            (Glyph::Right, vec2(span, 0.)),
+            (Glyph::Up, vec2(0., -h - gap)),
+            (Glyph::Bottom, vec2(0., h + gap)),
+        ]) {
+            let b = Rect::from_center_size(mid + delta, vec2(width, h));
+            let selected = self.side == side;
+            let response = button(
                 ui,
                 b,
                 direction(side),
                 Some(g),
-                if self.side == side {
-                    Kind::Solid
-                } else {
-                    Kind::Line
-                },
-                on,
+                if selected { Kind::Solid } else { Kind::Line },
+                true,
                 p,
-            )
-            .clicked()
-                && on
-            {
+            );
+            if response.clicked() {
                 self.side = side.into();
+                clicked = true;
+            }
+            if response.has_focus() {
+                for (key, dir) in [
+                    (Key::ArrowLeft, "left"),
+                    (Key::ArrowRight, "right"),
+                    (Key::ArrowUp, "up"),
+                    (Key::ArrowDown, "down"),
+                ] {
+                    if ui.input(|i| i.key_pressed(key)) {
+                        self.side = dir.into();
+                        clicked = true;
+                    }
+                }
             }
         }
+        if adding
+            && SIDES.contains(&self.side.as_str())
+            && crate::layout::vacant(&s.positions, &self.side)
+                != s.positions[LOCAL].step(&self.side)
+        {
+            note(ui, tr!(extend_row), p);
+        }
+        clicked
     }
     fn connect_dialog(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         if self.guided && self.guide_back(ui, p) {
@@ -707,16 +754,22 @@ impl Window {
             }
             return;
         }
-        note(
-            ui,
-            if add {
-                tr!(place_hint)
-            } else {
-                tr!(paired_hint)
-            },
-            p,
-        );
-        ui.add_space(8.);
+        let compact = ui.ctx().content_rect().height() < 635.;
+        if compact {
+            ui.spacing_mut().item_spacing.y = 5.;
+        }
+        if !add || !self.network_options {
+            note(
+                ui,
+                if add {
+                    tr!(place_hint)
+                } else {
+                    tr!(paired_hint)
+                },
+                p,
+            );
+            ui.add_space(if compact { 1. } else { 8. });
+        }
         let idle = s.role == "idle";
         if add {
             label(ui, tr!(where_screen), p);
@@ -750,12 +803,18 @@ impl Window {
                 }
             }
             if self.network_options || s.addresses.is_empty() {
+                if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
+                    self.address.clear();
+                    self.simple("refresh");
+                }
                 if !s.addresses.is_empty() {
-                    note(ui, tr!(network_hint), p);
+                    if !compact {
+                        note(ui, tr!(network_hint), p);
+                    }
                     ScrollArea::vertical()
                         .id_salt("networks")
                         .max_height(if ui.ctx().content_rect().height() < 635. {
-                            86.
+                            74.
                         } else {
                             132.
                         })
@@ -779,10 +838,6 @@ impl Window {
                                 }
                             }
                         });
-                }
-                if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
-                    self.address.clear();
-                    self.simple("refresh");
                 }
             }
         }
@@ -808,35 +863,94 @@ impl Window {
             self.guiding_connection = self.guided && add;
             self.panel = if add { Panel::Waiting } else { Panel::Main };
         }
-        if !add
-            && free_side(s).is_some()
-            && action(ui, tr!(new_device), Some(Glyph::Plus), Kind::Quiet, true, p)
-        {
+        if !add && action(ui, tr!(new_device), Some(Glyph::Plus), Kind::Quiet, true, p) {
             self.navigate(Panel::Add, s);
         }
     }
 
     fn settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
-        let idle = s.role == "idle";
+        let compact = ui.ctx().content_rect().height() < 635.;
+        ui.spacing_mut().item_spacing.y = if compact { 6. } else { 8. };
+        let pages = [
+            SettingsPage::General,
+            SettingsPage::Network,
+            SettingsPage::Updates,
+        ];
+        let active = pages
+            .iter()
+            .position(|v| *v == self.settings_page)
+            .unwrap_or(0);
         if let Some(tab) = welcome::segments(
             ui,
             "settings-pages",
-            &[tr!(configure), tr!(address_more)],
-            usize::from(self.settings_network),
+            &[tr!(configure), tr!(address_more), tr!(updates)],
+            active,
             p,
             |_, active| font(13., active),
         ) {
-            self.settings_network = tab == 1;
+            self.settings_page = pages[tab];
+            self.error.clear();
         }
-        if ui.ctx().content_rect().height() < 625. {
-            ui.spacing_mut().item_spacing.y = 5.;
+        // The outer modal never scrolls. Each page keeps its own independent
+        // offset and the header, refresh action and footer stay under the pointer.
+        let height = (ui.ctx().content_rect().height() - 272.).clamp(245., 356.);
+        let top = ui.cursor().top();
+        if self.settings_page == SettingsPage::Network {
+            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
+            text(
+                ui.painter(),
+                r.left_center(),
+                Align2::LEFT_CENTER,
+                tr!(addresses),
+                14.,
+                true,
+                p.ink,
+            );
+            let refresh = tr!(refresh);
+            let width =
+                (measure(ui.painter(), refresh, 14., true) + 51.).clamp(100., r.width() * 0.52);
+            if button(
+                ui,
+                rect(r.right() - width, r.top() + 2., width, 34.),
+                refresh,
+                Some(Glyph::Refresh),
+                Kind::Line,
+                true,
+                p,
+            )
+            .clicked()
+            {
+                self.simple("refresh");
+            }
         } else {
-            ui.add_space(3.);
+            ui.add_space(5.);
         }
-        if self.settings_network {
-            self.network_settings(ui, s, p);
-            return;
-        }
+        let available = height - (ui.cursor().top() - top);
+        let scroll = &mut ui.spacing_mut().scroll;
+        scroll.floating = true;
+        scroll.floating_width = 4.;
+        scroll.bar_width = 7.;
+        scroll.dormant_handle_opacity = 0.50;
+        scroll.active_handle_opacity = 0.68;
+        scroll.foreground_color = true;
+        ScrollArea::vertical()
+            .id_salt(("settings-body", self.settings_page))
+            .max_height(available)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.set_width((ui.available_width() - 12.).max(200.));
+                match self.settings_page {
+                    SettingsPage::General => self.preferences(ui, s, p),
+                    SettingsPage::Network => self.network_settings(ui, s, p),
+                    SettingsPage::Updates => self.update_settings(ui, s, p),
+                }
+                self.dialog_error(ui, p);
+            });
+        self.settings_footer(ui, p);
+    }
+
+    fn preferences(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
+        let idle = s.role == "idle";
         label(ui, tr!(language), p);
         self.language_picker(ui, s, p);
         label(ui, tr!(computer_name), p);
@@ -855,6 +969,8 @@ impl Window {
         {
             self.name = self.name.trim().into();
         }
+        ui.add_space(3.);
+        ui.separator();
         label(ui, tr!(on_close), p);
         let mut choice = self.prefs.close;
         let bg = if self.tray_available && crate::i18n::current() != crate::i18n::Language::Zh {
@@ -898,18 +1014,10 @@ impl Window {
         if toggle(ui, tr!(dark), &mut dark, p) && self.save(Preferences { dark, ..self.prefs }) {
             skin(ui.ctx(), dark);
         }
-        if action(ui, tr!(replay), Some(Glyph::Info), Kind::Line, true, p) {
-            self.navigate(Panel::Welcome, s);
-        }
     }
 
     fn network_settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         let idle = s.role == "idle";
-        label(ui, tr!(security), p);
-        note(ui, tr!(security_details), p);
-        note(ui, tr!(network_trust_tip), p);
-        ui.separator();
-        label(ui, tr!(addresses), p);
         if s.addresses.is_empty() {
             note(ui, tr!(unavailable), p);
         }
@@ -939,10 +1047,8 @@ impl Window {
                 self.toast(ui.ctx(), confirmation);
             }
         }
-        if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
-            self.simple("refresh");
-        }
         if !s.hosts.is_empty() {
+            ui.separator();
             label(ui, tr!(trusted_hosts), p);
             for a in &s.hosts {
                 let (r, _) =
@@ -972,6 +1078,10 @@ impl Window {
                 }
             }
         }
+        ui.separator();
+        label(ui, tr!(security), p);
+        note(ui, tr!(security_details), p);
+        note(ui, tr!(network_trust_tip), p);
     }
 
     // Keep quit reachable even with a large system font or many interfaces.

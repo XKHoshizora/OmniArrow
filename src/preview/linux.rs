@@ -182,8 +182,8 @@ mod tests {
     }
     #[test]
     #[ignore = "isolated virtual displays only"]
-    fn two_virtual_desktops_thumbnail() {
-        let to = std::env::var("OA_TEST_PEER").expect("use scripts/test-x11.sh");
+    fn three_virtual_desktops_thumbnail() {
+        let to = std::env::var("OA_TEST_THIRD").expect("use scripts/test-x11.sh");
         let from = std::env::var("OA_TEST_HOST").expect("use scripts/test-x11.sh");
         assert_ne!(from, to);
         assert_eq!(std::env::var("DISPLAY").unwrap(), to);

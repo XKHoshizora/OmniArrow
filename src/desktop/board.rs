@@ -1,6 +1,7 @@
 use super::*;
 
 mod links;
+mod space;
 
 // Leave the middle of the actual picture untouched. Only the caption needs a
 // gradient, especially for near-black video posters and white editor windows.
@@ -143,6 +144,7 @@ impl Window {
         );
         let right = self.window_chrome(ui, r, s.role == "idle", p);
         let y = cy - 19.;
+        let update = self.pending_version().map(|v| tr!(update_notice, v));
         if button(
             ui,
             rect(right - 38., y, 38., 38.),
@@ -152,10 +154,19 @@ impl Window {
             true,
             p,
         )
-        .on_hover_text(tr!(settings))
+        .on_hover_text(update.as_deref().unwrap_or(tr!(settings)))
         .clicked()
         {
-            self.navigate(Panel::Settings, s)
+            self.navigate(Panel::Settings, s);
+            if update.is_some() {
+                self.settings_page = SettingsPage::Updates;
+            }
+        }
+        if update.is_some() {
+            ui.painter()
+                .circle_filled(pos2(right - 8., y + 8.), 5., p.surface);
+            ui.painter()
+                .circle_filled(pos2(right - 8., y + 8.), 3.5, p.blue);
         }
         let idle = s.role == "idle";
         if idle
@@ -232,6 +243,26 @@ impl Window {
             true,
             p.ink,
         );
+        if !recv && s.positions != crate::layout::aligned(&s.devices) {
+            let x = r.left() + measure(&canvas, title, 20., true) + 49.;
+            let reset = Rect::from_center_size(pos2(x, r.top() + 32.), Vec2::splat(30.));
+            let response = target(
+                ui,
+                reset,
+                "reset-layout",
+                tr!(reset_layout),
+                true,
+                Sense::click(),
+            )
+            .on_hover_text(tr!(reset_layout));
+            if response.hovered() || response.has_focus() {
+                canvas.rect_filled(reset, 7, p.wash);
+            }
+            icon(&canvas, Glyph::Undo, reset.center(), 18., p.blue);
+            if response.clicked() {
+                self.simple("resetLayout");
+            }
+        }
         let add = !recv && (s.role != "idle" || !s.devices.is_empty());
         if !recv && !add {
             let hint = tr!(toolbar_guide);
@@ -270,10 +301,12 @@ impl Window {
                 tr!(linked_hint)
             } else if s.devices.is_empty() {
                 tr!(add_hint)
+            } else if crate::layout::connected(&s.positions, |_| true).len() < s.positions.len() {
+                tr!(layout_gap)
             } else {
                 tr!(layout_hint)
             };
-            let width = r.width() - if add { 302. } else { 177. };
+            let width = r.width() - if add { 310. } else { 177. };
             let tip = text(
                 &canvas,
                 r.min + vec2(28., 60.),
@@ -313,7 +346,7 @@ impl Window {
                 tr!(add),
                 Some(Glyph::Plus),
                 Kind::Line,
-                free_side(s).is_some(),
+                true,
                 p,
             )
             .clicked()
@@ -500,135 +533,195 @@ impl Window {
             }
             return;
         }
-        let links::Layout {
-            local,
-            radius,
-            slots,
-        } = links::layout(area);
-        let active_drag = self.drag.clone();
+        self.edit_layout(ui, area, s, &links);
+    }
+
+    fn edit_layout(&mut self, ui: &mut Ui, area: Rect, s: &Snapshot, links: &links::Links<'_>) {
+        let canvas = links.canvas;
+        let p = links.palette;
+        let space = space::Space::fit(area, &s.positions);
+        let home = s.positions[LOCAL];
+        let screens: Vec<_> = std::iter::once(&s.local)
+            .chain(&s.devices)
+            .map(|d| {
+                let at = s.positions[&d.id];
+                (d, at, space.screen(&d.id, at, home))
+            })
+            .collect();
+        let active = self.drag.clone();
         let pointer = ui.input(|i| i.pointer.interact_pos());
-        let mut over = None;
-        let mut start_drag = None;
-        let mut moved = false;
-        for links::Slot {
-            side,
-            screen: slot,
-            add: center,
-        } in slots
+        let mut landing = None;
+        if let Some((id, offset)) = &active
+            && let Some(pt) = pointer
+            && area.contains(pt)
         {
-            let candidate = s.devices.iter().find(|d| d.side == side);
-            let start = links::edge(local, side, &s.local.os);
-            let drop_zone = if candidate.is_none() {
-                slot.union(Rect::from_center_size(center, Vec2::splat(radius * 2.)))
-            } else {
-                slot
-            }
-            .expand(8.);
-            let highlight = active_drag.is_some() && pointer.is_some_and(|v| drop_zone.contains(v));
-            if highlight {
-                over = Some(side);
-                canvas.rect_filled(drop_zone, 12, p.wash);
-                outline(&canvas, drop_zone, 12, p.blue);
-            }
-            if let Some(d) = candidate {
-                let response = target(
-                    ui,
-                    slot,
-                    ("device", &d.id),
-                    &d.name,
-                    true,
-                    Sense::click_and_drag(),
-                )
-                .on_hover_text(tr!(drag_tip, d.name, d.w, d.h));
-                if response.drag_started() {
-                    start_drag = Some(d.id.clone());
-                }
-                if response.clicked() {
-                    if let Some(peer) = peers.iter().find(|v| v.session != 0 && v.device.id == d.id)
+            let mut raw = space.position_at(pt - *offset);
+            // The exposed + targets remain convenient drop targets as well.
+            if id != LOCAL {
+                for slot in &space.base.slots {
+                    let radius = (space.base.radius * space.scale).max(17.);
+                    let center = space.plus(home, slot);
+                    let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
+                    if center.distance(pt) <= radius + 6.
+                        && area.contains_rect(add.expand(3.))
+                        && !screens[1..].iter().any(|(_, p, r)| {
+                            p.overlaps(home.step(slot.side)) || r.expand(9.).intersects(add)
+                        })
                     {
-                        self.navigate(Panel::Peer(peer.session), s);
+                        raw = home.step(slot.side);
+                    }
+                }
+            }
+            landing = Some((raw, crate::layout::place(&s.positions, id, raw)));
+        }
+        let proposed = landing.as_ref().and_then(|(_, m)| m.as_ref());
+        let placed = proposed.unwrap_or(&s.positions);
+        let preview = |d: &Device| space.screen(&d.id, placed[&d.id], placed[LOCAL]);
+        let dragging = |d: &Device| active.as_ref().is_some_and(|(id, _)| *id == d.id);
+        for (idx, &(a, _, _)) in screens.iter().enumerate() {
+            for &(b, _, _) in &screens[idx + 1..] {
+                if let Some(side) = placed[&a.id].edge(placed[&b.id]) {
+                    let (start, end) =
+                        space::endpoints(preview(a), preview(b), side, (&a.os, &b.os));
+                    if dragging(a) || dragging(b) {
+                        canvas.line_segment([start, end], Stroke::new(2.5_f32, p.blue));
                     } else {
-                        self.navigate(Panel::Device(d.id.clone()), s)
+                        links.between(start, end, a, b, s);
                     }
                 }
-                if active_drag.as_ref() != Some(&d.id) {
-                    links.draw(start, links::inward(slot, side, &d.os), d, s);
-                    self.screen(ui, slot, d, s, p);
-                    if response.hovered() {
-                        outline(&canvas, slot.expand(3.), 12, p.blue);
-                    }
-                }
-            } else {
-                let edge = center + (start - center).normalized() * radius;
-                links::dashed(&canvas, start, edge, p);
+            }
+        }
+        let local = screens[0].2;
+        if active.is_none() {
+            let radius = (space.base.radius * space.scale).max(17.);
+            for slot in &space.base.slots {
+                let side = slot.side;
+                let center = space.plus(home, slot);
                 let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
+                if !area.contains_rect(add.expand(3.))
+                    || screens[1..].iter().any(|(_, point, r)| {
+                        point.overlaps(home.step(side)) || r.expand(9.).intersects(add)
+                    })
+                {
+                    continue;
+                }
+                let start = links::edge(local, side, &s.local.os);
+                links::dashed(
+                    canvas,
+                    start,
+                    center + (start - center).normalized() * radius,
+                    p,
+                );
                 let name = tr!(place_device, direction(side));
-                let response = target(ui, add.expand(5.), side, &name, true, Sense::click())
+                let response = target(ui, add.expand(4.), side, &name, true, Sense::click())
                     .on_hover_text(name);
                 let t = ui.ctx().animate_bool_with_time(
                     response.id,
-                    response.hovered() || highlight,
+                    response.hovered() || response.has_focus(),
                     0.14,
                 );
                 let ring = tint(tint(p.border, p.muted, 0.21), p.blue, t);
                 canvas.circle_filled(center, radius + t * 1.2, tint(p.surface, p.wash, t));
-                canvas.circle_stroke(center, radius + t * 1.2, Stroke::new(1.3f32, ring));
-                icon(&canvas, Glyph::Plus, center, 22., tint(p.muted, p.blue, t));
+                canvas.circle_stroke(center, radius + t * 1.2, Stroke::new(1.3_f32, ring));
+                icon(canvas, Glyph::Plus, center, 22., tint(p.muted, p.blue, t));
                 if response.clicked() {
                     self.side = side.into();
                     self.navigate(Panel::Add, s);
                 }
             }
         }
-        let mut settings = local;
-        if local.height() >= 100. && !s.addresses.is_empty() {
-            settings.max.y -= 32.;
-        }
-        let root = target(
-            ui,
-            settings,
-            "local",
-            tr!(local_preview),
-            true,
-            Sense::click(),
-        )
-        .on_hover_text(tr!(local_tip, s.local.name));
-        self.screen(ui, local, &s.local, s, p);
-        if root.clicked() {
-            self.navigate(Panel::Views, s)
-        }
-        if root.hovered() {
-            outline(&canvas, local.expand(3.), 14, p.blue);
-        }
-        if let Some(id) = start_drag {
-            self.drag = Some(id);
-        }
-        if let Some(id) = active_drag {
-            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
-            if let (Some(pt), Some(d)) = (pointer, device(s, &id)) {
-                self.screen(ui, Rect::from_center_size(pt, vec2(158., 96.)), d, s, p);
-                if ui.input(|i| i.pointer.primary_released())
-                    && let Some(next) = over
-                    && d.side != next
+        for &(d, _, r) in &screens {
+            if dragging(d) {
+                continue;
+            }
+            let mut hit = r;
+            if d.id == LOCAL && hit.height() >= 100. && !s.addresses.is_empty() {
+                hit.max.y -= 32.;
+            }
+            let name = if d.id == LOCAL {
+                tr!(local_preview)
+            } else {
+                &d.name
+            };
+            let response = target(
+                ui,
+                hit,
+                ("device", &d.id),
+                name,
+                true,
+                Sense::click_and_drag(),
+            )
+            .on_hover_cursor(CursorIcon::Grab)
+            .on_hover_text(tr!(drag_tip, d.name, d.w, d.h));
+            if response.drag_started_by(PointerButton::Primary) {
+                let offset =
+                    ui.input(|i| i.pointer.press_origin()).unwrap_or(r.center()) - r.center();
+                self.drag = Some((d.id.clone(), offset));
+                ui.ctx().request_repaint();
+            }
+            if response.clicked() {
+                if d.id == LOCAL {
+                    self.navigate(Panel::Views, s);
+                } else if let Some(peer) = self
+                    .app
+                    .previews
+                    .all()
+                    .iter()
+                    .find(|v| v.session != 0 && v.device.id == d.id)
                 {
-                    moved = self.command(Command {
+                    self.navigate(Panel::Peer(peer.session), s);
+                } else {
+                    self.navigate(Panel::Device(d.id.clone()), s);
+                }
+            }
+            let screen = preview(d);
+            self.screen(ui, screen, d, s, p);
+            if (response.hovered() || response.has_focus()) && active.is_none() {
+                outline(canvas, screen.expand(3.), 12, p.blue);
+            }
+        }
+        if let Some((id, offset)) = active {
+            let cancel = ui.input(|i| i.key_pressed(Key::Escape));
+            ui.ctx().set_cursor_icon(if proposed.is_some() {
+                CursorIcon::Grabbing
+            } else {
+                CursorIcon::NotAllowed
+            });
+            if let (Some(pt), Some(d)) = (pointer, device(s, &id)) {
+                let r = if proposed.is_some() {
+                    preview(d)
+                } else {
+                    preview(d).translate(pt - offset - preview(d).center())
+                };
+                outline(
+                    canvas,
+                    r.expand(4.),
+                    13,
+                    if proposed.is_some() { p.blue } else { p.red },
+                );
+                self.screen(ui, r, d, s, p);
+                if !cancel
+                    && ui.input(|i| i.pointer.primary_released())
+                    && let Some((raw, next)) = landing
+                    && next.as_ref() != Some(&s.positions)
+                {
+                    self.command(Command {
                         action: "layout".into(),
-                        id: id.clone(),
-                        side: next.into(),
+                        id,
+                        position: Some(raw),
                         ..Default::default()
                     });
                 }
             }
-            if !ui.input(|i| i.pointer.primary_down()) || ui.input(|i| i.key_pressed(Key::Escape)) {
+            if cancel || !ui.input(|i| i.pointer.primary_down()) {
                 self.drag = None;
+                ui.ctx().request_repaint();
             }
-        }
-        if moved {
-            ui.ctx().request_repaint();
         }
     }
 
     fn screen(&mut self, ui: &mut Ui, r: Rect, d: &Device, s: &Snapshot, p: Palette) {
+        let miniature = r.height() < 64. || r.width() < 110.;
         let main = d.id == LOCAL;
         let live = main || d.online || s.role == "receiver" && s.ready;
         let mini = r.height() < 88.;
@@ -675,8 +768,25 @@ impl Window {
                 );
             }
         }
-        let rad = if main { 12 } else { 9 };
-        let border = if main { 5. } else { 4. };
+        if r.height() < 10. || r.width() < 12. {
+            ui.painter()
+                .rect_filled(r, 2, if main { p.blue } else { p.muted });
+            return;
+        }
+        let rad = if miniature {
+            6
+        } else if main {
+            12
+        } else {
+            9
+        };
+        let border = if miniature {
+            2.
+        } else if main {
+            5.
+        } else {
+            4.
+        };
         for i in (1..=7).rev() {
             let soft = r.translate(vec2(0., i as f32 * 0.8)).expand(i as f32 * 0.9);
             c.rect_filled(
@@ -737,6 +847,31 @@ impl Window {
         let center = face.center();
         let white = Color32::WHITE;
         let preview = picture.is_some();
+        if miniature {
+            if preview {
+                c.rect_filled(face, 4, Color32::from_black_alpha(132));
+            }
+            if face.width() > 25. && face.height() >= 15. {
+                let size = if face.width() < 82. { 11. } else { 12. };
+                text(
+                    c,
+                    center,
+                    Align2::CENTER_CENTER,
+                    fit(c, &d.name, font(size, true), face.width() - 6.),
+                    size,
+                    true,
+                    white,
+                );
+                if face.height() >= 34. && (s.focus.mouse == d.id || s.focus.keyboard == d.id) {
+                    c.rect_filled(
+                        Rect::from_center_size(face.center_top() + vec2(0., 4.), vec2(15., 2.)),
+                        1,
+                        white,
+                    );
+                }
+            }
+            return;
+        }
         let glass = Color32::from_black_alpha(161);
         if preview {
             caption_shade(
