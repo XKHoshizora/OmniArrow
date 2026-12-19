@@ -85,7 +85,7 @@ impl Window {
         self.end_confirmation();
         self.panel = Panel::Main;
         if !ok {
-            self.error = "这次邀请已失效，请重新选择设备。".into();
+            self.error = tr!(expired_view).into();
         }
     }
 
@@ -111,36 +111,36 @@ impl Window {
         let mutual = reply.is_none_or(|v| v.mutual);
         let name = &peer.device.name;
         let title = if local {
-            format!("仅在本机显示{}", mode.label())
+            tr!(preview_only, mode.label())
         } else if !mutual {
-            format!("「{name}」想查看你的{}", mode.label())
+            tr!(request_watch, name, mode.label())
         } else if reply.is_some() {
-            format!("「{name}」想与你互看{}", mode.label())
+            tr!(request_both, name, mode.label())
         } else {
-            format!("与「{name}」互看{}", mode.label())
+            tr!(both_with, name, mode.label())
         };
         label(ui, &title, p);
         if local {
-            note(ui, "仅更改本机卡片，不会向其他设备发送画面。", p);
+            note(ui, tr!(only_local), p);
         } else {
             note(
                 ui,
-                &format!(
-                    "{}   ·   设备标识 {}",
+                &tr!(
+                    device_id,
                     peer.device.os,
                     peer.device.id.chars().take(12).collect::<String>()
                 ),
                 p,
             );
             if reply.is_none() && matches!(peer.info().exchange, Exchange::Active(_)) {
-                note(ui, "发出新邀请时会结束当前画面共享。", p);
+                note(ui, tr!(replace_view), p);
             }
             note(
                 ui,
                 if mutual {
-                    "双方同意后彼此可见，任一方都能随时结束。"
+                    tr!(both_consent)
                 } else {
-                    "仅向这台电脑发送，它不会向你发送画面。"
+                    tr!(send_only)
                 },
                 p,
             );
@@ -150,26 +150,22 @@ impl Window {
             note(
                 ui,
                 if cfg!(target_os = "linux") {
-                    "每秒最多一张缩略图，包含整个 X11 桌面的窗口和通知。"
+                    tr!(live_x11)
                 } else {
-                    "每秒最多一张缩略图，包含主屏幕上的窗口和通知。"
+                    tr!(live_display)
                 },
                 p,
             );
             if cfg!(target_os = "macos") {
-                note(ui, "首次使用可能需要允许 macOS 屏幕录制。", p);
+                note(ui, tr!(mac_capture), p);
             }
         } else {
-            note(
-                ui,
-                "仅读取壁纸图片或从动态壁纸提取静态封面，可能包含私人照片。不会截屏。",
-                p,
-            );
+            note(ui, tr!(still_private), p);
         }
         if !local {
-            note(ui, "仅本次连接有效。转到后台仍可发送。", p);
+            note(ui, tr!(session_only), p);
         }
-        note(ui, "确认时远程键鼠已暂停，请使用本机键鼠。", p);
+        note(ui, tr!(use_local_input), p);
         ui.add_space(5.);
         let ready = !ui.input(|i| {
             i.events.iter().any(|ev| {
@@ -184,13 +180,13 @@ impl Window {
             })
         });
         let confirm = match (local, reply, mutual, mode) {
-            (true, ..) => "开启本机预览",
-            (_, None, _, Mode::Live) => "邀请互看屏幕",
-            (_, None, ..) => "邀请互看壁纸",
-            (_, _, true, Mode::Live) => "同意互看屏幕",
-            (_, _, true, _) => "同意互看壁纸",
-            (_, _, false, Mode::Live) => "允许查看我的屏幕",
-            _ => "允许查看我的壁纸",
+            (true, ..) => tr!(enable_local),
+            (_, None, _, Mode::Live) => tr!(invite_screen),
+            (_, None, ..) => tr!(invite_wall),
+            (_, _, true, Mode::Live) => tr!(accept_screen),
+            (_, _, true, _) => tr!(accept_wall),
+            (_, _, false, Mode::Live) => tr!(allow_screen),
+            _ => tr!(allow_wall),
         };
         if action(ui, confirm, Some(Glyph::Check), Kind::Solid, ready, p) {
             if local {
@@ -204,7 +200,11 @@ impl Window {
             }
         } else if action(
             ui,
-            if reply.is_some() { "拒绝" } else { "取消" },
+            if reply.is_some() {
+                tr!(decline)
+            } else {
+                tr!(cancel)
+            },
             None,
             Kind::Line,
             true,
@@ -224,7 +224,7 @@ impl Window {
             return;
         };
         let selected = me.info().selected;
-        label(ui, "仅在本机预览", p);
+        label(ui, tr!(preview_here), p);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
         let width = (r.width() - 16.) / 3.;
         for (i, mode) in [Mode::Static, Mode::Wallpaper, Mode::Live]
@@ -262,9 +262,9 @@ impl Window {
         note(
             ui,
             if mirror {
-                "互看时本机卡片显示发出的画面，结束后恢复这里的选择。"
+                tr!(restore_local)
             } else if selected == Mode::Static {
-                "这里仅设置本机卡片，不会发送画面。"
+                tr!(local_card)
             } else {
                 me.info().status
             },
@@ -279,14 +279,14 @@ impl Window {
         }
         ui.add_space(6.);
         ui.separator();
-        label(ui, "与其他电脑互看", p);
+        label(ui, tr!(share_with), p);
         if peers.len() == 1 {
             note(
                 ui,
                 if s.ready && (s.controller.is_some() || s.devices.iter().any(|d| d.online)) {
-                    "请在两台电脑上打开支持互看的新版应用。"
+                    tr!(upgrade_views)
                 } else {
-                    "连接后，点对方的屏幕即可发起邀请。"
+                    tr!(connect_to_view)
                 },
                 p,
             );
@@ -294,8 +294,8 @@ impl Window {
         for peer in &peers[1..] {
             let i = peer.info();
             let caption = match i.exchange {
-                Exchange::Incoming(_) => "查看邀请",
-                Exchange::Outgoing(_) => "等待答复",
+                Exchange::Incoming(_) => tr!(open_invite),
+                Exchange::Outgoing(_) => tr!(await_reply),
                 Exchange::Active(v) => v.mode.label(),
                 Exchange::Idle => peer.device.os.as_str(),
             };
@@ -320,7 +320,7 @@ impl Window {
             }
         }
         ui.add_space(4.);
-        if action(ui, "完成", None, Kind::Line, true, p) {
+        if action(ui, tr!(done), None, Kind::Line, true, p) {
             self.dismiss()
         }
     }
@@ -337,51 +337,54 @@ impl Window {
             p,
         );
         if !peer.device.view_invites {
-            note(ui, "请在对方电脑上升级 Omni Arrow，键鼠共享仍可使用。", p);
+            note(ui, tr!(upgrade_peer), p);
         } else if let Exchange::Incoming(v) = i.exchange {
             note(
                 ui,
-                &format!(
-                    "对方想{}{}",
+                &tr!(
+                    wants_to,
                     if v.mutual {
-                        "与你互看"
+                        tr!(wants_mutual)
                     } else {
-                        "查看你的"
+                        tr!(wants_yours)
                     },
                     v.mode.label()
                 ),
                 p,
             );
-            if action(ui, "查看邀请", Some(Glyph::Monitor), Kind::Solid, true, p) {
+            if action(
+                ui,
+                tr!(open_invite),
+                Some(Glyph::Monitor),
+                Kind::Solid,
+                true,
+                p,
+            ) {
                 self.begin_confirmation(Panel::Reply(session, v));
             }
         } else if let Exchange::Outgoing(v) = i.exchange {
-            note(
-                ui,
-                &format!("已邀请对方确认{}，两分钟内有效。", v.mode.label()),
-                p,
-            );
-            if action(ui, "取消邀请", None, Kind::Line, true, p) {
+            note(ui, &tr!(view_sent, v.mode.label()), p);
+            if action(ui, tr!(cancel_invite), None, Kind::Line, true, p) {
                 peer.end_view(v);
                 self.dismiss();
             }
         } else {
             if let Exchange::Active(v) = i.exchange {
                 let state = if v.mutual {
-                    "正在互看"
+                    tr!(viewing_both)
                 } else if i.grant != Mode::Static {
-                    "正在分享"
+                    tr!(view_sending)
                 } else {
-                    "正在查看"
+                    tr!(view_receiving)
                 };
                 label(ui, &format!("{state}{}", v.mode.label()), p);
                 if i.selected != Mode::Static {
-                    note(ui, &format!("对方画面  ·  {}", i.status), p);
+                    note(ui, &tr!(their_preview, i.status), p);
                 }
                 if i.grant != Mode::Static {
-                    note(ui, &format!("我的画面  ·  {}", i.sending), p);
+                    note(ui, &tr!(my_preview, i.sending), p);
                 }
-                if action(ui, "结束画面共享", Some(Glyph::Stop), Kind::Danger, true, p) {
+                if action(ui, tr!(end_view), Some(Glyph::Stop), Kind::Danger, true, p) {
                     peer.end_view(v);
                     self.dismiss();
                     return;
@@ -396,8 +399,8 @@ impl Window {
             outline(ui.painter(), switch, 11, p.border);
             let width = (switch.width() - 8.) * 0.5;
             for (only, caption, glyph) in [
-                (false, "双方互看", Glyph::Sync),
-                (true, "只看对方", Glyph::Monitor),
+                (false, tr!(both_ways), Glyph::Sync),
+                (true, tr!(one_way), Glyph::Monitor),
             ] {
                 let r = rect(
                     switch.left() + 4. + if only { width } else { 0. },
@@ -444,9 +447,9 @@ impl Window {
             note(
                 ui,
                 if self.receive_only {
-                    "对方同意后，你能看到对方的画面，本机不会发送画面。"
+                    tr!(view_only_tip)
                 } else {
-                    "双方同意后，你和对方都能看到彼此的画面。"
+                    tr!(view_both_tip)
                 },
                 p,
             );
@@ -454,15 +457,15 @@ impl Window {
                 let current = matches!(i.exchange, Exchange::Active(v)
                     if v.mode == mode && v.mutual != self.receive_only && i.selected == mode);
                 let title = match (self.receive_only, mode) {
-                    (false, Mode::Live) => "互看实时屏幕",
-                    (false, _) => "互看桌面壁纸",
-                    (true, Mode::Live) => "请求查看实时屏幕",
-                    _ => "请求查看桌面壁纸",
+                    (false, Mode::Live) => tr!(both_live),
+                    (false, _) => tr!(both_wall),
+                    (true, Mode::Live) => tr!(ask_live),
+                    _ => tr!(ask_wall),
                 };
                 let subtitle = if mode == Mode::Wallpaper {
-                    "静态封面，不含窗口"
+                    tr!(still_sub)
                 } else {
-                    "包含窗口和通知，每秒最多更新一次"
+                    tr!(screen_sub)
                 };
                 let (r, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 67.), Sense::hover());
@@ -542,7 +545,7 @@ impl Window {
             ui.separator();
             if action(
                 ui,
-                "调整位置或移除设备",
+                tr!(move_or_remove),
                 Some(Glyph::Layout),
                 Kind::Quiet,
                 true,

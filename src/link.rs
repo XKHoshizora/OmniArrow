@@ -19,26 +19,20 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod device;
 #[cfg(test)]
 mod tests;
 mod tls;
+pub use device::{Identity, identity};
 
 const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
-const PROTOCOL: &[u8] = b"OmniArrow/LAN/2/TLS13/X25519MLKEM768";
+const PROTOCOL: &[u8] = b"OmniArrow/LAN/3/TLS13/X25519MLKEM768/ML-DSA-65";
 pub(crate) const KEY_EXCHANGE: &str = "X25519MLKEM768";
 const MAX: usize = 2048;
 const IDLE: Duration = Duration::from_secs(3);
 pub const WAIT: u8 = 0;
 pub const YES: u8 = 1;
 pub const NO: u8 = 2;
-
-pub fn identity() -> Result<[u8; 32]> {
-    snow::Builder::new(PATTERN.parse()?)
-        .generate_keypair()?
-        .private
-        .try_into()
-        .map_err(|_| anyhow::anyhow!("invalid Noise identity"))
-}
 
 fn frame(mut s: &TcpStream, bytes: &[u8]) -> Result<()> {
     ensure!(bytes.len() <= MAX, "frame too large");
@@ -83,6 +77,7 @@ pub struct Session {
     measure: bool,
     handshake: Duration,
     pub peer: Device,
+    pub signature_pin: String,
     pub code: String,
 }
 
@@ -96,7 +91,7 @@ struct Introduction {
 }
 
 impl Session {
-    pub fn hello(stream: Arc<TcpStream>, key: &[u8; 32], host: bool) -> Result<Self> {
+    pub fn hello(stream: Arc<TcpStream>, identity: &Identity, host: bool) -> Result<Self> {
         stream.set_nodelay(true)?;
         stream.set_write_timeout(Some(Duration::from_secs(1)))?;
         let started = Instant::now();
@@ -106,7 +101,7 @@ impl Session {
         let local = tls::ephemeral()?;
         let builder = snow::Builder::new(PATTERN.parse()?)
             .prologue(PROTOCOL)?
-            .local_private_key(key)?;
+            .local_private_key(&identity.key)?;
         let mut hs = if host {
             builder.build_responder()?
         } else {
@@ -137,7 +132,10 @@ impl Session {
         let id = hex::encode(Sha256::digest(
             hs.get_remote_static().context("missing peer key")?,
         ));
-        let code = hex::encode_upper(&hs.get_handshake_hash()[..6]);
+        let noise: [u8; 32] = hs
+            .get_handshake_hash()
+            .try_into()
+            .context("invalid device transcript")?;
         drop(hs);
         let channel = tls::Channel::connect(
             &stream,
@@ -145,6 +143,8 @@ impl Session {
             local,
             peer_key.context("missing TLS public key")?,
         )?;
+        let device::Proof { fingerprint, code } =
+            identity.authenticate(&channel, &stream, &noise, host)?;
         Ok(Self {
             stream,
             channel,
@@ -155,6 +155,7 @@ impl Session {
                 id,
                 ..Device::default()
             },
+            signature_pin: fingerprint,
             code: format!("{} {} {}", &code[..4], &code[4..8], &code[8..]),
         })
     }
@@ -198,10 +199,10 @@ impl Session {
         let (mut sent, mut received) = (false, false);
         let start = Instant::now();
         loop {
-            ensure!(!stop.load(Ordering::Acquire), "已停止共享");
-            ensure!(start.elapsed() < Duration::from_secs(90), "配对已超时");
+            ensure!(!stop.load(Ordering::Acquire), tr!(stopped));
+            ensure!(start.elapsed() < Duration::from_secs(90), tr!(pair_timeout));
             match answer.load(Ordering::Acquire) {
-                NO => bail!("配对已取消"),
+                NO => bail!(tr!(pair_cancelled)),
                 YES if !sent => {
                     self.send(&"ready")?;
                     sent = true
@@ -221,12 +222,12 @@ impl Session {
                 self.stream.peek(&mut [0; 1])
             };
             match available {
-                Ok(0) => bail!("对方未接受连接，请确认主机已创建邀请"),
+                Ok(0) => bail!(tr!(not_accepted)),
                 Ok(_) if !received => {
-                    ensure!(self.read::<String>()? == "ready", "未收到配对确认");
+                    ensure!(self.read::<String>()? == "ready", tr!(no_confirmation));
                     received = true
                 }
-                Ok(_) => bail!("配对流程无效"),
+                Ok(_) => bail!(tr!(invalid_pair)),
                 Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
                 Err(e) => return Err(e.into()),
             }

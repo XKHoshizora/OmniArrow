@@ -1,5 +1,7 @@
 //! The header has a single layout for painting and native hit testing.
 use super::*;
+#[cfg(target_os = "macos")]
+pub(super) mod macos;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -8,9 +10,13 @@ pub(super) use windows::install;
 #[cfg(not(target_os = "macos"))]
 const BUTTON: f32 = 46.;
 
+pub(super) fn header_height(height: f32) -> f32 {
+    if height < 620. { 60. } else { 68. }
+}
+
 pub(super) fn brand_center(ctx: &Context) -> f32 {
     if cfg!(target_os = "macos") && !ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
-        109. // Keep the system traffic lights untouched.
+        92. // Leave one gutter after the native zoom button.
     } else {
         40.
     }
@@ -55,7 +61,7 @@ impl Window {
         if !native {
             // AppKit owns the traffic lights, the native title strip and
             // full-screen Spaces. Allow dragging the rest of the header too.
-            let left = if cfg!(target_os = "macos") { 82. } else { 6. };
+            let left = if cfg!(target_os = "macos") { 74. } else { 6. };
             let grip = rect(left, 6., bar.drag_end - left, bar.height - 6.);
             let drag = ui.interact(grip, ui.id().with("window-drag"), Sense::click_and_drag());
             if drag.double_clicked() {
@@ -84,13 +90,9 @@ impl Window {
         let paint = ui.painter().clone();
         paint.vline(x - 8., y - 10. ..=y + 10., Stroke::new(1.0_f32, p.border));
         let names = [
-            "最小化窗口",
-            if zoomed {
-                "还原窗口"
-            } else {
-                "最大化窗口"
-            },
-            "关闭窗口",
+            tr!(minimize),
+            if zoomed { tr!(restore) } else { tr!(maximize) },
+            tr!(close_window),
         ];
         for (index, name) in names.into_iter().enumerate() {
             let cell = rect(x + index as f32 * BUTTON, 0., BUTTON, r.height() - 1.);

@@ -58,9 +58,9 @@ impl Mode {
     }
     pub fn label(self) -> &'static str {
         match self {
-            Self::Static => "默认图",
-            Self::Wallpaper => "桌面壁纸",
-            Self::Live => "实时屏幕",
+            Self::Static => tr!(default_image),
+            Self::Wallpaper => tr!(wallpaper),
+            Self::Live => tr!(screen),
         }
     }
 }
@@ -248,21 +248,21 @@ impl State {
     }
     fn status(&self) -> &'static str {
         if self.demand == Mode::Static {
-            "使用内置图，不接收对方画面"
+            tr!(builtin_hint)
         } else if self.offered != self.demand {
-            "等待对方准备画面。"
+            tr!(preparing)
         } else if self.issue == PAUSE {
-            "对方已锁屏、息屏或无法确认状态，预览暂停"
+            tr!(remote_locked)
         } else if self.issue == UNAVAILABLE && self.demand == Mode::Wallpaper {
-            "无法读取壁纸，动态壁纸可能没有静态封面"
+            tr!(no_wallpaper)
         } else if self.issue == UNAVAILABLE {
-            "无法获取画面，请对方检查录屏权限"
+            tr!(remote_permission)
         } else if self.received.is_none() {
-            "等待对方画面，暂时显示默认图"
+            tr!(fallback_art)
         } else if self.demand == Mode::Wallpaper {
-            "只显示壁纸静态图，不含窗口"
+            tr!(still_hint)
         } else {
-            "实时缩略图 · 每秒最多 1 张"
+            tr!(live_hint)
         }
     }
     fn placeholder(&self) -> Option<&'static str> {
@@ -270,17 +270,17 @@ impl State {
             return None;
         }
         Some(if self.demand == Mode::Static || self.issue == PAUSE {
-            "已暂停"
+            tr!(paused)
         } else if self.offered != self.selected {
-            "待授权"
+            tr!(pending)
         } else if self.issue == UNAVAILABLE {
             if self.selected == Mode::Wallpaper {
-                "暂无封面"
+                tr!(no_cover)
             } else {
-                "暂无画面"
+                tr!(no_image)
             }
         } else {
-            "加载中"
+            tr!(loading)
         })
     }
 }
@@ -322,6 +322,7 @@ impl Peer {
         serde_json::json!({
             "rx":s.rx, "tx":s.tx, "drawn":s.drawn, "rtt_us":samples, "capture_ms":s.capture_ms,
             "handshake_us":s.handshake_us, "kx":s.kx, "suite":s.suite,
+            "device_signature":s.handshake_us.map(|_| "ML-DSA-65"),
             "selected":s.selected as u8, "requested":i.requested as u8, "grant":s.grant as u8,
             "status":i.status, "sending":i.sending
         })
@@ -333,15 +334,15 @@ impl Peer {
         let mut s = self.state.lock();
         self.expire(&mut s);
         let sending = if !s.wanted() {
-            "等待对方查看"
+            tr!(wait_viewer)
         } else if s.local_issue == PAUSE {
-            "已暂停，无法确认桌面处于解锁状态"
+            tr!(lock_unknown)
         } else if s.local_issue == UNAVAILABLE && s.grant == Mode::Wallpaper {
-            "无法读取本机壁纸或静态封面"
+            tr!(no_local_wall)
         } else if s.local_issue == UNAVAILABLE {
-            "无法采集，请检查本机录屏权限"
+            tr!(capture_denied)
         } else {
-            "正在发送"
+            tr!(sending)
         };
         #[cfg(windows)]
         let sending = if s.grant == Mode::Wallpaper
@@ -349,7 +350,7 @@ impl Peer {
             && matches!(s.local_issue, UNCHANGED | 1)
             && platform::using_cover()
         {
-            "正在发送 · Wallpaper Engine 封面"
+            tr!(engine)
         } else {
             sending
         };
@@ -359,24 +360,24 @@ impl Peer {
             && matches!(s.local_issue, UNCHANGED | 1)
             && platform::using_cover()
         {
-            "正在发送 · Dynamic Wallpaper 视频封面"
+            tr!(dynamic)
         } else {
             sending
         };
         let problem = if s.wanted() && s.local_issue == UNAVAILABLE {
             Some(if s.grant == Mode::Wallpaper {
-                "本机暂无可用封面"
+                tr!(local_cover_missing)
             } else {
-                "请检查本机录屏权限"
+                tr!(check_capture)
             })
         } else if s.issue == UNAVAILABLE {
             Some(if s.selected == Mode::Wallpaper {
-                "对方暂无可用封面"
+                tr!(remote_cover_missing)
             } else {
-                "对方暂时无法共享屏幕"
+                tr!(remote_screen_missing)
             })
         } else if s.issue == PAUSE || s.local_issue == PAUSE {
-            Some("画面已暂停")
+            Some(tr!(preview_paused))
         } else {
             None
         };
@@ -393,14 +394,14 @@ impl Peer {
             placeholder: s.placeholder(),
             status: if self.session == 0 && s.issue == UNAVAILABLE {
                 if s.selected == Mode::Wallpaper {
-                    "未找到可用的壁纸封面，已显示默认图。"
+                    tr!(fallback_cover)
                 } else {
-                    "本机无法采集屏幕，请检查屏幕录制权限。"
+                    tr!(recording_failed)
                 }
             } else if self.session == 0 && s.issue == PAUSE {
-                "本机预览已暂停，请检查屏幕是否已解锁。"
+                tr!(unlock_to_view)
             } else if self.session == 0 && s.received.is_none() && s.selected != Mode::Static {
-                "正在载入本机画面…"
+                tr!(loading_local)
             } else {
                 s.status()
             },

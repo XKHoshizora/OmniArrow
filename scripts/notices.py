@@ -19,10 +19,12 @@ for name in ["react", "react-dom", "scheduler", "lucide-react"]:
     path = root / "web" / "node_modules" / name
     p = json.loads((path / "package.json").read_text(encoding="utf-8"))
     packages.append((name + " " + p["version"], p["license"], path))
+packages.append(("Omni Arrow UI fallbacks (Noto Sans SC & JP subsets)", "OFL-1.1",
+                 root / "locales/fonts"))
 for package, license_id, folder in sorted(packages):
     print(package, "·", license_id)
     for file in sorted(folder.iterdir()):
-        if file.is_file() and file.name.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING", "COPYRIGHT")):
+        if file.is_file() and file.name.upper().startswith(("LICENSE", "LICENCE", "NOTICE", "COPYING", "COPYRIGHT", "OFL.TXT")):
             content = file.read_text(encoding="utf-8", errors="replace").strip()
             blocks.setdefault(content, []).append(package)
 for content, names in blocks.items():

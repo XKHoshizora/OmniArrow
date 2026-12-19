@@ -27,7 +27,9 @@ def verify_adhoc(contents, fat):
     """
     manifest = (contents / "_CodeSignature/CodeResources").read_bytes()
     resources = plistlib.loads(manifest)["files2"]
-    for path in (contents / "Resources").iterdir():
+    for path in (contents / "Resources").rglob("*"):
+        if path.is_dir():
+            continue
         name = path.relative_to(contents).as_posix()
         if hashlib.sha256(path.read_bytes()).digest() != resources[name]["hash2"]:
             raise SystemExit(f"Invalid sealed resource: {name}")
@@ -82,7 +84,8 @@ def build(arm, intel, signer):
         executable.parent.mkdir(parents=True)
         res.mkdir()
         info = {
-            "CFBundleDevelopmentRegion": "zh_CN",
+            "CFBundleDevelopmentRegion": "en",
+            "CFBundleLocalizations": ["en", "zh-Hans", "ja"],
             "CFBundleDisplayName": "Omni Arrow",
             "CFBundleName": "Omni Arrow",
             "CFBundleIdentifier": "org.omniarrow.desktop",
@@ -97,9 +100,22 @@ def build(arm, intel, signer):
             # eligible for native full screen. NSStatusItem remains independent.
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
-            "NSLocalNetworkUsageDescription": "与已配对的局域网电脑共享键鼠。只有您单独允许后，本次连接才可发送壁纸或屏幕缩略图。",
+            "NSLocalNetworkUsageDescription": "Connect nearby computers to share a keyboard and mouse. Screen or wallpaper previews need separate approval for each connection.",
         }
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+        # This prompt belongs to macOS, which selects it before app preferences
+        # are available. Include localized resources before sealing the bundle.
+        for locale, description in {
+            "en": info["NSLocalNetworkUsageDescription"],
+            "zh-Hans": "在同一局域网内连接电脑，共享键盘和鼠标。每次连接时，发送壁纸或屏幕预览都需要单独同意。",
+            "ja": "同じ LAN 内の端末を接続し、キーボードとマウスを共有します。壁紙や画面のプレビューの送信には、接続ごとに個別の許可が必要です。",
+        }.items():
+            folder = res / (locale + ".lproj")
+            folder.mkdir()
+            (folder / "InfoPlist.strings").write_bytes(plistlib.dumps({
+                "NSLocalNetworkUsageDescription": description,
+            }, fmt=plistlib.FMT_BINARY))
+            shutil.copyfile(ROOT / "docs" / f"quick-start.{locale}.md", folder / "Getting Started.md")
         shutil.copyfile(ROOT / "web/dist-native/omniarrow.icns", res / "OmniArrow.icns")
         shutil.copyfile(ROOT / "LICENSE", res / "LICENSE.txt")
         (res / "THIRD-PARTY-NOTICES.txt").write_bytes(subprocess.check_output(

@@ -2,26 +2,32 @@
 
 **一套键鼠，跨过屏幕边缘就能操作另一台电脑。** 可以让键盘跟着鼠标走，也可以在 Windows 写代码、用鼠标浏览 Mac 上的文档，把终端留给 Linux。
 
-[English](docs/README.en.md) · [架构与协议](docs/architecture.md) · [测试与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
+[English](docs/README.en.md) · [日本語](docs/README.ja.md) · [快速上手](docs/quick-start.zh-Hans.md) · [架构与协议](docs/architecture.md) · [测试与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
 
-Omni Arrow 是 Rust 编写的局域网键鼠共享工具。每台电脑都运行同一款程序，分别显示自己的桌面。无需账号、云服务或外接切换器。**0.5.0** 使用六位连接码、混合后量子密钥协商和逐台授权的画面预览。双击打开原生窗口，无需浏览器。
+Omni Arrow 是 Rust 编写的局域网键鼠共享工具。每台电脑都运行同一款程序，分别显示自己的桌面。无需账号、云服务或外接切换器。**0.6.0** 加入 ML-DSA-65 设备签名、首次连接引导和简体中文、English、日本語三种界面语言。双击打开原生窗口，无需浏览器。
 
 ![Omni Arrow 原生窗口，左侧是 DevBox，右侧是 MacBook Pro，主机选中智能跟随](docs/console.png)
 
-上图是 Windows 桌面程序使用三台示例设备的截图。第一次启动只显示本机和四个空位。还可查看[深色外观](docs/desktop-dark.png)和[关闭窗口时的选项](docs/close-window.png)。
+上图是 Windows 桌面程序使用三台示例设备的截图。新用户会先看到两台电脑的连接引导。还可查看[深色外观](docs/desktop-dark.png)和[关闭窗口时的选项](docs/close-window.png)。
 
 ## 安装与启动
 
-**升级时请两端一起更新。** 0.5.0 保留已有设备身份和配对记录，无法连接 0.4.x 及更早版本。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/SHA256SUMS.txt)。
+**升级时请两端一起更新。** 0.6 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/SHA256SUMS.txt)。
+
+从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 
 | 系统 | 首次安装 | 以后从哪里打开控制台 |
 | --- | --- | --- |
-| Windows x64 | 解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-windows-x64.zip)，双击 `omniarrow.exe`。此版未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
-| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-macos-universal-notarized.dmg)，把 `Omni Arrow.app` 拖到「应用程序」。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
+| Windows x64 | 解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-windows-x64.zip)，双击 `omniarrow.exe`。此版未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
+| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.dmg)，把 `Omni Arrow.app` 拖到「应用程序」。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
 | Debian、Ubuntu、Raspberry Pi OS 等 | 用系统软件安装器打开对应架构的 `.deb` 文件 | 从应用菜单启动 Omni Arrow |
 | 其他 Linux 发行版 | 解压对应架构的 `.tar.gz`，在图形会话中运行 `./omniarrow` | 再次运行同一程序 |
 
-Windows 托盘和 macOS 菜单栏提供打开窗口、收回键鼠、停止共享和退出操作。
+Windows 托盘和 macOS 菜单栏提供打开窗口、收回键鼠、停止共享和退出操作。下载后可按[校验说明](docs/troubleshooting.md#checksums)验证安装包。
+
+### 选择语言
+
+首次启动会跟随系统语言。中文系统使用简体中文，日文系统使用日语，其余默认英文。可以直接在引导顶部选择，也可通过 **设置 → 偏好设置 → 语言** 随时切换。选择立即生效，不会中断共享。系统授权弹窗由操作系统决定语言。
 
 ### 关闭窗口
 
@@ -39,17 +45,19 @@ Windows 托盘和 macOS 菜单栏提供打开窗口、收回键鼠、停止共�
 
 | Debian 安装包 | 常见机器类型 | 便携包 |
 | --- | --- | --- |
-| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-x64.tar.gz) |
-| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-arm64.tar.gz) |
-| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/omniarrow_0.5.0_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/OmniArrow-0.5.0-linux-armv7hf.tar.gz) |
+| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-x64.tar.gz) |
+| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-arm64.tar.gz) |
+| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-armv7hf.tar.gz) |
 
-**需要 X11 桌面。** 在图形桌面的终端里运行 `echo "$XDG_SESSION_TYPE"`，结果应为 `x11`。若为 `wayland`，此版不支持全局键鼠共享。新版 [Raspberry Pi OS 默认使用 Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11)。仅有 XWayland、无图形桌面的 Lite 系统、ARMv6 均不适用。桌面窗口需要 glibc 2.28 或更高版本、X11 和 OpenGL 图形库以及中文字体，如 Noto Sans CJK。推荐使用系统安装器安装 `.deb` 以获取依赖。
+**需要 X11 桌面。** 在图形桌面的终端里运行 `echo "$XDG_SESSION_TYPE"`，结果应为 `x11`。若为 `wayland`，此版不支持全局键鼠共享。新版 [Raspberry Pi OS 默认使用 Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11)。仅有 XWayland、无图形桌面的 Lite 系统、ARMv6 均不适用。桌面窗口需要 glibc 2.28 或更高版本、X11 和 OpenGL 图形库。程序已内置中日文界面所需的备用字形。要显示更多自定义设备名，建议安装 Noto Sans CJK。推荐使用系统安装器安装 `.deb` 以获取依赖。
 
 ## 第一次连接
 
-1. 在每台电脑上打开 Omni Arrow。连接实体键鼠的电脑是主机，接受控制的电脑是接收端。
-2. 在主机上点 **添加设备**，选择接收端实际所在的方向。也可以直接点布局中的 **＋** 预选方向。点 **创建邀请**，应用自动选择网络。
-3. 在另一台电脑上点右上角 **连接主机**，输入主机的 **六位连接码**，字母大小写均可，空格可省略。也可以粘贴主机的局域网地址。两边显示相同的三组配对码、设备名也符合预期时，在两边确认。邀请和确认各有 90 秒时限。
+![连接引导询问键鼠实际接在哪台电脑上](docs/guide.zh.png)
+
+1. 在每台电脑上打开 Omni Arrow。连接实体键鼠的电脑是主机，接受控制的电脑是接收端。引导中分别选 **接在这台电脑上** 和 **接在另一台电脑上**。可以点 **稍后设置**，以后通过 **设置 → 重新查看使用引导** 再打开。
+2. 在主机上选择接收端实际所在的方向。若跳过引导，点 **添加设备**。也可以直接点布局中的 **＋** 预选方向。点 **创建邀请**，应用自动选择网络。
+3. 在另一台电脑上输入主机的 **六位连接码**，字母大小写均可，空格可省略，然后点 **连接主机**。若跳过引导，可从右上角 **连接主机** 进入。也可以粘贴主机的局域网地址。两边显示相同的三组配对码、设备名也符合预期时，在两边确认。邀请和确认各有 90 秒时限。
 4. 拖动设备调整方位，拖到已占用的位置会交换两台设备。也可以点开设备后选方位。每个方向可放一台，最多四台接收端。
 5. 鼠标穿越相应边缘即可进入，沿来时的边缘移回主机。垂直或水平落点按两块屏幕的尺寸比例换算。按住鼠标拖动时不会跨屏。
 
@@ -109,25 +117,27 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 | macOS 12+，Apple Silicon 和 Intel | Quartz Event Tap、CGEventPost | 接收端需要辅助功能权限。主机还需要输入监控权限。请为「应用程序」里的 Omni Arrow 授权后重启应用。当前使用主显示器逻辑尺寸 |
 | Linux x64、ARM64、ARMv7 硬浮点 | XInput 2.1、XTest、X11 指针和键盘抓取 | 在 X11 图形会话中运行。系统若已占用 F11 或 F12，可能需要调整冲突快捷键 |
 
-已用 Windows 实体键鼠和 Apple Silicon MacBook 测试从 Windows 向右跨屏及返回。Linux ARM 版本使用 QEMU 和双 X11 虚拟桌面测试。不同设备的屏幕布局、输入法和快捷键仍需单独确认。
+以往版本已用 Windows 实体键鼠和 Apple Silicon MacBook 测试从 Windows 向右跨屏及返回。0.6.0 的测试范围见下方验收记录。Linux ARM 版本使用 QEMU 和双 X11 虚拟桌面测试。不同设备的屏幕布局、输入法和快捷键仍需单独确认。
 
-首版按物理键位传输常用键、修饰键、左右中键和双轴滚轮。Windows 键对应 macOS Command。不同键盘布局、输入法、特殊媒体键、触控板手势和游戏原始输入可能表现不同。未固定键盘时，请先松开 Ctrl、Alt、Shift、Win 等修饰键再移出主机。每台电脑视为一个矩形区域，调整显示分辨率后请重连。远端控制时，主机上可能仍有一个静止的指针。跨电脑文件拖放、视频、音频和剪贴板同步不在当前版本内。
+本版按物理键位传输常用键、修饰键、左右中键和双轴滚轮。Windows 键对应 macOS Command。不同键盘布局、输入法、特殊媒体键、触控板手势和游戏原始输入可能表现不同。未固定键盘时，请先松开 Ctrl、Alt、Shift、Win 等修饰键再移出主机。每台电脑视为一个矩形区域，调整显示分辨率后请重连。远端控制时，主机上可能仍有一个静止的指针。跨电脑文件拖放、视频、音频和剪贴板同步不在当前版本内。
 
 ## 网络与配置
 
 主机仅在启用共享后监听所选私有 IPv4 地址的 **TCP 44171**。接收端向主机发起连接。网络需允许设备间通信。请勿做公网端口转发。连接失败时先确认两端版本、所选网络、访客 Wi-Fi 隔离和主机防火墙。
 
-键鼠和预览共用 TLS 1.3 加密连接，每次连接都要求 [X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html) 混合密钥协商，不会自动降级。设备身份仍由 Noise XX 和经典签名认证。六位连接码用于定位主机，首次配对仍需核对两端的三组配对码。详见[安全说明](SECURITY.md#hybrid-key-agreement)和[本版验收记录](https://github.com/XKHoshizora/OmniArrow/blob/v0.5.0/docs/verification-0.5.0.zh-CN.md)。
+键鼠和预览共用 TLS 1.3 加密连接，每次连接都要求 [X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html) 混合密钥协商，不会自动降级。每次连接还要求完成 Noise XX 身份检查并验证双方的 [ML-DSA-65](https://csrc.nist.gov/pubs/fips/204/final) 设备签名。TLS 层仍使用 Ed25519。点窗口底部的 **混合加密** 可查看详情。六位连接码用于定位主机，首次配对仍需核对两端的三组配对码。详见[安全说明](SECURITY.md#hybrid-key-agreement)和[本版验收记录](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/verification-0.6.0.zh-CN.md)。
 
-设备设置保存在用户目录。文件内含设备私钥，请勿发送给其他人。
+设备设置保存在用户目录。新旧身份文件均含私钥，不能外发或跨设备同步。旧版的 `device-v1.json` 会原样保留，`device-v2.json` 存在时以它为准。语言单独保存在 `language-v1.json`。
 
 | 系统 | 文件 |
 | --- | --- |
-| Windows | `%LOCALAPPDATA%\OmniArrow\device-v1.json` |
-| macOS | `~/Library/Application Support/OmniArrow/device-v1.json` |
-| Linux | `$XDG_CONFIG_HOME/OmniArrow/device-v1.json`，未设置时使用 `~/.config/OmniArrow/device-v1.json` |
+| Windows | `%LOCALAPPDATA%\OmniArrow\device-v2.json` |
+| macOS | `~/Library/Application Support/OmniArrow/device-v2.json` |
+| Linux | `$XDG_CONFIG_HOME/OmniArrow/device-v2.json`，未设置时使用 `~/.config/OmniArrow/device-v2.json` |
 
-主机点开设备选择 **移除设备**。接收端断开后可在 **设置** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
+主机点开设备选择 **移除设备**。接收端断开后可在 **设置 → 网络与信任** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
+
+遇到网络、权限、语言、屏幕或键盘问题，请查阅[常见问题与排查](docs/troubleshooting.md)。
 
 ## 从源码构建
 

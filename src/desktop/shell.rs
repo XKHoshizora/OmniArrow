@@ -26,6 +26,8 @@ pub(super) struct Shell {
     _reopen: reopen::Registration,
     #[cfg(any(windows, target_os = "macos"))]
     tray: Option<TrayIcon>,
+    #[cfg(any(windows, target_os = "macos"))]
+    items: Option<[MenuItem; 5]>,
 }
 impl Drop for Shell {
     fn drop(&mut self) {
@@ -37,19 +39,12 @@ impl Drop for Shell {
 }
 
 #[cfg(any(windows, target_os = "macos"))]
-fn tray() -> anyhow::Result<(TrayIcon, [MenuId; 5])> {
-    let show = MenuItem::new("打开 Omni Arrow", true, None);
-    let home = MenuItem::new("收回键鼠", true, None);
-    let revoke = MenuItem::new("停止发送画面", true, None);
-    let stop = MenuItem::new("停止共享或断开连接", true, None);
-    let quit = MenuItem::new("退出 Omni Arrow", true, None);
-    let ids = [
-        show.id().clone(),
-        home.id().clone(),
-        revoke.id().clone(),
-        stop.id().clone(),
-        quit.id().clone(),
-    ];
+fn tray() -> anyhow::Result<(TrayIcon, [MenuItem; 5])> {
+    let show = MenuItem::new(tr!(show_app), true, None);
+    let home = MenuItem::new(tr!(return_home), true, None);
+    let revoke = MenuItem::new(tr!(end_preview), true, None);
+    let stop = MenuItem::new(tr!(end_session), true, None);
+    let quit = MenuItem::new(tr!(quit_app), true, None);
     let menu = Menu::with_items(&[
         &show,
         &home,
@@ -77,7 +72,7 @@ fn tray() -> anyhow::Result<(TrayIcon, [MenuId; 5])> {
             36,
             36,
         )?);
-    Ok((builder.build()?, ids))
+    Ok((builder.build()?, [show, home, revoke, stop, quit]))
 }
 
 #[cfg(windows)]
@@ -127,6 +122,20 @@ fn restore() {
 }
 
 impl Shell {
+    pub(super) fn refresh_language(&self) {
+        #[cfg(any(windows, target_os = "macos"))]
+        if let Some(items) = &self.items {
+            for (item, label) in items.iter().zip([
+                tr!(show_app),
+                tr!(return_home),
+                tr!(end_preview),
+                tr!(end_session),
+                tr!(quit_app),
+            ]) {
+                item.set_text(label);
+            }
+        }
+    }
     pub(super) fn has_tray(&self) -> bool {
         #[cfg(any(windows, target_os = "macos"))]
         return self.tray.is_some();
@@ -155,10 +164,14 @@ impl Shell {
             super::chrome::install(hwnd, cc.egui_ctx.clone());
         }
         #[cfg(any(windows, target_os = "macos"))]
-        let (tray, ids) = match tray() {
+        let (tray, items) = match tray() {
             Ok((t, ids)) => (Some(t), Some(ids)),
             Err(_) => (None, None),
         };
+        #[cfg(any(windows, target_os = "macos"))]
+        let ids: Option<[MenuId; 5]> = items
+            .as_ref()
+            .map(|list| std::array::from_fn(|i| list[i].id().clone()));
         let (stop, rx) = mpsc::channel();
         let ctx = cc.egui_ctx.clone();
         #[cfg(target_os = "macos")]
@@ -223,6 +236,8 @@ impl Shell {
             _reopen: registration,
             #[cfg(any(windows, target_os = "macos"))]
             tray,
+            #[cfg(any(windows, target_os = "macos"))]
+            items,
         }
     }
 }

@@ -25,7 +25,7 @@ impl Window {
     pub(super) fn main_view(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         let full = ui.max_rect();
         let (w, h) = (full.width(), full.height());
-        let header = if h < 620. { 60. } else { 68. };
+        let header = chrome::header_height(h);
         let footer = 48.;
         let panel = (w * 0.305).clamp(300., 364.);
         let split = w - panel;
@@ -68,7 +68,7 @@ impl Window {
                 true,
                 p,
             )
-            .on_hover_text("关闭提示")
+            .on_hover_text(tr!(dismiss_alert))
             .clicked()
             {
                 self.simple("clear");
@@ -110,17 +110,17 @@ impl Window {
         canvas.vline(sep, cy - 10. ..=cy + 10., Stroke::new(1.0_f32, p.border));
         let is_host = s.role == "host";
         let label = if self.busy.is_some() {
-            "正在停止"
+            tr!(stopping)
         } else if s.role == "idle" {
-            "未开启共享"
+            tr!(idle)
         } else if !s.ready {
-            "正在连接"
+            tr!(connecting)
         } else if is_host && !s.devices.iter().any(|d| d.online) {
-            "等待设备连接"
+            tr!(waiting)
         } else if is_host {
-            "共享中"
+            tr!(sharing)
         } else {
-            "已连接主机"
+            tr!(linked)
         };
         let dot = if s.ready {
             p.green
@@ -150,7 +150,7 @@ impl Window {
             true,
             p,
         )
-        .on_hover_text("设置")
+        .on_hover_text(tr!(settings))
         .clicked()
         {
             self.navigate(Panel::Settings, s)
@@ -160,7 +160,7 @@ impl Window {
             && button(
                 ui,
                 rect(right - 294., y, 115., 38.),
-                "连接主机",
+                tr!(join),
                 Some(Glyph::Link),
                 Kind::Line,
                 true,
@@ -172,13 +172,13 @@ impl Window {
         }
         let first = idle && s.devices.is_empty();
         let title = if first {
-            "添加设备"
+            tr!(add)
         } else if idle {
-            "启动共享"
+            tr!(start)
         } else if is_host {
-            "停止共享"
+            tr!(stop)
         } else {
-            "断开连接"
+            tr!(disconnect)
         };
         if button(
             ui,
@@ -220,7 +220,7 @@ impl Window {
             }
             y += 22.;
         }
-        let title = if recv { "连接状态" } else { "屏幕布局" };
+        let title = if recv { tr!(connection) } else { tr!(layout) };
         text(
             &canvas,
             r.min + vec2(28., 32.),
@@ -230,25 +230,60 @@ impl Window {
             true,
             p.ink,
         );
-        let sub = if recv {
-            "已连接主机，点屏幕设置画面"
-        } else if s.devices.is_empty() && s.role == "idle" {
-            "键鼠接在本机时点加号，接在另一台电脑时点「连接主机」"
-        } else if s.devices.is_empty() {
-            "点击加号，选择另一台电脑的位置并创建邀请"
-        } else {
-            "点屏幕设置画面，拖动设备调整位置"
-        };
-        text(
-            &canvas,
-            r.min + vec2(28., 60.),
-            Align2::LEFT_CENTER,
-            sub,
-            13.,
-            false,
-            p.muted,
-        );
         let add = !recv && (s.role != "idle" || !s.devices.is_empty());
+        if !recv && !add {
+            let hint = tr!(toolbar_guide);
+            let b = rect(
+                r.left() + 23.,
+                r.top() + 47.,
+                measure(&canvas, hint, 13., true) + 30.,
+                26.,
+            );
+            let link = target(ui, b, "guide-start", hint, true, Sense::click())
+                .on_hover_text(tr!(empty_hint));
+            if link.hovered() || link.has_focus() {
+                canvas.rect_filled(b, 6, p.wash);
+            }
+            icon(
+                &canvas,
+                Glyph::Info,
+                b.left_center() + vec2(12., 0.),
+                15.,
+                p.blue,
+            );
+            text(
+                &canvas,
+                b.left_center() + vec2(25., 0.),
+                Align2::LEFT_CENTER,
+                hint,
+                13.,
+                true,
+                p.blue,
+            );
+            if link.clicked() {
+                self.navigate(Panel::Welcome, s);
+            }
+        } else {
+            let sub = if recv {
+                tr!(linked_hint)
+            } else if s.devices.is_empty() {
+                tr!(add_hint)
+            } else {
+                tr!(layout_hint)
+            };
+            let width = r.width() - if add { 302. } else { 177. };
+            let tip = text(
+                &canvas,
+                r.min + vec2(28., 60.),
+                Align2::LEFT_CENTER,
+                fit(&canvas, sub, font(13., false), width),
+                13.,
+                false,
+                p.muted,
+            );
+            ui.interact(tip, ui.id().with("layout-hint"), Sense::hover())
+                .on_hover_text(sub);
+        }
         if button(
             ui,
             rect(
@@ -257,13 +292,13 @@ impl Window {
                 122.,
                 36.,
             ),
-            "设备画面",
+            tr!(previews),
             Some(Glyph::Monitor),
             Kind::Line,
             true,
             p,
         )
-        .on_hover_text("本机预览和画面邀请")
+        .on_hover_text(tr!(preview_requests))
         .clicked()
         {
             self.navigate(Panel::Views, s);
@@ -273,7 +308,7 @@ impl Window {
             && button(
                 ui,
                 rect(r.right() - 140., r.top() + 22., 113., 36.),
-                "添加设备",
+                tr!(add),
                 Some(Glyph::Plus),
                 Kind::Line,
                 free_side(s).is_some(),
@@ -311,23 +346,21 @@ impl Window {
             );
             let (caption, btn) = match info.exchange {
                 Exchange::Incoming(v) if v.mutual => {
-                    (format!("{name} 邀请你互看{}", v.mode.label()), "查看邀请")
+                    (tr!(incoming_mutual, name, v.mode.label()), tr!(open_invite))
                 }
                 Exchange::Incoming(v) => {
-                    (format!("{name} 想查看你的{}", v.mode.label()), "查看邀请")
+                    (tr!(incoming_view, name, v.mode.label()), tr!(open_invite))
                 }
                 Exchange::Outgoing(v) => {
-                    (format!("等待 {name} 同意{}", v.mode.label()), "取消邀请")
+                    (tr!(outgoing_view, name, v.mode.label()), tr!(cancel_invite))
                 }
                 Exchange::Active(v) if v.mutual => {
-                    (format!("正在与 {name} 互看{}", v.mode.label()), "结束互看")
+                    (tr!(mutual_now, name, v.mode.label()), tr!(end_mutual))
                 }
                 Exchange::Active(v) if info.grant != Mode::Static => {
-                    (format!("正在向 {name} 分享{}", v.mode.label()), "停止分享")
+                    (tr!(sending_to, name, v.mode.label()), tr!(stop_sending))
                 }
-                Exchange::Active(v) => {
-                    (format!("正在查看 {name} 的{}", v.mode.label()), "停止查看")
-                }
+                Exchange::Active(v) => (tr!(viewing_from, name, v.mode.label()), tr!(stop_viewing)),
                 Exchange::Idle => unreachable!(),
             };
             let caption = if let Some(problem) = info.problem
@@ -411,7 +444,7 @@ impl Window {
                         ui,
                         controller,
                         "controller-picture",
-                        "设置主机画面",
+                        tr!(host_preview),
                         true,
                         Sense::click(),
                     );
@@ -430,7 +463,7 @@ impl Window {
                     ui,
                     local_target,
                     "receiver-local",
-                    "设置本机画面",
+                    tr!(local_preview),
                     true,
                     Sense::click(),
                 );
@@ -461,7 +494,7 @@ impl Window {
                     &canvas,
                     mid + vec2(0., 121.),
                     Align2::CENTER_CENTER,
-                    "等待主机响应…",
+                    tr!(waiting_host),
                     15.,
                     false,
                     p.muted,
@@ -517,10 +550,7 @@ impl Window {
                     true,
                     Sense::click_and_drag(),
                 )
-                .on_hover_text(format!(
-                    "{} · {} × {}\n拖动换位，点击设置画面和位置",
-                    d.name, d.w, d.h
-                ));
+                .on_hover_text(tr!(drag_tip, d.name, d.w, d.h));
                 if response.drag_started() {
                     start_drag = Some(d.id.clone());
                 }
@@ -563,7 +593,7 @@ impl Window {
                     ));
                 }
                 let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
-                let name = format!("在{}添加设备", direction(side));
+                let name = tr!(place_device, direction(side));
                 let response = target(ui, add.expand(5.), side, &name, true, Sense::click())
                     .on_hover_text(name);
                 let t = ui.ctx().animate_bool_with_time(
@@ -585,8 +615,15 @@ impl Window {
         if local.height() >= 100. && !s.addresses.is_empty() {
             settings.max.y -= 32.;
         }
-        let root = target(ui, settings, "local", "设置本机画面", true, Sense::click())
-            .on_hover_text(format!("{} · 设置本机画面", s.local.name));
+        let root = target(
+            ui,
+            settings,
+            "local",
+            tr!(local_preview),
+            true,
+            Sense::click(),
+        )
+        .on_hover_text(tr!(local_tip, s.local.name));
         self.screen(ui, local, &s.local, s, p);
         if root.clicked() {
             self.navigate(Panel::Views, s)
@@ -703,7 +740,7 @@ impl Window {
         let texture = picture.map_or(texture, |(_, handle, _)| handle);
         if self.drag.is_none() {
             let what = picture.map_or_else(
-                || placeholder.unwrap_or("默认图"),
+                || placeholder.unwrap_or(tr!(default_image)),
                 |(_, _, mode)| mode.label(),
             );
             ui.interact(face, ui.id().with(("image", &d.id)), Sense::hover())
@@ -711,9 +748,10 @@ impl Window {
                     WidgetInfo::labeled(
                         WidgetType::Label,
                         true,
-                        format!(
-                            "{}画面 · {what}",
-                            if main { "本机" } else { d.name.as_str() }
+                        tr!(
+                            screen_kind,
+                            what,
+                            if main { tr!(local) } else { d.name.as_str() }
                         ),
                     )
                 });
@@ -750,27 +788,38 @@ impl Window {
             } else {
                 pos2(face.left() + 12., face.top() + 13.)
             };
+            let inputs = if s.role == "receiver" {
+                0
+            } else {
+                (s.focus.mouse == d.id) as usize + (s.focus.keyboard == d.id) as usize
+            };
+            let available = (face.width() - inputs as f32 * 23. - 35.).max(0.);
             if main {
-                let (tag, caption) = if let Some((_, _, mode)) = picture {
-                    let kind = if *mode == Mode::Live {
-                        "实时"
-                    } else {
-                        "壁纸"
-                    };
-                    (
-                        rect(face.left() + 6., face.top() + 5., 78., 21.),
-                        format!("本机 · {kind}"),
+                let label = if let Some((_, _, mode)) = picture {
+                    tr!(
+                        local_kind,
+                        if *mode == Mode::Live {
+                            tr!(live)
+                        } else {
+                            tr!(wall)
+                        }
                     )
                 } else {
-                    (
-                        Rect::from_min_size(
-                            at - vec2(3., 6.),
-                            vec2(if placeholder.is_some() { 96. } else { 43. }, 22.),
-                        ),
-                        placeholder
-                            .map_or_else(|| "本机".to_owned(), |reason| format!("本机 · {reason}")),
-                    )
+                    placeholder
+                        .map_or_else(|| tr!(local).to_owned(), |reason| tr!(local_reason, reason))
                 };
+                let size = if measure(c, &label, 12., true) <= available {
+                    12.
+                } else {
+                    10.5
+                };
+                let caption = fit(c, &label, font(size, true), available);
+                let tag = rect(
+                    face.left() + 6.,
+                    face.top() + 5.,
+                    measure(c, &caption, size, true) + 15.,
+                    21.,
+                );
                 c.rect_filled(
                     tag,
                     6,
@@ -785,13 +834,34 @@ impl Window {
                     tag.center(),
                     Align2::CENTER_CENTER,
                     caption,
-                    12.,
+                    size,
                     true,
                     white,
                 );
             } else {
+                let label = if let Some((_, _, mode)) = picture {
+                    if *mode == Mode::Live {
+                        tr!(live)
+                    } else {
+                        tr!(wall)
+                    }
+                } else if live {
+                    placeholder.unwrap_or(tr!(online))
+                } else {
+                    tr!(offline)
+                };
+                let caption = fit(c, label, font(11., false), available);
                 if preview {
-                    c.rect_filled(rect(at.x - 8., at.y - 10., 50., 20.), 6, glass);
+                    c.rect_filled(
+                        rect(
+                            at.x - 8.,
+                            at.y - 10.,
+                            measure(c, &caption, 11., false) + 25.,
+                            20.,
+                        ),
+                        6,
+                        glass,
+                    );
                 }
                 c.circle_filled(
                     at + vec2(1., 0.),
@@ -802,17 +872,7 @@ impl Window {
                     c,
                     at + vec2(10., 0.),
                     Align2::LEFT_CENTER,
-                    if let Some((_, _, mode)) = picture {
-                        if *mode == Mode::Live {
-                            "实时"
-                        } else {
-                            "壁纸"
-                        }
-                    } else if live {
-                        placeholder.unwrap_or("在线")
-                    } else {
-                        "离线"
-                    },
+                    caption,
                     11.,
                     false,
                     white,
@@ -821,7 +881,7 @@ impl Window {
             let mut x = face.right() - 17.;
             let cy = face.top() + if preview { 15. } else { 18. };
             if preview && s.role != "receiver" {
-                let count = (s.focus.mouse == d.id) as usize + (s.focus.keyboard == d.id) as usize;
+                let count = inputs;
                 if count > 0 {
                     let width = count as f32 * 23. + 1.;
                     c.rect_filled(
@@ -900,8 +960,8 @@ impl Window {
             let copied = self
                 .notice
                 .as_ref()
-                .is_some_and(|(t, end)| t == "本机地址已复制" && ui.input(|i| i.time) < *end);
-            let display = if copied { "已复制" } else { ip.as_str() };
+                .is_some_and(|(t, end)| t == tr!(copied_local) && ui.input(|i| i.time) < *end);
+            let display = if copied { tr!(copied) } else { ip.as_str() };
             let w = c
                 .layout_no_wrap(display.into(), font(12., false), white)
                 .size()
@@ -914,8 +974,8 @@ impl Window {
             };
             let bar = Rect::from_center_size(pos, vec2(w + 40., 22.));
             let c = c.clone();
-            let resp = target(ui, bar, "copy-local", "复制本机地址", true, Sense::click())
-                .on_hover_text("复制本机地址");
+            let resp = target(ui, bar, "copy-local", tr!(copy_local), true, Sense::click())
+                .on_hover_text(tr!(copy_local));
             c.rect_filled(
                 bar,
                 11,
@@ -943,7 +1003,7 @@ impl Window {
             );
             if resp.clicked() {
                 ui.ctx().copy_text(ip.clone());
-                self.toast(ui.ctx(), "本机地址已复制");
+                self.toast(ui.ctx(), tr!(copied_local));
             }
         }
         let c = ui.painter();

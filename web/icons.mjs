@@ -9,16 +9,24 @@ const dest = new URL('./dist-native/', import.meta.url)
 mkdirSync(dest, { recursive: true })
 const write = (name, data) => writeFileSync(new URL(name, dest), data)
 const pointer = readFileSync(new URL('./public/cursor.svg', import.meta.url), 'utf8')
+const finder = readFileSync(new URL('./art/cursor-mac-16.svg', import.meta.url), 'utf8')
+const small = readFileSync(new URL('./art/cursor-small.svg', import.meta.url), 'utf8')
 const status = readFileSync(new URL('./art/status.svg', import.meta.url), 'utf8')
 const wallpaper = readFileSync(new URL('./art/wallpaper.svg', import.meta.url), 'utf8')
 const contents = (svg) => svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
-// Keep a clear white tile. The larger menu bar silhouette stays legible at 16px.
+// The small app icon has its own pixel-aligned dots. Only the monochrome
+// macOS menu bar uses the plain arrow.
 const badge = (size, mac = false) => {
+  // At 16px the Mac tile's additional inset pushes the middle dot between
+  // pixels. Anchor the three centers to the Finder grid instead.
+  if (mac && size === 16) {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+      <rect x="1.6" y="1.6" width="12.8" height="12.8" rx="2.93" fill="#fff"/>
+      ${contents(finder)}
+    </svg>`
+  }
   const inset = mac ? '-10 -10 120 120' : '0 0 100 100'
-  const mark =
-    size <= 24
-      ? `<g transform="translate(5 5) scale(2.5)" fill="#1959eb">${contents(status)}</g>`
-      : contents(pointer)
+  const mark = size <= 32 ? `<g transform="scale(6.25)">${contents(small)}</g>` : contents(pointer)
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${inset}">
     <rect x="2" y="2" width="96" height="96" rx="22" fill="#fff"/>
     ${mark}
@@ -31,7 +39,7 @@ write('brand.rgba', draw(pointer, 128).pixels)
 write('tray.rgba', tile(32).pixels)
 write('omniarrow.png', tile(256).asPng())
 
-const sizes = [16, 24, 32, 48, 64, 128, 256]
+const sizes = [16, 20, 24, 28, 32, 40, 48, 64, 128, 256]
 const header = Buffer.alloc(6 + sizes.length * 16)
 header.writeUInt16LE(1, 2)
 header.writeUInt16LE(sizes.length, 4)

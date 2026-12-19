@@ -1,14 +1,20 @@
 # Security and consent
 
-Omni Arrow is an early preview. Treat the controlling computer as having the same power as a person at your keyboard. Use it only on computers you own or have explicit permission to operate. Use a trusted local network. Keep TCP 44171 off the public internet.
+Treat the controlling computer as having the same power as a person at your keyboard. Use it only on computers you own or have explicit permission to operate. Use a trusted local network. Keep TCP 44171 off the public internet.
 
 ## Hybrid key agreement
 
-Omni Arrow 0.5.0 requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
+Omni Arrow 0.6.0 requires TLS 1.3 with **X25519MLKEM768** for every LAN session. This [RFC 10024 group](https://www.rfc-editor.org/rfc/rfc10024.html) combines X25519 and [ML-KEM-768](https://csrc.nist.gov/pubs/fips/203/final). Our [TLS adapter](src/link/tls.rs) restricts [rustls with AWS-LC](https://docs.rs/rustls/latest/rustls/crypto/aws_lc_rs/kx_group/index.html) to that group and verifies the result before exchanging device metadata, pairing decisions, input or optional thumbnails. Resumption and early data are disabled. Upgrade **both** endpoints. Old peers cannot connect and there is no classical fallback.
 
-The [device handshake](src/link.rs) keeps the existing Noise XX identity and three-group pairing check. It binds a fresh Ed25519 public key for each endpoint to that handshake. Both TLS peers require the exact [raw public key](https://www.rfc-editor.org/rfc/rfc7250.html) from the other device and verify its TLS signature. There is no general-purpose certificate authority or DNS trust on this connection. Saved device fingerprints remain usable after the upgrade.
+The [device handshake](src/link.rs) keeps the existing Noise XX identity and three-group pairing check. It binds a fresh Ed25519 public key for each endpoint to that handshake. Both TLS peers require the exact [raw public key](https://www.rfc-editor.org/rfc/rfc7250.html) from the other device and verify its TLS signature. There is no general-purpose certificate authority or DNS trust on this connection.
 
-The post-quantum component applies to **session key establishment**. Device authentication and signatures still use classical algorithms. The device handshake, its binding to TLS and the application protocol are specific to Omni Arrow. They have not received an independent security audit. No claim of FIPS validation is made.
+## Device authentication
+
+Both devices also have a persistent **ML-DSA-65** signing key, independent of the Noise key. Before any names, layout, input or preview data are exchanged, each peer verifies a role-specific [device proof](src/link/device.rs) made with [AWS-LC](https://docs.rs/aws-lc-rs/latest/aws_lc_rs/signature/index.html). The proof binds the Noise handshake, the [TLS exporter](https://www.rfc-editor.org/rfc/rfc9266.html), the protocol version and both ordered ML-DSA public keys. Both sides compare a short code derived from this same transcript, then pin both identities. Each connection requires both proofs and both saved identities for unattended recognition. A changed signing key for a known device is rejected.
+
+Version 0.5 stored only the Noise identity. The first run of 0.6 copies the previous layout and identity, creates a new signing key and requires a fresh comparison on both devices. A previous approval cannot authenticate a new key. A failed or declined comparison does not enroll that key. Existing preview permissions never carry over. The on-disk migration leaves the old file intact. Upgrade all computers together.
+
+[ML-DSA](https://csrc.nist.gov/pubs/fips/204/final) is used at the application layer. Noise X25519 and TLS Ed25519 operations still run. The operating system's publisher signatures are separate. The combined protocol is specific to Omni Arrow and has not been independently audited. The project makes no claim of FIPS validation or protection from a compromised endpoint.
 
 ## Before connecting
 
@@ -22,7 +28,7 @@ The post-quantum component applies to **session key establishment**. Device auth
 
 Desktop launches use an in-process native interface. Only explicit `--no-open` mode starts the loopback HTTP server and prints a private console link. It grants control for the lifetime of that process. Never paste it or a screenshot of that terminal into an issue.
 
-The user configuration file contains an unencrypted device private key and trust records. Keep its directory private. Use a separate identity on every computer. Do not sync or commit the file. To replace a compromised identity, stop sharing, exit, move the configuration file to secure storage, remove the old trust on other devices, restart and pair again.
+Treat both `device-v2.json` and the legacy `device-v1.json` as secrets. These files contain unencrypted private material and trust records. Keep the profile directory private and use a separate identity on every computer. Never sync, attach or commit either file. To replace a compromised identity, disconnect and quit on that computer, secure **both** files outside the profile, remove the old trust on all other devices and start again. Leaving a v1 file behind allows it to be imported again. Revoke a retired peer on both computers, including in any older installation you still use. Window settings and the language preference contain no device key.
 
 ## Optional images
 

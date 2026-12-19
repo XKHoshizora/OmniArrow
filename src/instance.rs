@@ -14,7 +14,7 @@ pub struct Instance {
 
 impl Instance {
     pub fn acquire(dir: &Path, interactive: bool) -> Result<Option<Self>> {
-        fs::create_dir_all(dir).context("无法创建设置目录")?;
+        fs::create_dir_all(dir).context(tr!(no_settings))?;
         let lock = File::options()
             .read(true)
             .write(true)
@@ -39,7 +39,7 @@ impl Instance {
                 }
                 Ok(None)
             }
-            Err(TryLockError::WouldBlock) => bail!("Omni Arrow 已在运行"),
+            Err(TryLockError::WouldBlock) => bail!(tr!(running)),
             Err(TryLockError::Error(e)) => Err(e.into()),
         }
     }

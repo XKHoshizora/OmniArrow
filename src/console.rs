@@ -112,6 +112,7 @@ async fn respond(
         };
         let mime = match path.rsplit('.').next() {
             Some("js") => "text/javascript",
+            Some("ttf") => "font/ttf",
             Some("css") => "text/css",
             Some("svg") => "image/svg+xml",
             Some("html") => "text/html; charset=utf-8",
@@ -123,17 +124,13 @@ async fn respond(
         .get(header::AUTHORIZATION)
         .is_some_and(|v| v == c.authorization.as_str())
     {
-        return (
-            StatusCode::UNAUTHORIZED,
-            "请在本机重新打开 Omni Arrow 控制台",
-        )
-            .into_response();
+        return (StatusCode::UNAUTHORIZED, tr!(open_locally)).into_response();
     }
     match (method, uri.path()) {
         (Method::GET, "/api/state") => {}
         (Method::POST, "/api/action") => {
             let Ok(cmd) = serde_json::from_slice::<Command>(&body) else {
-                return (StatusCode::BAD_REQUEST, "无效请求").into_response();
+                return (StatusCode::BAD_REQUEST, tr!(invalid_request)).into_response();
             };
             let app = c.app.clone();
             let quit = cmd.action == "quit";

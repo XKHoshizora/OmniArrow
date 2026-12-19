@@ -191,6 +191,82 @@ fn either_side_can_reset_trust() {
 }
 
 #[test]
+fn migrating_v1_requires_consent_before_pin_and_reuses_layout() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let d = dir.path();
+    let (h, _) = make(d, "Desk", "Windows", 1920, 1080);
+    let (c, _) = make(d, "Laptop", "macOS", 1680, 1050);
+    let id = pair(&h, &c, "right");
+    c.stop();
+    h.stop();
+    // Simulate v1 trust on both sides, retaining Noise IDs and layout.
+    for app in [&h, &c] {
+        let mut i = app.inner.lock();
+        i.cfg.signatures.clear();
+        i.cfg.save(&app.path).unwrap();
+    }
+    do_it(&h, json!({"action":"host","addr":IP}));
+    until(&h, |s| s["ready"] == true);
+    join(&c);
+    let a = until(&h, |s| s["pair"].is_object());
+    let b = until(&c, |s| s["pair"].is_object());
+    assert_eq!(a["pair"]["upgrading"], true);
+    assert_eq!(b["pair"]["upgrading"], true);
+    assert_eq!(a["pair"]["code"], b["pair"]["code"]);
+    assert_eq!(a["devices"][0]["online"], false);
+    do_it(&h, json!({"action":"reject","code":a["pair"]["code"]}));
+    until(&c, |s| s["role"] == "idle");
+    until(&h, |s| s["pair"].is_null());
+    assert!(h.inner.lock().cfg.signatures.is_empty());
+    assert!(c.inner.lock().cfg.signatures.is_empty());
+    join(&c);
+    let state = until(&h, |s| s["pair"].is_object());
+    until(&c, |s| s["pair"].is_object());
+    for app in [&h, &c] {
+        do_it(
+            app,
+            json!({"action":"approve","code":state["pair"]["code"]}),
+        );
+    }
+    until(&c, |s| s["ready"] == true);
+    let connected = until(&h, |s| s["devices"][0]["online"] == true);
+    assert_eq!(connected["devices"][0]["id"], id);
+    assert_eq!(connected["devices"][0]["side"], "right");
+    assert!(!connected.to_string().contains("signing_seed"));
+    assert_eq!(Config::load(&h.path).unwrap().signatures.len(), 1);
+    assert_eq!(Config::load(&c.path).unwrap().signatures.len(), 1);
+    c.stop();
+    h.stop();
+    let (h, _) = make(d, "Desk", "Windows", 1920, 1080);
+    let (c, _) = make(d, "Laptop", "macOS", 1680, 1050);
+    do_it(&h, json!({"action":"host","addr":IP}));
+    until(&h, |s| s["ready"] == true);
+    join(&c);
+    until(&c, |s| s["ready"] == true);
+    assert!(h.state()["pair"].is_null());
+    c.stop();
+    until(&h, |s| s["devices"][0]["online"] == false);
+    // A different signing pin under the same Noise identity cannot be silently replaced.
+    let saved = c.inner.lock().cfg.hosts[IP].clone();
+    c.inner
+        .lock()
+        .cfg
+        .signatures
+        .insert(saved.clone(), "00".repeat(32));
+    join(&c);
+    let failed = until(&c, |s| s["role"] == "idle");
+    assert!(failed["problem"].as_str().unwrap().contains("签名已更改"));
+    assert_eq!(c.inner.lock().cfg.signatures[&saved], "00".repeat(32));
+    assert!(h.state()["pair"].is_null());
+    do_it(&c, json!({"action":"forgetHost","addr":IP}));
+    assert!(c.inner.lock().cfg.signatures.is_empty());
+    do_it(&h, json!({"action":"forget","id":id}));
+    assert!(h.inner.lock().cfg.signatures.is_empty());
+    h.stop();
+}
+
+#[test]
 fn consent_denial_and_changed_identity() {
     let _guard = SERIAL.lock();
     let dir = tempdir().unwrap();

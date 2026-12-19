@@ -14,11 +14,7 @@ impl Window {
             &canvas,
             pos2(left, y),
             Align2::LEFT_CENTER,
-            if receiver {
-                "接收端"
-            } else {
-                "输入控制"
-            },
+            if receiver { tr!(receiver) } else { tr!(inputs) },
             17.,
             true,
             p.ink,
@@ -27,7 +23,7 @@ impl Window {
             let name = s
                 .controller
                 .as_ref()
-                .map_or("等待主机确认", |v| v.name.as_str());
+                .map_or(tr!(host_confirmation), |v| v.name.as_str());
             text(
                 &canvas,
                 pos2(left, y + 48.),
@@ -52,9 +48,9 @@ impl Window {
                 Stroke::new(1.0_f32, p.border),
             );
             let msg = if s.ready {
-                "这台电脑接收主机的鼠标和键盘操作。请在主机上调整屏幕位置和跟随方式。"
+                tr!(receiver_info)
             } else {
-                "请确认主机正在共享，并在两台电脑上核对配对码。"
+                tr!(receiver_check)
             };
             let galley = canvas.layout(msg.into(), font(15., false), p.muted, width);
             canvas.galley(pos2(left, y + 133.), galley, p.muted);
@@ -64,26 +60,26 @@ impl Window {
         let row = if compact { 44. } else { 51. };
         y += if compact { 14. } else { 20. };
         for (which, label, id, mark) in [
-            ("mouse", "鼠标", s.focus.mouse.as_str(), Glyph::Mouse),
+            ("mouse", tr!(mouse), s.focus.mouse.as_str(), Glyph::Mouse),
             (
                 "keyboard",
-                "键盘",
+                tr!(keyboard),
                 s.focus.keyboard.as_str(),
                 Glyph::Keyboard,
             ),
         ] {
             let row_rect = rect(left - 6., y, width + 12., row);
             let name = if id == LOCAL {
-                "本机"
+                tr!(local)
             } else {
-                device(s, id).map_or("未连接", |d| d.name.as_str())
+                device(s, id).map_or(tr!(not_connected), |d| d.name.as_str())
             };
             let can = active && s.devices.iter().any(|d| d.online);
             let res = target(
                 ui,
                 row_rect,
                 which,
-                &format!("选择{label}设备 · {name}"),
+                &tr!(select_target, label, name),
                 can,
                 Sense::click(),
             );
@@ -136,11 +132,7 @@ impl Window {
             if res.clicked() && can {
                 self.navigate(Panel::Target(which), s);
             }
-            res.on_hover_text(if can {
-                name
-            } else {
-                "连接另一台设备后可单独选择输入目标"
-            });
+            res.on_hover_text(if can { name } else { tr!(target_hint) });
             y += row;
         }
         y += if compact { 6. } else { 14. };
@@ -150,14 +142,18 @@ impl Window {
             &canvas,
             pos2(left, y),
             Align2::LEFT_CENTER,
-            "键盘跟随",
-            17.,
+            tr!(follow),
+            if s.focus.split && measure(&canvas, tr!(follow), 17., true) > width - 98. {
+                15.
+            } else {
+                17.
+            },
             true,
             p.ink,
         );
         if s.focus.split {
             let b = rect(r.right() - 118., y - 16., 98., 32.);
-            if button(ui, b, "取消固定", Some(Glyph::Pin), Kind::Quiet, true, p).clicked() {
+            if button(ui, b, tr!(unpin), Some(Glyph::Pin), Kind::Quiet, true, p).clicked() {
                 self.simple("split");
             }
         } else if button(
@@ -169,7 +165,7 @@ impl Window {
             true,
             p,
         )
-        .on_hover_text("了解跟随方式")
+        .on_hover_text(tr!(learn_modes))
         .clicked()
         {
             self.navigate(Panel::Guide, s);
@@ -178,24 +174,9 @@ impl Window {
         let gap = if compact { 5. } else { 9. };
         let hh = ((r.bottom() - y - 2. * gap - 17.) / 3.).clamp(63., 88.);
         for (mode, title, tip, glyph) in [
-            (
-                Follow::Smart,
-                "智能跟随",
-                "打字时保留键盘，点击再切换",
-                Glyph::Pointer,
-            ),
-            (
-                Follow::Click,
-                "点击跟随",
-                "单击目标屏幕后再切换",
-                Glyph::Click,
-            ),
-            (
-                Follow::Always,
-                "始终同步",
-                "鼠标跨屏时键盘一起切换",
-                Glyph::Sync,
-            ),
+            (Follow::Smart, tr!(smart), tr!(smart_tip), Glyph::Pointer),
+            (Follow::Click, tr!(click), tr!(click_tip), Glyph::Click),
+            (Follow::Always, tr!(always), tr!(always_tip), Glyph::Sync),
         ] {
             let item = rect(left - 5., y, width + 10., hh);
             let res = target(ui, item, title, title, true, Sense::click());
@@ -259,7 +240,7 @@ impl Window {
                 })
                 && s.focus.split
             {
-                self.toast(ui.ctx(), "键盘已固定，解除固定后应用此模式");
+                self.toast(ui.ctx(), tr!(pinned_hint));
             }
             y += hh + gap;
         }
@@ -288,37 +269,45 @@ impl Window {
             pos2(49., y),
             Align2::LEFT_CENTER,
             if connected {
-                "混合加密"
+                tr!(hybrid)
             } else {
-                "仅限局域网"
+                tr!(lan_only)
             },
             13.,
             false,
             col,
         );
         if connected {
-            let hint = format!(
-                "TLS 1.3 · 混合后量子密钥协商\n{} · 设备身份验证使用 Noise XX",
-                crate::link::KEY_EXCHANGE
-            );
+            let hint = tr!(security_tip, crate::link::KEY_EXCHANGE);
             let encryption = Rect::from_min_max(pos2(21., y - 14.), pos2(t.right() + 6., y + 14.));
-            let response = ui.interact(encryption, ui.id().with("encryption"), Sense::hover());
-            response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &hint));
-            response.on_hover_text(hint);
+            if target(
+                ui,
+                encryption,
+                "encryption",
+                tr!(security),
+                true,
+                Sense::click(),
+            )
+            .on_hover_text(hint)
+            .clicked()
+            {
+                self.navigate(Panel::Settings, s);
+                self.settings_network = true;
+            }
         }
         let left = t.right() + 18.;
         c.vline(left, y - 7. ..=y + 7., Stroke::new(1.0_f32, p.border));
         let net = if s.role == "receiver" {
-            format!("主机  {}", s.address)
+            tr!(host_addr, s.address)
         } else if s.role == "host" {
             s.address.clone()
         } else if s.addresses.len() > 1 {
-            format!("{} 个可用地址", s.addresses.len())
+            tr!(address_count, s.addresses.len())
         } else {
             s.addresses
                 .first()
                 .cloned()
-                .unwrap_or_else(|| "未找到局域网地址".into())
+                .unwrap_or_else(|| tr!(no_address).into())
         };
         icon(&c, Glyph::Network, pos2(left + 24., y), 16., p.muted);
         let net_r = text(
@@ -334,14 +323,15 @@ impl Window {
             ui,
             net_r.expand(5.),
             "network",
-            "查看地址",
+            tr!(show_addresses),
             true,
             Sense::click(),
         )
-        .on_hover_text("查看本机局域网地址")
+        .on_hover_text(tr!(show_local))
         .clicked()
         {
             self.navigate(Panel::Settings, s);
+            self.settings_network = true;
         }
         if s.role == "receiver" {
             return;
@@ -349,18 +339,15 @@ impl Window {
         let enabled = s.ready && s.role == "host";
         let mut x = r.right() - 22.;
         for (key, desc, action) in [
-            ("F12", "收回键鼠", "home"),
+            ("F12", tr!(return_home), "home"),
             (
                 "F11",
-                if s.focus.split {
-                    "取消固定"
-                } else {
-                    "固定键盘"
-                },
+                if s.focus.split { tr!(unpin) } else { tr!(pin) },
                 "split",
             ),
         ] {
-            let b = rect(x - 115., y - 16., 115., 32.);
+            let width = measure(&c, desc, 13., false) + 53.;
+            let b = rect(x - width, y - 16., width, 32.);
             let res = target(ui, b, key, desc, enabled, Sense::click());
             let highlight = s.focus.split && key == "F11";
             let col = if highlight || enabled && res.hovered() {
@@ -397,9 +384,9 @@ impl Window {
                 });
             }
             if !enabled {
-                res.on_hover_text("主机开启共享后可用");
+                res.on_hover_text(tr!(when_host));
             }
-            x -= 126.;
+            x = b.left() - 11.;
         }
     }
 }

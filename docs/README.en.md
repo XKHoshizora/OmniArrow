@@ -1,61 +1,76 @@
 # Omni Arrow
 
-Share one mouse and keyboard across computers on a private network. Each machine keeps its own display. Keep typing on one computer while scrolling through documentation on another.
+[简体中文](../README.md) · **English** · [日本語](README.ja.md) · [Quick start](quick-start.en.md) · [Security](../SECURITY.md) · [Build and test](../CONTRIBUTING.md)
 
-[中文](../README.md) · [Implementation](architecture.md) · [Contributing](../CONTRIBUTING.md) · [Security](../SECURITY.md)
+Move your pointer across the edge of a screen to use a second computer. You can keep typing on Windows while scrolling through a document on your Mac. Each computer keeps its own display. The same Rust app runs on every device, with no account or cloud relay.
 
-![The local console with three simulated desktop devices and Smart selected](console.png)
+![Omni Arrow on Windows with a Linux computer on the left and a Mac on the right. Smart is selected.](console.en.png)
 
-## Connect
+This illustration uses the native app and sample devices. Sharing and previews start off.
 
-Install [Omni Arrow 0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) on each desktop and verify the [checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.5.0/SHA256SUMS.txt). Exit older instances first. This version opens a native Rust window in Simplified Chinese with an integrated title bar and an optional dark theme.
+## Download 0.6.0
 
-**Upgrade both endpoints together.** Existing device identities are retained. Every LAN session now requires TLS 1.3 with [X25519MLKEM768](https://www.rfc-editor.org/rfc/rfc10024.html). Older versions cannot connect. The hybrid component protects session key establishment. Authentication remains classical. See the [security notes](../SECURITY.md#hybrid-key-agreement).
+**Update all computers together.** Protocol 3 requires a new device signature. An older version cannot connect. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
-- Windows x64 · Extract the portable ZIP and double-click `omniarrow.exe`. This release has no Authenticode signature. Use the blue arrow in the notification area to reopen the console, stop sharing or quit.
-- macOS 12+ · Open the Universal 2 DMG or unzip the release ZIP, drag `Omni Arrow.app` into Applications and launch it. The menu bar arrow reopens the console. Both Apple Silicon and Intel use the same archive.
-- Linux · Install the matching `.deb` through the desktop package installer, then open Omni Arrow in the applications menu. A portable tarball with `./omniarrow` is also available. Launch again to reopen the console.
+| Platform | Install |
+| --- | --- |
+| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/omniarrow_0.6.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/OmniArrow-0.6.0-linux-armv7hf.tar.gz) |
 
-The close button asks every time by default. **后台运行** keeps connections alive in the tray, or minimizes the window when a tray is unavailable. **退出应用** ends sharing and quits. **取消** and Esc leave the previous screen intact. Check **不再询问** to remember a confirmed action. To restore the prompt, open **设置 → 关闭窗口时 → 每次询问**. These preferences live in `window-v1.json` alongside the separate device settings.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.6.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.6.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
-Check `dpkg --print-architecture` on Debian, Ubuntu or Raspberry Pi OS. Choose `arm64` for AArch64 desktops, `armhf` for 32-bit ARMv7-A hard-float desktops or `amd64` for x86-64. The tarballs labeled `linux-arm64`, `linux-armv7hf` and `linux-x64` require glibc 2.28+, X11, OpenGL libraries and a Chinese font such as Noto Sans CJK. Examples include Raspberry Pi computers, ARM laptops and Jetson boards running a compatible desktop. ARMv6 is unsupported.
+**Mac permissions.** In System Settings → Privacy & Security, allow Accessibility for the app in Applications. A Mac hosting the keyboard and mouse also needs Input Monitoring. Allow local network access when prompted. Quit from the menu bar and reopen the app. macOS may ask for Screen Recording separately for live previews.
 
-1. On the computer with the physical mouse and keyboard, click **添加设备** (add device) and choose where the other computer sits. Clicking **+** on an edge preselects that direction. The app selects a network automatically. Click **创建邀请** (create invitation).
-2. On the other computer, choose **连接主机** (connect to host). Enter the six-character connection code or the host's LAN address. The code identifies an address and stays the same for that address. It does not authenticate a device. Check all three groups of the pairing code on both screens and approve on both computers.
-3. Move across the configured edge, then move back across the entry edge. Drag a device to change its position. There is one slot on each of four edges.
-4. To reconnect, start sharing on the host (**启动共享**) and connect from the receiver. Use **停止共享** to stop.
+**Linux desktop.** Use `dpkg --print-architecture` on Debian-based systems. Choose the package for the installed OS, including on Raspberry Pi, ARM laptops and development boards. Use a software installer to open the .deb, or extract the archive and run `./omniarrow` from your desktop session. The app requires glibc 2.28+, OpenGL and an X11 desktop with XInput 2.1 and XTest. Check that `echo "$XDG_SESSION_TYPE"` prints `x11`. Wayland, XWayland alone, headless systems and ARMv6 are unsupported.
 
-If a VPN or a virtual adapter interferes, open **网络选项** on the host to select the shared network. Click the copy icon on the local display to copy its address.
+## Connect for the first time
 
-The host listens on TCP 44171 at the chosen private IPv4 address only while sharing. Do not forward the port to the internet. Pair only with computers you own or are authorized to operate.
+![Quick start with the choice of where your keyboard and mouse are connected](guide.en.png)
 
-If a local network permission prompt interrupted the first connection, allow access on your trusted network and retry. Check the selected adapter and the host's inbound rule if the problem persists.
+1. Start the app on both computers on the same trusted LAN. On first launch, choose a language. Later you can change it in **Settings → Preferences → Language** while connected. The system option chooses Simplified Chinese for Chinese, Japanese for Japanese and English otherwise.
+2. On the computer with the physical keyboard and mouse, choose **On this computer**. This is the host. Select the side where the other computer sits. Leave network selection on automatic and choose **Create invite**.
+3. On the other computer, choose **On the other computer**. Enter the six-character connection code and select **Join host**. Spaces and letter case are optional. You can also paste the host's private IPv4 address.
+4. Check the device names and **all three groups of the pairing code** on the two screens. Select **Codes match · Pair** on both computers only if you recognize the devices and every group matches. Otherwise cancel. The invite and verification each have a 90-second limit. The connection code just locates an address and can repeat.
+5. Release held buttons and keys. If your laptop is on the right, move past the right edge to enter it from the left. Come back across the same edge or press **F12**. Drag screens in the layout to rearrange them. Dropping one onto another swaps their positions. You can place one device on each of four sides.
 
-When the pointer moves to a peer, the Windows host hides its stationary pointer without taking keyboard focus. Moving back or pressing **F12** returns control. On macOS the app parks the idle pointer along the bottom edge of the main display, away from hot corners. A small part of some cursor shapes may remain visible. You can move it with the trackpad. On disconnect, the app restores a parked pointer only if it is still there.
+Skipped the guide? Choose **Add device** on the host or **Join host** on the other computer. **Settings → Show quick start** reopens the guide. Next time, first choose **Start sharing** on the host and then select the saved host on the other computer. A known pair reconnects after checking both identities.
 
-## Device previews
+Closing the window normally asks what to do. **Run in background** keeps the link active. Reopen from the notification area on Windows, the menu bar on Mac or the taskbar when no tray is available. **Quit** stops sharing. **Don’t ask again** saves a choice when you select background or quit. You can reset it in Settings.
 
-Click your own display or **设备画面** for local previews. Each connection starts with built-in art. Click a connected display and choose **互看桌面壁纸** (wallpaper covers) or **互看实时屏幕** (live thumbnails). Confirm the invitation on the initiating computer. On the other computer, review the device and mode under **查看邀请** and accept or decline. For one-way viewing, choose **只看对方** above the two preview options. Your computer will receive images only. Requests expire in two minutes. Changing the mode ends the previous session and requires a new decision. Either computer can end the exchange without stopping input sharing. Both devices need a native build with invitation support.
+## Decide where typing goes
 
-On Windows, Omni Arrow looks for the current Wallpaper Engine project's local poster. It never runs the project or captures the screen to obtain a poster. On macOS, if Dynamic Wallpaper is running and the current JPEG has a matching local MP4 in the expected provider folder, Omni Arrow extracts a still with AVFoundation. Other animated wallpaper may have a poster, expose an underlying still, or be unavailable. The last case uses the built-in art. Live thumbnails include visible notifications and windows on the primary display or the entire X11 desktop. macOS requires Screen Recording permission. Images are 192 × 108 at up to one frame per second, about 0.34 Mbps per live destination. The app keeps images in memory only. System sleep interrupts updates. Display power alone is an unreliable indicator of system sleep.
+| Keyboard mode | When you cross an edge |
+| --- | --- |
+| **Smart**, the default | The keyboard follows unless you have just typed within 0.9 seconds or are holding a key. In that case release the keys and left-click on the new screen. Waiting and scrolling keep the current target. |
+| **On click** | Move the pointer freely. Left-click on a screen to send typing there. |
+| **Always** | Switch the keyboard on every successful crossing. |
 
-Hiding the viewing window pauses requests. An authorized sender can continue in the background. Choose **结束互看** or **停止分享** for one peer or **停止发送画面** in the tray or menu bar for all peers. Either keeps the keyboard and mouse connected. Opening the mouse or keyboard target selector keeps the preview visible and subscribed.
+Choose a keyboard target to pin it independently of the mouse. **F11** toggles the pin. Unpinning moves the keyboard to the pointer. **F12** brings both inputs home and clears the pin. Some keyboards require Fn. Check the keyboard icon before typing private data. Dragging with a mouse button down does not cross an edge.
 
-## Focus
+Keys are sent by physical position. Layouts, IMEs, media keys, games, elevated windows and protected shortcuts can behave differently. The Windows key maps to Command on Mac. Each computer has one rectangular area. Reconnect after display changes. Clipboard and file transfers are outside this release.
 
-- **智能跟随 · Smart** is the default. A crossing moves both devices unless you have been typing within the past 900 ms. In that case, the keyboard stays put until you release held keys and left-click the destination. A pause or wheel movement never completes a pending transfer.
-- **点击跟随 · Click** lets you browse with the mouse and switch the keyboard on a left click.
-- **始终同步 · Always** transfers the keyboard with every successful edge crossing.
-- Select a keyboard destination to pin it. Changing policy preserves a pin. **F11** toggles the pin. **F12** returns both inputs to the host and clears the pin.
+## Optional wallpaper and live preview
 
-Linux needs a native X11 session with XInput 2.1 and XTest. Check `echo "$XDG_SESSION_TYPE"` inside the desktop. Native Wayland, XWayland-only and headless sessions are unsupported. [Current Raspberry Pi OS desktops default to Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11). Both ARM builds have been tested under QEMU with virtual X servers.
+Choose **Previews** to change your own card. For another computer, click its screen in the layout. Pairing alone gives no permission to see a desktop.
 
-On macOS open System Settings → Privacy & Security → Accessibility and enable Omni Arrow. If missing, use the plus button to select the app in Applications. Only the host also needs Input Monitoring. Allow local network access if prompted, then quit from the menu bar and relaunch. The release DMG and ZIP contain the Developer ID signed, notarized app. [Apple's security checks](https://support.apple.com/102445) may prevent a locally built ad-hoc preview from opening.
+- **Wallpaper** uses a still image without app windows. The app checks again about every 30 seconds. Wallpaper Engine on Windows and Dynamic Wallpaper on Mac can provide a local cover when a matching source is available. Other apps may leave the system background in place. Missing covers fall back to the built-in art. Wallpaper mode never starts a screen capture.
+- **Live screen** can include private windows and notifications. Thumbnails are 192 × 108 at up to one frame a second, roughly 0.34 Mbps per active direction. This is the primary display on Windows and macOS and the X11 desktop on Linux. Locking pauses capture. A sleeping computer cannot refresh a preview. Turning off a monitor alone may leave the computer awake.
+- Choose **Share both wallpapers** or **Share both screens**, check the device name and confirm the invitation. The other computer must open **View invite** and agree locally. Choose **View only** first to request one direction. The invitation expires after two minutes. Changing to live screen requires fresh consent.
+- **End sharing** in the device preview stops that exchange while input stays connected. Windows and macOS also have **Stop sending previews** in the tray or menu bar. A hidden window stops requesting images, but previously approved outgoing previews can continue. Disconnecting clears permission. Images stay in memory.
 
-The protocol carries physical keys, three mouse buttons, two wheel axes and optional thumbnails. Clipboard, file transfers and remote commands are unsupported. OS security prompts, lock screens, different key layouts, IMEs, media keys and games can behave differently. On macOS use the main display. Reconnect after display changes.
+## Connection and trust
 
-## Build
+The host listens only while sharing, on TCP 44171 at the selected private IPv4 address. Avoid port forwarding. If the connection fails, check that both versions match and the network allows devices to reach one another. Check the firewall for this app on the trusted network. Stop sharing, create another invite and check network options if the host has multiple adapters.
 
-Use stable Rust, Node.js 22.12 or newer and npm. From the repository root run `npm ci --prefix web`, `npm run build --prefix web` and `cargo build --release --locked`. The single executable in `target/release` contains the console assets.
+Every connection requires TLS 1.3 with X25519MLKEM768, Noise XX identity checks and an ML-DSA-65 signature from each device. TLS still uses Ed25519. The first comparison binds the signing key to the device. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
 
-[MIT](../LICENSE)
+For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](https://github.com/XKHoshizora/OmniArrow/blob/v0.6.0/docs/verification-0.6.0.zh-CN.md).
+
+## Build from source
+
+Use stable Rust, Node.js 22.12+ and npm. Run `npm ci --prefix web`, `npm run build --prefix web`, then `cargo build --release --locked`. The executable in `target/release` embeds its console. See [Contributing](../CONTRIBUTING.md) for native dependencies and tests.
+
+[MIT license](../LICENSE)

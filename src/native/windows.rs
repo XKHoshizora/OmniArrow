@@ -97,7 +97,7 @@ pub fn open() -> Result<Box<dyn Desktop>> {
             w: GetSystemMetrics(SM_CXVIRTUALSCREEN),
             h: GetSystemMetrics(SM_CYVIRTUALSCREEN),
         };
-        ensure!(d.w > 0 && d.h > 0, "没有可用的 Windows 桌面");
+        ensure!(d.w > 0 && d.h > 0, tr!(no_windows));
         Ok(Box::new(d))
     }
 }
@@ -247,7 +247,7 @@ fn emit(event: INPUT) -> Result<()> {
     // SAFETY: SendInput consumes a single initialized Win32 INPUT synchronously.
     ensure!(
         unsafe { SendInput(1, &event, size_of::<INPUT>() as i32) } == 1,
-        "系统拒绝输入，请检查目标窗口权限"
+        tr!(permission_windows)
     );
     Ok(())
 }
@@ -291,7 +291,7 @@ impl Desktop for Win {
         };
         ensure!(
             !hooks.mouse.is_null() && !hooks.key.is_null() && hooks.timer != 0,
-            "无法启动 Windows 输入监听"
+            tr!(windows_hooks)
         );
         let mut parking = cursor::Parking::new();
         ready();
@@ -301,7 +301,7 @@ impl Desktop for Win {
             // SAFETY: timer messages wake this dedicated thread to apply UI changes.
             ensure!(
                 unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0,
-                "Windows 消息循环已中断"
+                tr!(windows_loop)
             );
             if !msg.hwnd.is_null() {
                 // SAFETY: dispatch only messages retrieved on this thread.

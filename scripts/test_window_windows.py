@@ -37,6 +37,43 @@ def check_background_idle(proc):
     assert share < 0.25, "Hidden window appears to be continuously polling"
 
 
+def check_window_icons(api, window):
+    """Read the small and large icon handles on this test window, never the desktop."""
+    class IconInfo(c.Structure):
+        _fields_ = [("icon", w.BOOL), ("x", w.DWORD), ("y", w.DWORD),
+                    ("mask", w.HBITMAP), ("color", w.HBITMAP)]
+
+    class Bitmap(c.Structure):
+        _fields_ = [("kind", w.LONG), ("width", w.LONG), ("height", w.LONG),
+                    ("stride", w.LONG), ("planes", w.WORD), ("bits", w.WORD),
+                    ("pixels", c.c_void_p)]
+
+    gdi = c.WinDLL("gdi32", use_last_error=True)
+    api.GetDpiForWindow.argtypes = [w.HWND]
+    api.GetSystemMetricsForDpi.argtypes = [c.c_int, w.UINT]
+    api.SendMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    api.SendMessageW.restype = c.c_ssize_t
+    api.GetIconInfo.argtypes = [w.HICON, c.POINTER(IconInfo)]
+    gdi.GetObjectW.argtypes = [w.HGDIOBJ, c.c_int, c.c_void_p]
+    gdi.DeleteObject.argtypes = [w.HGDIOBJ]
+    dpi = api.GetDpiForWindow(window)
+    sizes = []
+    for kind, metric in [(0, 49), (1, 11)]:  # SM_CXSMICON, SM_CXICON
+        icon = api.SendMessageW(window, 0x007F, kind, dpi)  # WM_GETICON
+        info, bitmap = IconInfo(), Bitmap()
+        assert icon and api.GetIconInfo(icon, c.byref(info)), "Missing window icon"
+        try:
+            assert gdi.GetObjectW(info.color, c.sizeof(bitmap), c.byref(bitmap))
+            expected = api.GetSystemMetricsForDpi(metric, dpi)
+            assert bitmap.width == bitmap.height == expected, (bitmap.width, expected)
+            sizes.append(expected)
+        finally:
+            for copied in (info.mask, info.color):
+                if copied:
+                    gdi.DeleteObject(copied)
+    print("Window icons", dpi, "DPI", sizes, "OK", flush=True)
+
+
 def check(exe, choice):
     api = c.WinDLL("user32", use_last_error=True)
     api.GetWindowThreadProcessId.argtypes = [w.HWND, c.POINTER(w.DWORD)]
@@ -73,6 +110,7 @@ def check(exe, choice):
             window = wait(visible_window, "Native window did not open")
             time.sleep(0.7)
             assert visible_window() == window
+            check_window_icons(api, window)
             assert api.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE, only our test PID
             if choice == "quit":
                 assert proc.wait(timeout=8) == 0

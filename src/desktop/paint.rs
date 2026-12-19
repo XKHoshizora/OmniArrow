@@ -110,15 +110,128 @@ pub fn font(size: f32, bold: bool) -> FontId {
         },
     )
 }
+// epaint centers each face by its own ascent, descent and line gap.
+// Measure a typical ideograph or capital relative to that box once at
+// font load. An em-relative adjustment also works at fractional DPI.
+fn aligned(mut data: FontData) -> FontData {
+    if let Ok(face) = ttf_parser::Face::parse(&data.font, data.index) {
+        let metrics = (f32::from(face.ascender()) + f32::from(face.descender())
+            - f32::from(face.line_gap()))
+            * 0.5;
+        for sample in ["画面日本中文", "HLAN6"] {
+            let mut centers = sample
+                .chars()
+                .filter_map(|c| {
+                    let bounds = face.glyph_bounding_box(face.glyph_index(c)?)?;
+                    Some((f32::from(bounds.y_min) + f32::from(bounds.y_max)) * 0.5)
+                })
+                .collect::<Vec<_>>();
+            if centers.len() >= 3 {
+                centers.sort_by(f32::total_cmp);
+                let shift = (centers[centers.len() / 2] - metrics) / f32::from(face.units_per_em());
+                data.tweak.y_offset_factor = shift.clamp(-0.4, 0.4);
+                break;
+            }
+        }
+    }
+    data
+}
+
+const SC: &str = "OA Fallback SC";
+const JP: &str = "OA Fallback JP";
+
+// An endonym is one run, even when the selected language uses a
+// different script. Every glyph in these two labels is bundled.
+pub(super) fn language_font(language: crate::i18n::Language, active: bool) -> FontId {
+    use crate::i18n::Language;
+    match language {
+        Language::Zh => FontId::new(13., FontFamily::Name(SC.into())),
+        Language::Ja => FontId::new(13., FontFamily::Name(JP.into())),
+        _ => font(13., active),
+    }
+}
+
+fn fallback_fonts(defs: &mut FontDefinitions, regular: &mut Vec<String>, japanese: bool) {
+    let sc = (SC, include_bytes!("../../locales/fonts/SC.ttf").as_slice());
+    let jp = (JP, include_bytes!("../../locales/fonts/JP.ttf").as_slice());
+    for (name, bytes) in if japanese { [jp, sc] } else { [sc, jp] } {
+        defs.font_data
+            .insert(name.into(), Arc::new(aligned(FontData::from_static(bytes))));
+        defs.families
+            .insert(FontFamily::Name(name.into()), vec![name.into()]);
+        regular.push(name.into());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bundled_ui_subsets_cover_all_translated_cjk_text() {
+    let ctx = Context::default();
+    let mut defs = FontDefinitions::default();
+    let mut fallbacks = Vec::new();
+    fallback_fonts(&mut defs, &mut fallbacks, false);
+    defs.families.insert(FontFamily::Proportional, fallbacks);
+    ctx.set_fonts(defs);
+    let _ = ctx.run(Default::default(), |ctx| {
+        ctx.fonts_mut(|fonts| {
+            for c in include_str!("../../locales/messages.json")
+                .chars()
+                .chain("简体中文日本語".chars())
+                .filter(|c| *c as u32 >= 0x3000)
+            {
+                assert!(
+                    fonts.has_glyph(&font(14., false), c),
+                    "missing bundled UI glyph {c}"
+                );
+            }
+        });
+    });
+}
+
+// Font collections often contain a print face and several UI faces.
+// egui centers each fallback's line box, including its line gap. Using
+// face zero of YuGothM.ttc puts Japanese text ~0.35 em above Segoe UI.
+// Select by family, as the face order varies across vendors.
+fn ui_face(data: &[u8], japanese: bool) -> Option<u32> {
+    use ttf_parser::{Face, fonts_in_collection, name_id};
+    let count = fonts_in_collection(data).unwrap_or(1);
+    Face::parse(data, 0).ok()?;
+    if count > 1 {
+        let noto = if japanese {
+            "Noto Sans CJK JP"
+        } else {
+            "Noto Sans CJK SC"
+        };
+        for index in 0..count.min(32) {
+            let Ok(face) = Face::parse(data, index) else {
+                continue;
+            };
+            if face.names().into_iter().any(|entry| {
+                matches!(entry.name_id, name_id::FAMILY | name_id::TYPOGRAPHIC_FAMILY)
+                    && entry.to_string().is_some_and(|family| {
+                        family == "Yu Gothic UI" || family == "Meiryo UI" || family == noto
+                    })
+            }) {
+                return Some(index);
+            }
+        }
+    }
+    Some(0)
+}
+
 pub(super) fn fonts(ctx: &Context) {
     let mut defs = FontDefinitions::default();
+    let japanese = crate::i18n::current() == crate::i18n::Language::Ja;
     let mut regular = Vec::new();
     let mut heavy = Vec::new();
     let mut add = |name: &str, files: &[&str], list: &mut Vec<String>| {
         for file in files {
-            if let Ok(data) = std::fs::read(file) {
-                defs.font_data
-                    .insert(name.into(), Arc::new(FontData::from_owned(data)));
+            if let Ok(data) = std::fs::read(file)
+                && let Some(index) = ui_face(&data, japanese)
+            {
+                let mut font = FontData::from_owned(data);
+                font.index = index;
+                defs.font_data.insert(name.into(), Arc::new(aligned(font)));
                 list.push(name.to_string());
                 break;
             }
@@ -134,6 +247,22 @@ pub(super) fn fonts(ctx: &Context) {
             &[&win("seguisb.ttf"), &win("segoeuib.ttf")],
             &mut heavy,
         );
+        if japanese {
+            add(
+                "Japanese UI",
+                &[
+                    &win("YuGothM.ttc"),
+                    &win("meiryo.ttc"),
+                    &win("msgothic.ttc"),
+                ],
+                &mut regular,
+            );
+            add(
+                "Japanese UI Bold",
+                &[&win("YuGothB.ttc"), &win("meiryob.ttc")],
+                &mut heavy,
+            );
+        }
         add(
             "YaHei",
             &[&win("msyh.ttc"), &win("simhei.ttf"), &win("simsun.ttc")],
@@ -148,6 +277,21 @@ pub(super) fn fonts(ctx: &Context) {
             &["/System/Library/Fonts/Helvetica.ttc"],
             &mut regular,
         );
+        if japanese {
+            add(
+                "Hiragino",
+                &[
+                    "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
+                    "/System/Library/Fonts/ヒラギノ角ゴシック W4.ttc",
+                ],
+                &mut regular,
+            );
+            add(
+                "Hiragino Bold",
+                &["/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc"],
+                &mut heavy,
+            );
+        }
         add(
             "Chinese",
             &[
@@ -182,7 +326,15 @@ pub(super) fn fonts(ctx: &Context) {
             &mut heavy,
         );
         let matched = std::process::Command::new("fc-match")
-            .args(["-f", "%{file}", "sans-serif:lang=zh-cn"])
+            .args([
+                "-f",
+                "%{file}",
+                if japanese {
+                    "sans-serif:lang=ja"
+                } else {
+                    "sans-serif:lang=zh-cn"
+                },
+            ])
             .output()
             .ok()
             .and_then(|out| String::from_utf8(out.stdout).ok())
@@ -203,6 +355,9 @@ pub(super) fn fonts(ctx: &Context) {
             &mut heavy,
         );
     }
+    // A Latin-only installation still has to be able to show the language
+    // selector. Keep platform faces first for user-defined device names.
+    fallback_fonts(&mut defs, &mut regular, japanese);
     regular.extend(defs.families[&FontFamily::Proportional].clone());
     heavy.extend(regular.iter().cloned());
     defs.families.insert(FontFamily::Proportional, regular);
@@ -309,6 +464,11 @@ pub fn text(
 ) -> Rect {
     p.text(at, anchor, t.to_string(), font(size, bold), c)
 }
+pub fn measure(p: &Painter, label: &str, size: f32, bold: bool) -> f32 {
+    p.layout_no_wrap(label.into(), font(size, bold), Color32::WHITE)
+        .size()
+        .x
+}
 pub fn fit(p: &Painter, t: &str, f: FontId, width: f32) -> String {
     if p.layout_no_wrap(t.to_string(), f.clone(), Color32::WHITE)
         .size()
@@ -377,9 +537,9 @@ pub fn button(
 ) -> Response {
     let accessible = if title.is_empty() {
         match mark {
-            Some(Glyph::Settings) => "设置",
-            Some(Glyph::Help) => "了解键盘跟随方式",
-            Some(Glyph::Cross) => "关闭并返回",
+            Some(Glyph::Settings) => tr!(settings),
+            Some(Glyph::Help) => tr!(learn_follow),
+            Some(Glyph::Cross) => tr!(dismiss),
             _ => title,
         }
     } else {
@@ -435,10 +595,26 @@ pub fn button(
     if kind == Kind::Line {
         outline(canvas, r, 9, if hot { p.blue } else { p.border });
     }
-    let label_width = canvas
-        .layout_no_wrap(title.into(), font(14., true), fg)
-        .size()
-        .x;
+    let mut size = 14.;
+    let mut label_width = measure(canvas, title, size, true);
+    let space = (r.width() - 14.).max(0.);
+    let mut mark = mark;
+    if !title.is_empty() {
+        let icon_width = if mark.is_some() { 24. } else { 0. };
+        while size > 12.5 && label_width + icon_width > space {
+            size -= 0.5;
+            label_width = measure(canvas, title, size, true);
+        }
+        if label_width + icon_width > space {
+            mark = None;
+            size = if measure(canvas, title, 14., true) <= space {
+                14.
+            } else {
+                size
+            };
+        }
+    }
+    let caption = fit(canvas, title, font(size, true), space);
     let off = if mark.is_some() {
         if title.is_empty() { 0. } else { 12. }
     } else {
@@ -452,12 +628,16 @@ pub fn button(
         canvas,
         r.center() + vec2(off, 0.),
         Align2::CENTER_CENTER,
-        title,
-        14.,
+        &caption,
+        size,
         true,
         fg,
     );
-    resp
+    if caption != title {
+        resp.on_hover_text(title)
+    } else {
+        resp
+    }
 }
 
 pub fn wallpaper(kind: usize) -> ColorImage {

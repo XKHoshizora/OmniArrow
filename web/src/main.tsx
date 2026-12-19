@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
+  CircleHelp,
   LockKeyhole,
   Monitor,
   Pause,
@@ -12,11 +13,15 @@ import {
 } from 'lucide-react'
 import { useConsole, type Props, type Side } from './api'
 import { Board, Inputs } from './Board'
-import { Connect, DeviceInfo, Settings, Modal, Pair, Invitation } from './Dialogs'
+import { t } from './i18n'
+import { Connect, DeviceInfo, Settings, Modal, Pair, Invitation, Guide } from './Dialogs'
 import './style.css'
 
 type Panel =
-  { type: 'connect' | 'start'; side?: Side } | { type: 'settings' } | { type: 'device'; id: string }
+  | { type: 'connect' | 'start'; side?: Side; join?: boolean }
+  | { type: 'guide' }
+  | { type: 'settings' }
+  | { type: 'device'; id: string }
 function Brand() {
   return (
     <div className="brand">
@@ -30,12 +35,14 @@ function Receiving({ s, send }: Props) {
   return (
     <div className="receiving">
       <Monitor />
-      <h1>{s.controller ? '正在接收键鼠输入' : '正在连接主机…'}</h1>
+      <h1>{s.controller ? t('receiving_input') : t('connect_host')}</h1>
       <p>
         {s.controller?.name} · {s.address}
       </p>
-      <p>主机连接期间可以操作这台电脑。断开后需从本机重新连接。</p>
-      <button onClick={() => send({ action: 'stop' })}>{s.ready ? '断开连接' : '取消连接'}</button>
+      <p>{t('receiver_info')}</p>
+      <button onClick={() => send({ action: 'stop' })}>
+        {s.ready ? t('disconnect') : t('stop_connect')}
+      </button>
     </div>
   )
 }
@@ -47,12 +54,12 @@ function App() {
     return (
       <main className="standby">
         <Brand />
-        <p>{offline || '正在连接本机…'}</p>
+        <p>{offline || t('connecting_local')}</p>
       </main>
     )
   const receiving = s.role === 'receiver'
   const idle = s.role === 'idle'
-  const encrypted = !!s.controller || s.devices.some((d) => d.online)
+  const encrypted = s.ready && (!!s.controller || s.devices.some((d) => d.online))
   const device = panel?.type === 'device' ? s.devices.find((d) => d.id === panel.id) : undefined
   function open(p: Panel) {
     clear()
@@ -74,9 +81,19 @@ function App() {
   ) : device ? (
     <DeviceInfo {...props} d={device} />
   ) : panel?.type === 'settings' ? (
-    <Settings {...props} />
-  ) : panel && panel.type !== 'device' ? (
-    <Connect {...props} side={panel.side} hostOnly={panel.type === 'start'} />
+    <Settings {...props} guide={() => open({ type: 'guide' })} />
+  ) : panel?.type === 'guide' && idle ? (
+    <Guide
+      {...props}
+      choose={(join) => open({ type: !join && s.devices.length ? 'start' : 'connect', join })}
+    />
+  ) : panel && panel.type !== 'device' && panel.type !== 'guide' ? (
+    <Connect
+      {...props}
+      startJoining={panel.join}
+      side={panel.side}
+      hostOnly={panel.type === 'start'}
+    />
   ) : null
   const issue = (!dialog && error) || s.problem
   return (
@@ -87,17 +104,27 @@ function App() {
           <div className="actions">
             <span className="status" role="status">
               <i className={'dot ' + (s.ready ? 'on' : '')} />
-              {idle ? '未共享' : !s.ready ? '连接中' : receiving ? '已连接' : '共享中'}
+              {idle
+                ? t('idle')
+                : !s.ready
+                  ? t('connecting')
+                  : receiving
+                    ? t('linked')
+                    : t('sharing')}
             </span>
             <button
               className="power"
               onClick={() => (idle ? open({ type: 'start' }) : send({ action: 'stop' }))}
             >
               {idle ? <Play /> : <Pause />}
-              {idle ? '启动共享' : receiving ? '断开连接' : '暂停共享'}
+              {idle ? t('start') : receiving ? t('disconnect') : t('pause_share')}
             </button>
             <span className="separator" />
-            <button className="icon" aria-label="设置" onClick={() => open({ type: 'settings' })}>
+            <button
+              className="icon"
+              aria-label={t('settings')}
+              onClick={() => open({ type: 'settings' })}
+            >
               <Gear />
             </button>
           </div>
@@ -108,7 +135,7 @@ function App() {
           <div className="notice" role="alert">
             {issue}
             <button
-              aria-label="关闭提示"
+              aria-label={t('dismiss_alert')}
               className="icon"
               onClick={() => {
                 clear()
@@ -125,12 +152,19 @@ function App() {
           <>
             <div className="title-row">
               <div className="intro">
-                <h1>屏幕布局</h1>
-                <p>拖动设备，按照桌面上的实际位置排列。</p>
+                <h1>{t('layout')}</h1>
+                {idle && !s.devices.length ? (
+                  <button className="guide-link" onClick={() => open({ type: 'guide' })}>
+                    <CircleHelp />
+                    {t('toolbar_guide')}
+                  </button>
+                ) : (
+                  <p>{t('arrange')}</p>
+                )}
               </div>
               <button className="primary" onClick={() => open({ type: 'connect' })}>
                 <Plus />
-                添加设备
+                {t('add')}
               </button>
             </div>
             <Board
@@ -146,23 +180,24 @@ function App() {
           {!receiving && (
             <button
               className="return"
-              title="收回键鼠"
+              title={t('return_home')}
               disabled={idle}
               onClick={() => send({ action: 'home' })}
             >
-              <kbd>F12</kbd>立即返回本机
+              <kbd>F12</kbd>
+              {t('web_return')}
             </button>
           )}
-          <span title={encrypted ? 'TLS 1.3 · 混合后量子密钥协商 · X25519MLKEM768' : undefined}>
+          <span title={encrypted ? t('security_tip', 'X25519MLKEM768') : undefined}>
             {encrypted ? (
               <>
                 <ShieldCheck className="green" />
-                混合加密
+                {t('hybrid')}
               </>
             ) : (
               <>
                 <LockKeyhole />
-                仅限局域网
+                {t('lan_only')}
               </>
             )}
           </span>

@@ -139,7 +139,11 @@ impl Window {
         self.network_options = scene.contains("advanced");
         self.receive_only = scene.contains("oneway");
         let remote = self.app.previews.all().into_iter().find(|p| p.session != 0);
-        self.panel = if scene.contains("request") && scene.contains("confirm") {
+        self.settings_network = scene.contains("nettab");
+        self.guided = scene.contains("guided");
+        self.panel = if scene.contains("welcome") {
+            Panel::Welcome
+        } else if scene.contains("request") && scene.contains("confirm") {
             let peer = remote.unwrap();
             Panel::Reply(peer.session, peer.info().exchange.invite().unwrap())
         } else if scene.contains("request") {
@@ -149,6 +153,10 @@ impl Window {
         } else if scene.contains("views-send") {
             Panel::Grant(remote.unwrap().session, Mode::Live)
         } else if scene.contains("waiting") {
+            s.role = "host";
+            s.ready = true;
+            s.address = self.address.clone();
+            s.locator = crate::connect_code::encode(&s.address);
             s.remaining = 82;
             s.invite = "right".into();
             Panel::Waiting
@@ -164,6 +172,7 @@ impl Window {
             Panel::Join
         } else if scene.contains("pair") && !s.devices.is_empty() {
             s.pair = Some(crate::app::Pending {
+                upgrading: scene.contains("upgrade"),
                 peer: s.devices[0].clone(),
                 code: "A392 61FD 2BC4".into(),
                 side: "right".into(),

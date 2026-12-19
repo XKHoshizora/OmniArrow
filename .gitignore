@@ -12,7 +12,9 @@
 .vscode/
 __pycache__/
 device-v1.json
+device-v2.json
 window-v1.json
+language-v1.json
 instance.lock
 reopen.request
 .env

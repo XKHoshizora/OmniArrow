@@ -1,8 +1,23 @@
+@font-face {
+  font-family: 'OA SC';
+  src: url('../../locales/fonts/SC.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'OA JP';
+  src: url('../../locales/fonts/JP.ttf') format('truetype');
+  font-display: swap;
+}
+:root:lang(ja) {
+  font-family:
+    Inter, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, system-ui, 'OA JP', 'OA SC',
+    sans-serif;
+}
 /* Desktop scale is tied to the layout canvas and capped on wide displays. */
 :root {
   font-family:
     Inter, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui,
-    sans-serif;
+    'OA SC', 'OA JP', sans-serif;
   color: #070b15;
   background: #fff;
   font-synthesis: none;
@@ -350,7 +365,7 @@ p {
   width: 1.65rem;
   stroke-width: 2.1;
 }
-.inputs svg[aria-label='键盘'] {
+.inputs svg.keyboard-icon {
   width: 1.95rem;
   height: 1.95rem;
 }
@@ -821,7 +836,7 @@ code {
     display: none;
   }
   .inputs svg,
-  .inputs svg[aria-label='键盘'] {
+  .inputs svg.keyboard-icon {
     width: 1.4rem;
     height: 1.4rem;
   }
@@ -932,7 +947,7 @@ code {
     gap: 0.18rem;
   }
   .inputs svg,
-  .inputs svg[aria-label='键盘'] {
+  .inputs svg.keyboard-icon {
     width: 1.22rem;
     height: 1.22rem;
   }
@@ -988,6 +1003,192 @@ code {
   }
   .segmented button {
     padding: 0.3em 0.62em;
+  }
+}
+.guide-link {
+  color: var(--blue);
+  display: inline-flex;
+  gap: 0.45rem;
+  height: auto;
+  min-height: 2.1rem;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  justify-content: flex-start;
+  align-self: flex-start;
+  font-size: 0.95rem;
+}
+.guide-link:hover:not(:disabled) {
+  text-decoration: underline;
+  background: transparent;
+  color: var(--blue);
+}
+.guide-link svg {
+  width: 1.08em;
+  height: 1.08em;
+}
+.role-option {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 0.9rem;
+  padding: 1rem;
+  margin: 0.7rem 0;
+  min-height: 5rem;
+  white-space: normal;
+  text-align: left;
+}
+.role-option span {
+  display: grid;
+  gap: 0.35em;
+  flex: 1;
+}
+.role-option small {
+  color: var(--muted);
+  line-height: 1.5;
+  font-weight: 400;
+}
+.role-option > svg:first-child {
+  color: var(--blue);
+  background: #eef4ff;
+  border-radius: 8px;
+  width: 2.35em;
+  height: 2.35em;
+  padding: 0.48em;
+}
+.role-option:hover:not(:disabled) {
+  border-color: var(--blue);
+  background: #f5f8ff;
+  color: var(--ink);
+}
+.preserve {
+  white-space: pre-line;
+}
+dialog .languages {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0.4rem 0 1rem;
+}
+dialog .languages button {
+  font-size: 13px;
+  padding: 0.25em;
+  min-width: 0;
+}
+dialog .languages button[lang='zh'] {
+  font-family: 'OA SC', sans-serif;
+}
+dialog .languages button[lang='ja'] {
+  font-family: 'OA JP', sans-serif;
+}
+dialog .languages button:lang(ja):not([lang]) {
+  font-size: 12px;
+}
+dialog h2 {
+  padding-right: 2.2rem;
+}
+dialog .guide-link {
+  display: flex;
+  margin: 0 0 1rem;
+}
+dialog p,
+dialog h3,
+.focus-note,
+.target {
+  overflow-wrap: anywhere;
+}
+.dialog-actions {
+  flex-wrap: wrap;
+}
+.section-row {
+  flex-wrap: wrap;
+}
+@media (max-width: 780px) {
+  .status {
+    display: none;
+  }
+  footer {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+  .actions {
+    gap: 0.5rem;
+  }
+  .power {
+    padding-inline: 0.7rem;
+  }
+  .brand {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 480px) {
+  .bar .power svg,
+  .separator {
+    display: none;
+  }
+  .bar .power {
+    font-size: 0.9rem;
+  }
+  .tile-head .display-icon {
+    display: none;
+  }
+  .title-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.7rem;
+    align-items: start;
+  }
+  .title-row .primary {
+    position: static;
+    font-size: 0.92rem;
+  }
+  .intro {
+    gap: 0.45rem;
+  }
+  .intro h1 {
+    font-size: 1.32rem;
+  }
+  dialog .languages,
+  .directions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .directions button {
+    justify-content: center;
+  }
+  .segmented.modes button {
+    white-space: normal;
+    font-size: 0.92rem;
+  }
+  .role-option {
+    padding: 0.75rem;
+    gap: 0.65rem;
+  }
+  dialog .code {
+    white-space: normal;
+    overflow-wrap: break-word;
+    font-size: 1.4rem;
+  }
+  .actions {
+    gap: 0.35rem;
+  }
+}
+@media (max-width: 370px) {
+  .bar .brand {
+    font-size: 1.08rem;
+  }
+  .bar .power {
+    font-size: 0.8rem;
+    padding-inline: 0.45rem;
+  }
+  .actions .icon {
+    width: 2rem;
+    min-width: 0;
+    padding: 0.3rem;
+  }
+  .title-row .primary svg {
+    display: none;
+  }
+  .section-row .pin kbd {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

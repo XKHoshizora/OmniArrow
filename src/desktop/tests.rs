@@ -250,7 +250,8 @@ fn remember_reopen_and_restore_ask_without_touching_device_config() {
     w.tick(&ctx);
     assert!(w.save(Preferences {
         close: CloseChoice::Ask,
-        dark: true
+        dark: true,
+        ..w.prefs
     }));
     w.close_request(&ctx);
     assert_eq!(w.panel, Panel::Close);
@@ -306,12 +307,140 @@ fn click_label(w: &mut Window, ctx: &Context, name: &str) {
             if let Shape::Text(t) = &shape.shape
                 && t.galley.text() == name
             {
-                return Some(t.pos + t.galley.size() * 0.5);
+                return Some(t.pos + t.galley.rect.center().to_vec2());
             }
             None
         })
         .unwrap_or_else(|| panic!("label missing: {name}"));
     click(w, ctx, pos);
+}
+
+#[test]
+fn first_run_choices_never_start_sharing_or_request_a_preview() {
+    let (dir, ctx, mut w) = fixture();
+    w.offer_quick_start();
+    assert_eq!(w.panel, Panel::Welcome);
+    click_label(&mut w, &ctx, tr!(use_here));
+    assert_eq!(w.panel, Panel::Add);
+    assert_eq!(w.side, "right");
+    assert!(w.guided);
+    click_label(&mut w, &ctx, tr!(back));
+    assert_eq!(w.panel, Panel::Welcome);
+    click_label(&mut w, &ctx, tr!(use_there));
+    assert_eq!(w.panel, Panel::Join);
+    assert!(w.join_address.is_empty());
+    click_label(&mut w, &ctx, tr!(back));
+    click_label(&mut w, &ctx, tr!(skip));
+    assert_eq!(w.panel, Panel::Main);
+    assert!(!w.guided && !w.guiding_connection);
+    assert!(Preferences::read(&w.path).guide_done);
+    let mut restored = Window::new(w.app.clone(), w.path.clone(), &ctx);
+    restored.offer_quick_start();
+    assert_eq!(restored.panel, Panel::Main);
+    click_label(&mut restored, &ctx, tr!(toolbar_guide));
+    assert_eq!(restored.panel, Panel::Welcome);
+    restored.dismiss();
+    restored.navigate(Panel::Settings, &restored.app.snapshot());
+    click_label(&mut restored, &ctx, tr!(replay));
+    assert_eq!(restored.panel, Panel::Welcome);
+    assert_eq!(w.app.snapshot().role, "idle");
+    let peers = w.app.previews.all();
+    assert_eq!(peers.len(), 1);
+    assert_eq!(peers[0].session, 0);
+    assert_eq!(peers[0].info().selected, Mode::Static);
+    assert_eq!(peers[0].info().requested, Mode::Static);
+    assert!(!w.app.previews.sharing());
+    assert!(dir.path().exists());
+}
+
+#[test]
+fn upgrading_an_existing_profile_does_not_interrupt_with_onboarding() {
+    let (dir, _, mut w) = fixture();
+    std::fs::write(dir.path().join("device-v1.json"), b"{}").unwrap();
+    w.offer_quick_start();
+    assert_eq!(w.panel, Panel::Main);
+}
+
+#[test]
+fn quick_start_footer_and_close_actions_fit_all_locales_at_minimum_size() {
+    use crate::i18n::{Language, RENDER_LOCALE};
+    for lang in [Language::Zh, Language::En, Language::Ja] {
+        RENDER_LOCALE.set(Some(lang));
+        let (_dir, ctx, mut w) = fixture();
+        w.tray_available = true;
+        let screen = rect(0., 0., 840., 568.);
+        for (panel, names) in [
+            (
+                Panel::Welcome,
+                vec![tr!(choose_role), tr!(use_here), tr!(use_there), tr!(skip)],
+            ),
+            (
+                Panel::Settings,
+                vec![tr!(quit_app), tr!(replay), tr!(always_ask)],
+            ),
+            (
+                Panel::Close,
+                vec![tr!(cancel), tr!(quit), tr!(background), tr!(remember_close)],
+            ),
+            (
+                Panel::Main,
+                vec![
+                    tr!(pin),
+                    tr!(return_home),
+                    tr!(toolbar_guide),
+                    tr!(join),
+                    tr!(add),
+                ],
+            ),
+        ] {
+            w.navigate(panel, &w.app.snapshot());
+            for frame in 0..6 {
+                let out = ctx.run(
+                    RawInput {
+                        screen_rect: Some(screen),
+                        ..Default::default()
+                    },
+                    |ctx| w.draw(ctx, &w.app.snapshot()),
+                );
+                if frame < 4 {
+                    continue;
+                }
+                let mut found = Vec::new();
+                for &name in &names {
+                    let bounds = out
+                        .shapes
+                        .iter()
+                        .rev()
+                        .find_map(|shape| {
+                            if let Shape::Text(t) = &shape.shape
+                                && t.galley.text() == name
+                            {
+                                // Centered galleys may start to the left of their anchor.
+                                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                                if shape
+                                    .clip_rect
+                                    .intersect(screen)
+                                    .expand(1.)
+                                    .contains_rect(rect)
+                                {
+                                    return Some(rect);
+                                }
+                            }
+                            None
+                        })
+                        .unwrap_or_else(|| {
+                            panic!("{lang:?} {:?} missing or clipped: {name}", w.panel)
+                        });
+                    assert!(
+                        !found.iter().any(|b: &Rect| b.intersects(bounds)),
+                        "overlapping: {name}"
+                    );
+                    found.push(bounds);
+                }
+            }
+        }
+        RENDER_LOCALE.set(None);
+    }
 }
 
 #[test]
@@ -345,7 +474,7 @@ fn reopening_close_and_settings_never_clips_the_actions() {
                             if let Shape::Text(t) = &shape.shape
                                 && t.galley.text() == name
                             {
-                                let bounds = Rect::from_min_size(t.pos, t.galley.size());
+                                let bounds = t.galley.rect.translate(t.pos.to_vec2());
                                 return shape.clip_rect.intersect(screen).contains_rect(bounds);
                             }
                             false
@@ -549,7 +678,7 @@ fn advanced_networks_fit_small_windows_and_bad_codes_stay_local() {
             continue;
         }
         for name in ["刷新网络地址", "创建邀请"] {
-            assert!(out.shapes.iter().any(|shape|matches!(&shape.shape,Shape::Text(t) if t.galley.text()==name && shape.clip_rect.intersect(screen).contains_rect(Rect::from_min_size(t.pos,t.galley.size()).expand2(vec2(0.,9.))))),"clipped {name}");
+            assert!(out.shapes.iter().any(|shape|matches!(&shape.shape,Shape::Text(t) if t.galley.text()==name && shape.clip_rect.intersect(screen).contains_rect(t.galley.rect.translate(t.pos.to_vec2()).expand2(vec2(0.,9.))))),"clipped {name}");
         }
     }
     w.navigate(Panel::Join, &s);
@@ -557,4 +686,69 @@ fn advanced_networks_fit_small_windows_and_bad_codes_stay_local() {
     click_label(&mut w, &ctx, "连接主机");
     assert_eq!(w.panel, Panel::Join);
     assert_eq!(w.app.snapshot().role, "idle");
+}
+
+// Check the actual ink bounds in the same font atlas used to paint text.
+// A shared layout row alone did not catch the non-UI Yu Gothic line gap.
+#[test]
+fn japanese_latin_and_digits_share_a_visual_baseline() {
+    use crate::i18n::{Language, RENDER_LOCALE};
+    let ctx = Context::default();
+    RENDER_LOCALE.set(Some(Language::Ja));
+    fonts(&ctx);
+    RENDER_LOCALE.set(None);
+    for dpi in [1.0, 1.25, 1.5, 2.0] {
+        ctx.set_pixels_per_point(dpi);
+        let mut worst_run = 0_f32;
+        let mut worst_label = 0_f32;
+        let _ = ctx.run(Default::default(), |ctx| {
+            ctx.fonts_mut(|f| {
+                for lang in [Language::Zh, Language::Ja] {
+                    let label = f.layout_no_wrap(
+                        lang.label().into(),
+                        language_font(lang, false),
+                        Color32::WHITE,
+                    );
+                    for glyph in &label.rows[0].glyphs {
+                        let center =
+                            glyph.pos.y + glyph.uv_rect.offset.y + glyph.uv_rect.size.y * 0.5;
+                        worst_label = worst_label.max((center - label.size().y * 0.5).abs());
+                        assert!(
+                            !glyph.uv_rect.is_nothing()
+                                && (center - label.size().y * 0.5).abs() <= 1.0 + 1.0 / dpi,
+                            "language label {lang:?} {} at {dpi}x, center {center}",
+                            glyph.chr
+                        );
+                    }
+                }
+                for size in [12., 14., 16., 20.] {
+                    for bold in [false, true] {
+                        let run = f.layout_no_wrap(
+                            "画面日本LAN6".into(),
+                            font(size, bold),
+                            Color32::WHITE,
+                        );
+                        let centers = run.rows[0]
+                            .glyphs
+                            .iter()
+                            .map(|g| {
+                                assert!(!g.uv_rect.is_nothing());
+                                g.pos.y + g.uv_rect.offset.y + g.uv_rect.size.y * 0.5
+                            })
+                            .collect::<Vec<_>>();
+                        let cjk = centers[..4].iter().sum::<f32>() / 4.;
+                        let latin = centers[4..].iter().sum::<f32>() / 4.;
+                        worst_run = worst_run.max((cjk - latin).abs());
+                        assert!(
+                            (cjk - latin).abs() <= 1.0 / dpi + size * 0.055,
+                            "Japanese mixed text drift at {size}pt {dpi}x bold={bold}: {centers:?}"
+                        );
+                    }
+                }
+            });
+        });
+        eprintln!(
+            "Mixed text at {dpi}x, maximum mean center difference {worst_run:.3} pt, selector offset {worst_label:.3} pt"
+        );
+    }
 }

@@ -338,8 +338,8 @@ impl Router {
         }
     }
     pub fn target(&mut self, which: &str, id: &str) -> Result<()> {
-        ensure!(id == LOCAL || self.online(id), "设备未连接");
-        ensure!(matches!(which, "mouse" | "keyboard"), "请选择输入设备");
+        ensure!(id == LOCAL || self.online(id), tr!(not_online));
+        ensure!(matches!(which, "mouse" | "keyboard"), tr!(choose_input));
         if which == "keyboard" {
             self.split(true);
             self.set_keys(id)

@@ -1,5 +1,7 @@
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod i18n;
 mod app;
 mod config;
 mod connect_code;
@@ -73,10 +75,11 @@ async fn launch() -> Result<()> {
         Some(d) => d,
         None => config::default_dir()?,
     };
+    i18n::initialize(&dir);
     let Some(owner) = instance::Instance::acquire(&dir, interactive)? else {
         return Ok(());
     };
-    let app = app::App::new(dir.join("device-v1.json"))?;
+    let app = app::App::new(dir.join("device-v2.json"))?;
     if stats {
         app.measure_link
             .store(true, std::sync::atomic::Ordering::Relaxed);

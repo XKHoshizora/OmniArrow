@@ -1,6 +1,6 @@
 [package]
 name = "omniarrow"
-version = "0.5.0"
+version = "0.6.0"
 edition = "2024"
 license = "MIT"
 description = "Share a keyboard and mouse across LAN desktops, together or independently."
@@ -23,13 +23,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 snow = "0.10"
+sys-locale = "0.3.2"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time"] }
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+zeroize = "1.9"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 x11rb = { version = "0.13", features = ["xtest", "xinput", "screensaver"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+raw-window-handle = "0.6"
 eframe = { version = "0.33.3", default-features = false, features = ["accesskit"] }
 tray-icon = { version = "0.28", default-features = false }
 
@@ -38,14 +42,14 @@ block2 = "0.6"
 dispatch2 = "0.3"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std", "NSApplication", "NSRunningApplication", "NSResponder", "NSEvent", "NSAlert", "NSWindow", "NSScreen", "NSWorkspace"
+    "std", "NSApplication", "NSRunningApplication", "NSResponder", "NSEvent", "NSAlert", "NSWindow", "NSScreen", "NSWorkspace",
+    "NSButton", "NSControl", "NSView"
 ] }
 objc2-foundation = { version = "0.3", default-features = false, features = [
     "std", "NSDate", "NSRunLoop", "NSString", "NSURL", "NSAppleEventManager", "NSAppleEventDescriptor", "objc2-core-services"
 ] }
 
 [target.'cfg(windows)'.dependencies]
-raw-window-handle = "0.6"
 winit = { version = "0.30", default-features = false }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
@@ -54,6 +58,7 @@ windows-sys = { version = "0.61", features = [
 ] }
 
 [build-dependencies]
+serde_json = "1"
 winresource = { version = "0.1", default-features = false }
 
 [features]

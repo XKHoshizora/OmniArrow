@@ -70,7 +70,7 @@ impl Peer {
         if s.deadline.is_some_and(|t| Instant::now() >= t)
             && let Some(v) = s.exchange.invite()
         {
-            self.reset_view(s, Some("画面邀请已过期"));
+            self.reset_view(s, Some(tr!(view_timeout)));
             self.signal(END, v);
         }
     }
@@ -176,11 +176,9 @@ impl Peer {
                 s.selected = mode;
             }
             NO if s.exchange == Exchange::Outgoing(v) => {
-                self.reset_view(&mut s, Some("对方未接受画面邀请"))
+                self.reset_view(&mut s, Some(tr!(view_declined)))
             }
-            END if s.exchange.invite() == Some(v) => {
-                self.reset_view(&mut s, Some("对方已结束画面共享"))
-            }
+            END if s.exchange.invite() == Some(v) => self.reset_view(&mut s, Some(tr!(view_ended))),
             ASK..=END => {}
             _ => anyhow::bail!("invalid view command"),
         }

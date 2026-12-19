@@ -320,10 +320,7 @@ impl Desktop for Mac {
     }
     fn prepare_receiver(&mut self) -> Result<()> {
         // SAFETY: permission preflight never modifies the permission database.
-        ensure!(
-            unsafe { CGPreflightPostEventAccess() },
-            "请在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Omni Arrow。找不到时点「＋」选择「应用程序」里的 Omni Arrow，然后退出并重新打开应用"
-        );
+        ensure!(unsafe { CGPreflightPostEventAccess() }, tr!(accessibility));
         Ok(())
     }
     fn capture(&mut self, r: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
@@ -339,7 +336,7 @@ impl Desktop for Mac {
         unsafe {
             ensure!(
                 CGPreflightListenEventAccess() && CGPreflightPostEventAccess(),
-                "请在系统设置 → 隐私与安全性中允许输入监控和辅助功能，随后重新启动程序"
+                tr!(input_monitoring)
             );
             let tap = CGEventTapCreate(
                 1,
@@ -349,12 +346,12 @@ impl Desktop for Mac {
                 callback,
                 (&raw const context).cast_mut().cast(),
             );
-            ensure!(!tap.is_null(), "无法启动 macOS 事件监听，请检查权限");
+            ensure!(!tap.is_null(), tr!(mac_events));
             let src = CFMachPortCreateRunLoopSource(null_mut(), tap, 0);
             if src.is_null() {
                 CFMachPortInvalidate(tap);
                 CFRelease(tap);
-                anyhow::bail!("无法创建 Quartz 事件源")
+                anyhow::bail!(tr!(quartz))
             }
             let run = CFRunLoopGetCurrent();
             CFRunLoopAddSource(run, src, kCFRunLoopDefaultMode);
@@ -381,10 +378,7 @@ impl Desktop for Mac {
             CFRelease(src);
             CFRelease(tap);
         }
-        ensure!(
-            !context.disabled.load(Ordering::Acquire),
-            "系统暂停了输入监听，请重新启动共享"
-        );
+        ensure!(!context.disabled.load(Ordering::Acquire), tr!(input_paused));
         Ok(())
     }
     fn inject(&mut self, e: Event) -> Result<()> {
@@ -457,7 +451,7 @@ impl Desktop for Mac {
                 Event::Wheel(x, y) => CGEventCreateScrollWheelEvent2(null_mut(), 1, 2, y, -x, 0),
                 _ => return Ok(()),
             };
-            ensure!(!v.is_null(), "无法创建 Quartz 输入事件");
+            ensure!(!v.is_null(), tr!(quartz_event));
             CGEventSetFlags(
                 v,
                 self.modifiers

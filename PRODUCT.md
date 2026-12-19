@@ -24,4 +24,4 @@ Windows、macOS 和 Linux X11 桌面，包括通用 Linux ARM 设备。使用 Ru
 
 ## Brand Commitments
 
-保留 Omni Arrow 名称，应用图标使用白底蓝色无尾箭头。界面使用简体中文，设备名由用户自定。
+保留 Omni Arrow 名称，应用图标使用白底蓝色无尾箭头。界面支持简体中文、English 和日本語，默认跟随系统，可在使用引导和设置中切换。设备名由用户自定，不随语言变化。

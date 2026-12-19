@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export const sides = { left: '左侧', right: '右侧', up: '上方', down: '下方' }
-export type Side = keyof typeof sides
-export const directions = Object.keys(sides) as Side[]
+import { t, setLocale, type Locale, type Language } from './i18n'
+export const directions = ['left', 'right', 'up', 'down'] as const
+export type Side = (typeof directions)[number]
+export const sideLabel = (side: Side) => t(side)
 export type Device = {
   id: string
   name: string
@@ -14,6 +15,8 @@ export type Device = {
 }
 export type Mode = 'smart' | 'click' | 'always'
 export type Status = {
+  locale: Locale
+  language: Language
   mode: Mode
   local: Device
   devices: Device[]
@@ -27,11 +30,12 @@ export type Status = {
   problem: string
   invite: Side | ''
   remaining: number
-  pair: { peer: Device; code: string; side: Side; approved: boolean } | null
+  pair: { peer: Device; code: string; side: Side; approved: boolean; upgrading: boolean } | null
   controller?: Device
 }
 export type Command = {
   action: string
+  language?: Language
   mode?: Mode
   addr?: string
   name?: string
@@ -66,22 +70,35 @@ export function useConsole() {
   const [error, setError] = useState('')
   const [offline, setOffline] = useState('')
   const version = useRef(0)
-  const sending = useRef(false)
+  // A click can arrive before the previous command's response, especially
+  // after a layout or preferences write. Preserve distinct actions in order,
+  // coalescing only an identical consecutive submission. Keep polls out until
+  // the tail has finished so they cannot undo a more recent selection.
+  const sending = useRef<{ key: string; done: Promise<boolean> } | null>(null)
   const send: Send = useCallback(async (c) => {
-    if (sending.current) return false
-    sending.current = true
+    const previous = sending.current
+    const key = JSON.stringify(c)
+    if (previous?.key === key) return false
     version.current++
     setError('')
+    const done = (async () => {
+      if (previous) await previous.done
+      try {
+        const result = await request(c)
+        setLocale(result.locale)
+        setState(result)
+        if (c.action === 'quit') setOffline(t('console_closed'))
+        return true
+      } catch (e) {
+        setError(e instanceof Error ? e.message : t('try_again'))
+        return false
+      }
+    })()
+    sending.current = { key, done }
     try {
-      const result = await request(c)
-      setState(result)
-      if (c.action === 'quit') setOffline('Omni Arrow 已退出，可以关闭此页面。')
-      return true
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '操作未完成，请重试')
-      return false
+      return await done
     } finally {
-      sending.current = false
+      if (sending.current?.done === done) sending.current = null
     }
   }, [])
   useEffect(() => {
@@ -93,17 +110,14 @@ export function useConsole() {
         try {
           const result = await request()
           if (!closed && v === version.current) {
+            setLocale(result.locale)
             setState(result)
             setOffline('')
           }
         } catch (err) {
           if (!closed && v === version.current)
             setOffline(
-              (prev) =>
-                prev ||
-                (err instanceof TypeError
-                  ? '控制台已断开，请从本机重新打开 Omni Arrow。'
-                  : String(err)),
+              (prev) => prev || (err instanceof TypeError ? t('console_lost') : String(err)),
             )
         }
       }

@@ -45,6 +45,12 @@ def check(command, directory, expected, new):
 
         s = api()
         assert s["mode"] == expected and s["role"] == "idle"
+        previous, choice = {"smart": ("system", "en"), "click": ("en", "ja"),
+                            "always": ("ja", "zh")}[expected]
+        assert s["language"] == previous and s["locale"] in ("zh", "en", "ja")
+        changed = api({"action": "language", "language": choice})
+        assert changed["locale"] == choice == changed["language"]
+        assert changed["role"] == "idle" and not changed["devices"]
         assert s["devices"] == [] and not s["ready"] and not s["focus"]["split"]
         assert s["focus"]["mouse"] == s["focus"]["keyboard"] == "local"
         assert s["local"]["w"] > 0 and s["local"]["h"] > 0 and not s["problem"]

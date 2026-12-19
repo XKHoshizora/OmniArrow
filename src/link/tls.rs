@@ -32,7 +32,7 @@ use std::{
     time::Instant,
 };
 
-const ALPN: &[u8] = b"omniarrow/2";
+const ALPN: &[u8] = b"omniarrow/3";
 
 pub(super) fn ephemeral() -> Result<Arc<CertifiedKey>> {
     let der = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
@@ -232,18 +232,40 @@ impl Channel {
         Ok(Self(Mutex::new(tls)))
     }
 
+    // RFC 9266 tls-exporter. One device proof exchange per full TLS session.
+    pub(super) fn binding(&self) -> Result<[u8; 32]> {
+        Ok(self.0.lock().export_keying_material(
+            [0u8; 32],
+            b"EXPORTER-Channel-Binding",
+            Some(b""),
+        )?)
+    }
+
+    // Exactly two fixed-width exchanges before any application frames. The
+    // receiver size comes from our signing algorithm, never from the peer.
+    pub(super) fn exchange_auth(&self, stream: &TcpStream, ours: &[u8]) -> Result<Vec<u8>> {
+        self.write_records(stream, ours)?;
+        let mut theirs = vec![0; ours.len()];
+        self.read_exact(&mut Deadline::new(stream), &mut theirs)?;
+        Ok(theirs)
+    }
+
     // One socket writer and one reader. Never hold the shared rustls state
     // while waiting for the network. This also keeps input independent of
     // the rate at which the peer sends images and heartbeats.
-    pub(super) fn send(&self, mut stream: &TcpStream, data: &[u8]) -> Result<()> {
+    pub(super) fn send(&self, stream: &TcpStream, data: &[u8]) -> Result<()> {
         ensure!((1..=MAX).contains(&data.len()), "invalid frame size");
         let mut packet = [0; MAX + 2];
         packet[..2].copy_from_slice(&(data.len() as u16).to_be_bytes());
         packet[2..2 + data.len()].copy_from_slice(data);
+        self.write_records(stream, &packet[..data.len() + 2])
+    }
+
+    fn write_records(&self, mut stream: &TcpStream, data: &[u8]) -> Result<()> {
         let mut records = Vec::with_capacity(data.len() + 32);
         {
             let mut tls = self.0.lock();
-            tls.writer().write_all(&packet[..data.len() + 2])?;
+            tls.writer().write_all(data)?;
             while tls.wants_write() {
                 ensure!(tls.write_tls(&mut records)? > 0, "TLS output stalled");
             }

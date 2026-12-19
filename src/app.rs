@@ -25,17 +25,17 @@ type Factory = Arc<dyn Fn() -> Result<Box<dyn Desktop>> + Send + Sync>;
 
 fn connection_problem(kind: ErrorKind, os: &str) -> String {
     let hint = match kind {
-        ErrorKind::ConnectionRefused => "主机拒绝连接，请确认主机已在所选地址启动共享",
-        ErrorKind::PermissionDenied => "系统拒绝了网络访问，请检查本机网络权限",
+        ErrorKind::ConnectionRefused => tr!(refused),
+        ErrorKind::PermissionDenied => tr!(network_denied),
         ErrorKind::NetworkUnreachable | ErrorKind::HostUnreachable => {
-            "主机不可达，请检查局域网地址和设备间的网络隔离"
+            tr!(unreachable)
         }
-        ErrorKind::TimedOut => "连接主机超时，请确认主机已启动共享并允许入站连接",
-        _ => "无法连接主机，请检查地址、共享状态和防火墙",
+        ErrorKind::TimedOut => tr!(timeout),
+        _ => tr!(connect_error),
     };
     let mut message = format!("{hint}（TCP {PORT}）");
     if os == "macOS" && kind != ErrorKind::ConnectionRefused {
-        message.push_str("。如果刚允许了「本地网络」访问，请重试。也可在「系统设置 → 隐私与安全性 → 本地网络」中检查 Omni Arrow");
+        message.push_str(tr!(mac_network));
     }
     message
 }
@@ -44,6 +44,7 @@ fn connection_problem(kind: ErrorKind, os: &str) -> String {
 #[serde(default, deny_unknown_fields)]
 pub struct Command {
     pub action: String,
+    pub language: Option<crate::i18n::Language>,
     pub addr: String,
     pub name: String,
     pub id: String,
@@ -56,6 +57,7 @@ pub struct Command {
 
 #[derive(Clone, serde::Serialize)]
 pub struct Pending {
+    pub upgrading: bool,
     pub peer: Device,
     pub code: String,
     pub side: String,
@@ -64,6 +66,8 @@ pub struct Pending {
 
 #[derive(Clone, serde::Serialize)]
 pub struct Snapshot {
+    pub language: crate::i18n::Language,
+    pub locale: crate::i18n::Language,
     pub local: Device,
     pub devices: Vec<Device>,
     pub addresses: Vec<String>,
@@ -104,6 +108,7 @@ struct Run {
     pending: Option<Pair>,
 }
 struct Pair {
+    upgrading: bool,
     device: Device,
     code: String,
     answer: Arc<AtomicU8>,
@@ -135,7 +140,7 @@ impl Live {
         s.set_nonblocking(false)?;
         let mut streams = self.streams.lock();
         streams.retain(|w| w.strong_count() > 0);
-        ensure!(!self.stopped() && streams.len() < 10, "连接数已满");
+        ensure!(!self.stopped() && streams.len() < 10, tr!(too_many));
         let stream = Arc::new(s);
         streams.push(Arc::downgrade(&stream));
         Ok(stream)
@@ -246,6 +251,8 @@ impl App {
     pub fn snapshot(&self) -> Snapshot {
         let i = self.inner.lock();
         let mut s = Snapshot {
+            language: crate::i18n::preference(),
+            locale: crate::i18n::current(),
             local: i.local.clone(),
             devices: i.cfg.peers.clone(),
             addresses: i.addresses.clone(),
@@ -276,6 +283,7 @@ impl App {
                 s.remaining = until.duration_since(now).as_secs() + 1;
             }
             s.pair = r.pending.as_ref().map(|p| Pending {
+                upgrading: p.upgrading,
                 side: p.device.side.clone(),
                 peer: p.device.clone(),
                 code: p.code.clone(),
@@ -290,7 +298,7 @@ impl App {
         s
     }
     fn commit(&self, i: &mut Inner, cfg: Config) -> Result<()> {
-        cfg.save(&self.path).context("无法保存设备设置")?;
+        cfg.save(&self.path).context(tr!(save_device_error))?;
         i.cfg = cfg;
         Ok(())
     }
@@ -313,6 +321,11 @@ impl App {
         }
         let mut i = self.inner.lock();
         match c.action.as_str() {
+            "language" => {
+                let choice = c.language.context(tr!(invalid_request))?;
+                crate::i18n::save(self.path.parent().context(tr!(missing_settings))?, choice)
+                    .context(tr!(save_device_error))?;
+            }
             "clear" => i.problem.clear(),
             "refresh" => {
                 if !cfg!(test) {
@@ -320,13 +333,14 @@ impl App {
                 }
             }
             "rename" | "forgetHost" => {
-                ensure!(i.run.is_none(), "请先停止共享");
+                ensure!(i.run.is_none(), tr!(stop_first));
                 let mut cfg = i.cfg.clone();
                 if c.action == "rename" {
-                    ensure!(valid_name(&c.name), "设备名应为 1 至 32 个字符");
+                    ensure!(valid_name(&c.name), tr!(invalid_name));
                     cfg.name = c.name.trim().into();
                 } else {
                     cfg.hosts.remove(&c.addr);
+                    cfg.prune_signatures();
                 }
                 self.commit(&mut i, cfg)?;
                 i.local.name = i.cfg.name.clone();
@@ -336,18 +350,19 @@ impl App {
                     i.run
                         .as_ref()
                         .is_none_or(|r| r.live.host && r.pending.is_none()),
-                    "当前无法调整布局"
+                    tr!(layout_locked)
                 );
                 let mut cfg = i.cfg.clone();
                 let idx = cfg
                     .peers
                     .iter()
                     .position(|d| d.id == c.id)
-                    .context("设备不存在")?;
+                    .context(tr!(device_missing))?;
                 if c.action == "forget" {
                     cfg.peers.remove(idx);
+                    cfg.prune_signatures();
                 } else {
-                    ensure!(SIDES.contains(&c.side.as_str()), "请选择有效的方位");
+                    ensure!(SIDES.contains(&c.side.as_str()), tr!(invalid_side));
                     if let Some(other) = cfg.peers.iter().position(|d| d.side == c.side) {
                         cfg.peers[other].side = cfg.peers[idx].side.clone();
                     }
@@ -369,27 +384,26 @@ impl App {
                     ensure!(
                         SIDES.contains(&c.side.as_str())
                             && i.cfg.peers.iter().all(|p| p.side != c.side),
-                        "请选择一个空位"
+                        tr!(pick_empty)
                     );
                     ensure!(
                         i.run
                             .as_ref()
                             .is_none_or(|r| r.live.host && r.pending.is_none()),
-                        "已有连接请求"
+                        tr!(pending_request)
                     );
                 } else {
-                    ensure!(i.run.is_none(), "请先停止当前共享")
+                    ensure!(i.run.is_none(), tr!(stop_current))
                 }
                 if i.run.is_none() {
                     let ip = if c.action == "join" {
-                        crate::connect_code::parse(&c.addr)
-                            .context("连接码有误，请核对六位字符，或输入主机的局域网 IPv4 地址")?
+                        crate::connect_code::parse(&c.addr).context(tr!(bad_code))?
                     } else {
                         c.addr
                             .parse::<Ipv4Addr>()
                             .ok()
                             .filter(|ip| lan(*ip))
-                            .context("请输入局域网 IPv4 地址")?
+                            .context(tr!(enter_ipv4))?
                     };
                     let mut desk = (self.open)()?;
                     let host = c.action != "join";
@@ -397,7 +411,7 @@ impl App {
                         desk.prepare_receiver()?
                     }
                     (i.local.w, i.local.h) = desk.size();
-                    ensure!(i.local.valid(), "当前桌面尺寸不受支持");
+                    ensure!(i.local.valid(), tr!(display_size));
                     let live = Arc::new(Live {
                         host,
                         ip,
@@ -437,7 +451,7 @@ impl App {
                     .as_ref()
                     .and_then(|r| r.pending.as_ref())
                     .filter(|p| p.code == c.code)
-                    .context("配对请求已失效")?;
+                    .context(tr!(pair_expired))?;
                 let value = if c.action == "approve" {
                     link::YES
                 } else {
@@ -447,11 +461,11 @@ impl App {
                     p.answer
                         .compare_exchange(link::WAIT, value, Ordering::AcqRel, Ordering::Acquire)
                         .is_ok(),
-                    "请求已处理"
+                    tr!(request_handled)
                 );
             }
             "mode" => {
-                let policy = c.mode.context("请选择键盘跟随方式")?;
+                let policy = c.mode.context(tr!(pick_follow))?;
                 let mut cfg = i.cfg.clone();
                 cfg.follow = policy;
                 self.commit(&mut i, cfg)?;
@@ -466,7 +480,7 @@ impl App {
                     .run
                     .as_ref()
                     .filter(|r| r.live.host && r.ready)
-                    .context("请先启动共享")?;
+                    .context(tr!(start_first))?;
                 let mut router = r.live.router.lock();
                 match c.action.as_str() {
                     "home" => router.home(),
@@ -474,7 +488,7 @@ impl App {
                     _ => router.target(&c.which, &c.id)?,
                 }
             }
-            _ => bail!("未知操作"),
+            _ => bail!(tr!(unknown_action)),
         }
         Ok(())
     }
@@ -497,8 +511,7 @@ impl App {
     }
 
     fn host(&self, l: &Live, d: &mut dyn Desktop) -> Result<()> {
-        let listener = TcpListener::bind((l.ip, PORT))
-            .context("无法监听本机地址，请检查端口 44171 是否被占用")?;
+        let listener = TcpListener::bind((l.ip, PORT)).context(tr!(port_busy))?;
         listener.set_nonblocking(true)?;
         let ready = AtomicBool::new(false);
         thread::scope(|scope| {
@@ -537,11 +550,11 @@ impl App {
     }
 
     fn serve_peer(&self, l: &Live, socket: Arc<TcpStream>) -> Result<()> {
-        let key = self.inner.lock().cfg.key;
+        let key = self.inner.lock().cfg.identity.clone();
         let mut s = Session::hello(socket, &key, true)?;
         let out = self.authorize(l, &mut s)?;
         let view = self.previews.connect(&s.peer, &out, l.me.preview);
-        let result = s.run(&out, view.as_deref(), |_| bail!("主机拒绝反向输入"));
+        let result = s.run(&out, view.as_deref(), |_| bail!(tr!(reverse_input)));
         self.previews.disconnect(view);
         l.router.lock().disconnect(&s.peer.id);
         result
@@ -554,64 +567,66 @@ impl App {
                     let hint = connection_problem(e.kind(), &l.me.os);
                     anyhow::Error::new(e).context(hint)
                 })?;
-        let key = self.inner.lock().cfg.key;
-        let mut s = Session::hello(l.track(stream)?, &key, false).context(
-            "无法建立混合加密连接。请将两台电脑都更新至 Omni Arrow 0.5.0 或更高版本后重试。",
-        )?;
+        let key = self.inner.lock().cfg.identity.clone();
+        let mut s = Session::hello(l.track(stream)?, &key, false).context(tr!(verify_failed))?;
         let out = self.authorize(l, &mut s)?;
         let mut receiver = Receiver::new(d, &l.me);
         let view = self.previews.connect(&s.peer, &out, l.me.preview);
         let result = s.run(&out, view.as_deref(), |e| {
-            ensure!(!l.stopped(), "已断开");
+            ensure!(!l.stopped(), tr!(disconnected));
             if self.previews.confirming.load(Ordering::Acquire) {
                 return receiver.release_held();
             }
             receiver.apply(e)
         });
         self.previews.disconnect(view);
-        result.context("连接已断开，键鼠已释放")
+        result.context(tr!(input_released))
     }
 
     fn authorize(&self, l: &Live, s: &mut Session) -> Result<Arc<Outbox>> {
         let i = self.inner.lock();
         let id = &s.peer.id;
         let known = if l.host {
-            ensure!(!l.router.lock().online(id), "设备已连接");
+            ensure!(!l.router.lock().online(id), tr!(already_online));
             let known = i.cfg.peers.iter().any(|p| p.id == *id);
             let invitation = i.run.as_ref().and_then(|r| r.invite.as_ref());
             ensure!(
                 known || invitation.is_some_and(|(_, t)| *t > Instant::now()),
-                "没有有效邀请"
+                tr!(no_invite)
             );
             known
         } else if let Some(pin) = i.cfg.hosts.get(&l.ip.to_string()) {
-            ensure!(
-                pin == id,
-                "主机身份已更改，已阻止连接。请先核实设备，再移除旧记录"
-            );
+            ensure!(pin == id, tr!(host_changed));
             true
         } else {
             false
         };
+        // A saved position by itself is not a trusted ML-DSA identity.
+        let signed = i.cfg.matches_signature(id, &s.signature_pin)?;
         drop(i);
         let trusted = s
-            .introduce(&l.me, known, self.measure_link.load(Ordering::Relaxed))
-            .context("对方未接受连接，请检查主机是否已创建邀请")?;
+            .introduce(
+                &l.me,
+                known && signed,
+                self.measure_link.load(Ordering::Relaxed),
+            )
+            .context(tr!(invite_missing))?;
         let id = &s.peer.id;
         let answer = Arc::new(AtomicU8::new(if trusted { link::YES } else { link::WAIT }));
         if !trusted {
             let mut i = self.inner.lock();
             let r = i.run.as_mut().unwrap();
-            ensure!(r.pending.is_none(), "已有连接请求");
+            ensure!(r.pending.is_none(), tr!(pending_request));
             if l.host && !known {
                 let (side, _) = r
                     .invite
                     .take()
                     .filter(|(_, until)| *until > Instant::now())
-                    .context("没有有效邀请")?;
+                    .context(tr!(no_invite))?;
                 s.peer.side = side;
             }
             r.pending = Some(Pair {
+                upgrading: known && !signed,
                 device: s.peer.clone(),
                 code: s.code.clone(),
                 answer: answer.clone(),
@@ -625,18 +640,22 @@ impl App {
         confirmed?;
         ensure!(
             !l.stopped() && answer.load(Ordering::Acquire) == link::YES,
-            "配对已取消"
+            tr!(pair_cancelled)
         );
         let out = Arc::new(Outbox::default());
         let mut cfg = i.cfg.clone();
+        // Check again after confirmation, under the same lock as persistence.
+        let pinned = cfg.matches_signature(id, &s.signature_pin)?;
+        ensure!(!trusted || pinned, tr!(verify_again));
+        cfg.signatures.insert(id.clone(), s.signature_pin.clone());
         if l.host {
-            ensure!(!l.router.lock().online(id), "设备已连接");
+            ensure!(!l.router.lock().online(id), tr!(already_online));
             if known {
                 let old = cfg
                     .peers
                     .iter_mut()
                     .find(|d| d.id == *id)
-                    .context("设备已被移除")?;
+                    .context(tr!(removed))?;
                 s.peer.side.clone_from(&old.side);
                 *old = s.peer.clone();
                 old.online = false;
@@ -645,7 +664,7 @@ impl App {
                     cfg.peers
                         .iter()
                         .all(|d| d.side != s.peer.side && d.id != *id),
-                    "位置已被占用"
+                    tr!(slot_taken)
                 );
                 let mut p = s.peer.clone();
                 p.online = false;
@@ -654,7 +673,7 @@ impl App {
             self.commit(&mut i, cfg)?;
             l.router.lock().connect(s.peer.clone(), out.clone());
         } else {
-            if !known {
+            if !known || !pinned {
                 cfg.hosts.insert(l.ip.to_string(), id.clone());
                 self.commit(&mut i, cfg)?;
             }

@@ -20,6 +20,14 @@ Run the web build **before** compiling Rust whenever changing icons or the conso
 
 Desktop tests use an inert adapter and local egui pointer events. On Windows, run `python scripts/test_window_windows.py target/release/omniarrow.exe` in an interactive session to exercise the close button, tray restore and quit on disposable profiles. For screenshots, build with `--features ui-preview`, set `OA_PREVIEW` to `desktop`, `empty`, `desktop-dark` or `desktop-close` and set `OA_PREVIEW_TO` to a new PNG path. Run the preview with `--config-dir` pointing at an empty temporary directory. Leave this feature off in all distributions.
 
+### Languages and first-run experience
+
+The native interface, menu, errors and maintenance console share [one catalog](locales/README.md). Keep all three strings and all argument slots together. Translate the action on each computer explicitly. Never localize a protocol identifier, a user-defined device name or a comparison code. Follow the font subset instructions whenever a new CJK character is introduced.
+
+Use a fresh temporary profile for the guide, then a profile with saved test devices for the upgrade path. Check both roles, back, skip, replay, network choices and pairing in Chinese, English and Japanese. Try the minimum window size, long device names, dark appearance and 100%, 125%, 150% and 200% scale. Verify mixed digits, Japanese and Latin letters remain aligned. Run `cargo test --locked japanese_latin` for the font regression. In a synthetic screenshot build, set `OA_PREVIEW_LANG` to `zh`, `en` or `ja` and `OA_PREVIEW` to `empty-welcome`, `empty-guided-add` or `pair-upgrade-small`. Only publish screenshots of these synthetic profiles.
+
+When working on the protocol, run both the two-peer tests and migration tests. Compare the displayed groups on both machines before accepting a first connection. A known peer must reconnect with its saved keys, and an unverified new signing identity must never enroll automatically. Test the released build once more after signing.
+
 ### Browser integration
 
 ```sh

@@ -31,13 +31,13 @@ pub fn open() -> Result<Box<dyn Desktop>> {
     ensure!(
         std::env::var_os("WAYLAND_DISPLAY").is_none()
             && std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("wayland"),
-        "当前为 Wayland 会话，请使用 X11 桌面"
+        tr!(wayland)
     );
     open_display(None)
 }
 
 pub(crate) fn open_display(display: Option<&str>) -> Result<Box<dyn Desktop>> {
-    let (conn, index) = x11rb::connect(display).context("没有找到 X11 桌面，请在图形会话中启动")?;
+    let (conn, index) = x11rb::connect(display).context(tr!(no_x11))?;
     let s = &conn.setup().roots[index];
     Ok(Box::new(X11 {
         root: s.root,
@@ -70,7 +70,7 @@ impl Desktop for X11 {
         self.conn
             .xtest_get_version(2, 2)?
             .reply()
-            .context("X11 服务器不支持 XTEST")?;
+            .context(tr!(no_xtest))?;
         Ok(())
     }
     fn inject(&mut self, e: Event) -> Result<()> {
@@ -114,7 +114,7 @@ impl Desktop for X11 {
         let mode = GrabMode::ASYNC;
         c.xinput_xi_query_version(2, 1)?
             .reply()
-            .context("主机需要 XInput 2.1")?;
+            .context(tr!(xinput))?;
         c.xinput_xi_select_events(
             self.root,
             &[xinput::EventMask {
@@ -130,7 +130,7 @@ impl Desktop for X11 {
         for code in [95u8, 96] {
             c.grab_key(false, self.root, ModMask::ANY, code, mode, mode)?
                 .check()
-                .context("F11 或 F12 已被其他程序占用")?;
+                .context(tr!(busy_shortcut))?;
         }
         let mut mouse = false;
         let mut keyboard = false;
@@ -183,7 +183,7 @@ impl Desktop for X11 {
                             .reply()?
                             .status
                             == GrabStatus::SUCCESS,
-                        "无法独占 X11 键盘"
+                        tr!(x11_keyboard)
                     );
                 } else {
                     c.ungrab_keyboard(CURRENT_TIME)?;
@@ -205,7 +205,7 @@ impl Desktop for X11 {
                             CURRENT_TIME,
                         )?
                         .reply()?;
-                    ensure!(reply.status == GrabStatus::SUCCESS, "无法独占 X11 鼠标");
+                    ensure!(reply.status == GrabStatus::SUCCESS, tr!(x11_mouse));
                     last = center;
                     self.warp(center)?;
                 } else {

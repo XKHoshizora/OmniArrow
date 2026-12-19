@@ -8,7 +8,7 @@ fn sockets() -> (Arc<TcpStream>, Arc<TcpStream>) {
     (Arc::new(server), Arc::new(client))
 }
 
-fn connect(host: &[u8; 32], client: &[u8; 32]) -> (Session, Session) {
+fn connect(host: &Identity, client: &Identity) -> (Session, Session) {
     let (a, b) = sockets();
     thread::scope(|s| {
         let server = s.spawn(move || Session::hello(a, host, true));
@@ -18,19 +18,16 @@ fn connect(host: &[u8; 32], client: &[u8; 32]) -> (Session, Session) {
 }
 
 #[test]
-fn lan2_keeps_legacy_identity_and_uses_fresh_pairing_transcripts() {
+fn lan3_keeps_legacy_identity_and_uses_fresh_pairing_transcripts() {
     let old = || {
         snow::Builder::new("Noise_XX_25519_ChaChaPoly_BLAKE2s".parse().unwrap())
             .generate_keypair()
             .unwrap()
     };
     let (host, client) = (old(), old());
-    let session = || {
-        connect(
-            host.private.as_slice().try_into().unwrap(),
-            client.private.as_slice().try_into().unwrap(),
-        )
-    };
+    let h = Identity::upgrade(host.private.as_slice().try_into().unwrap()).unwrap();
+    let c_key = Identity::upgrade(client.private.as_slice().try_into().unwrap()).unwrap();
+    let session = || connect(&h, &c_key);
     let (a, b) = session();
     let negotiated = a.channel.negotiated().unwrap();
     assert_eq!(negotiated.0, "X25519MLKEM768");
@@ -52,16 +49,19 @@ fn lan2_keeps_legacy_identity_and_uses_fresh_pairing_transcripts() {
     assert!(c.code == d.code && a.code != c.code);
     assert_eq!(a.peer.id, c.peer.id);
     assert_eq!(b.peer.id, d.peer.id);
+    assert_eq!(a.signature_pin, c.signature_pin);
+    assert_eq!(b.signature_pin, d.signature_pin);
+    assert_ne!(a.signature_pin, b.signature_pin);
 }
 
 #[test]
-fn lan2_rejects_a_lan1_initiator_before_pairing() {
+fn lan3_rejects_a_lan1_initiator_before_pairing() {
     let (host, old_client) = sockets();
     let old_key = identity().unwrap();
     let mut lan1 = snow::Builder::new("Noise_XX_25519_ChaChaPoly_BLAKE2s".parse().unwrap())
         .prologue(b"OmniArrow/LAN/1")
         .unwrap()
-        .local_private_key(&old_key)
+        .local_private_key(&old_key.key)
         .unwrap()
         .build_initiator()
         .unwrap();
@@ -72,7 +72,25 @@ fn lan2_rejects_a_lan1_initiator_before_pairing() {
 }
 
 #[test]
-fn lan2_never_retries_the_classical_handshake() {
+fn lan3_rejects_previous_hybrid_protocol() {
+    let (host, old_client) = sockets();
+    let old_key = identity().unwrap();
+    let protocol = b"OmniArrow/LAN/2/TLS13/X25519MLKEM768";
+    let mut lan2 = snow::Builder::new(PATTERN.parse().unwrap())
+        .prologue(protocol)
+        .unwrap()
+        .local_private_key(&old_key.key)
+        .unwrap()
+        .build_initiator()
+        .unwrap();
+    let mut first = [0u8; MAX];
+    let n = lan2.write_message(protocol, &mut first).unwrap();
+    frame(&old_client, &first[..n]).unwrap();
+    assert!(Session::hello(host, &identity().unwrap(), true).is_err());
+}
+
+#[test]
+fn lan3_never_retries_an_older_handshake() {
     let (old_host, client) = sockets();
     thread::scope(|threads| {
         let result = threads.spawn(move || Session::hello(client, &identity().unwrap(), false));
@@ -144,7 +162,7 @@ fn handshake_latency() {
     }
     us.sort_unstable();
     eprintln!(
-        "LAN/2 {KEY_EXCHANGE}, 100 handshakes, p50 {} us, p95 {} us",
+        "LAN/3 {KEY_EXCHANGE} ML-DSA-65, 100 handshakes, p50 {} us, p95 {} us",
         us[49], us[94]
     );
 }

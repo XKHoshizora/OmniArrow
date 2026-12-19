@@ -2,6 +2,8 @@
 import argparse
 from io import BytesIO
 from pathlib import Path
+import posixpath
+import re
 import struct
 import subprocess
 import sys
@@ -52,6 +54,7 @@ def check_binary(target, binary):
     if ui / "index.html" not in assets:
         raise SystemExit("Build the console first.")
     assets.extend(ROOT / "web/dist-native" / name for name in ["symbols.rgba", "brand.rgba", "omniarrow.png"])
+    assets.extend(ROOT / "locales/fonts" / name for name in ["SC.ttf", "JP.ttf"])
     for asset in assets:
         if asset.read_bytes() not in binary:
             raise SystemExit(f"Missing or stale embedded asset: {asset.name}")
@@ -80,7 +83,7 @@ def debian(dest, version, label, files):
         put("usr/share/doc/omniarrow/copyright",
             files["LICENSE"] + b"\n" + files["THIRD-PARTY-NOTICES.txt"])
         for name, data in files.items():
-            if name.endswith((".md", ".png", "LICENSE")):
+            if name.endswith((".md", ".png", "LICENSE", "OFL.txt")):
                 put("usr/share/doc/omniarrow/" + name, data)
         control = f"""Package: omniarrow
 Version: {version}
@@ -88,12 +91,31 @@ Architecture: {arch}
 Section: utils
 Priority: optional
 Maintainer: Omni Arrow contributors
-Depends: libc6 (>= 2.28), libgcc-s1 | libgcc1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, fonts-noto-cjk | fonts-wqy-microhei | fonts-droid-fallback
+Depends: libc6 (>= 2.28), libgcc-s1 | libgcc1, libx11-6, libxcursor1, libxrandr2, libxi6, libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1
+Recommends: fonts-noto-cjk | fonts-wqy-microhei | fonts-droid-fallback
 Description: Share a keyboard and mouse between LAN desktops
  Host or receive input using a graphical X11 desktop.
 """
         put("DEBIAN/control", control.encode())
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, out], check=True)
+
+
+def packaged_docs(files, version):
+    """Keep bundled pages offline and point source-only references to the release tag."""
+    for name, data in files.items():
+        if not name.endswith(".md"):
+            continue
+
+        def resolve(link):
+            path, anchor = link.groups()
+            dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), path))
+            if dest in files:
+                return link.group(0)
+            if dest.startswith(("../", "/")) or not (ROOT / dest).is_file():
+                raise ValueError(f"Missing link in {name}: {dest}")
+            return f"](https://github.com/XKHoshizora/OmniArrow/blob/v{version}/{dest}{anchor})"
+
+        files[name] = re.sub(r"\]\(([\w./-]+)(#[^)]*|)\)", resolve, data.decode("utf-8")).encode()
 
 
 def package(target, path, deb=False):
@@ -109,13 +131,19 @@ def package(target, path, deb=False):
     windows = label.startswith("windows")
     files = {"omniarrow.exe" if windows else "omniarrow": binary}
     for doc in ["README.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md",
-                "docs/README.en.md", "docs/architecture.md", "docs/console.png",
+                "docs/README.en.md", "docs/README.ja.md", "docs/architecture.md",
+                "docs/quick-start.en.md", "docs/quick-start.zh-Hans.md", "docs/quick-start.ja.md",
+                "docs/guide.zh.png", "docs/guide.en.png", "docs/guide.ja.png", "docs/console.png",
+                "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",
+                "docs/macos-release.zh-CN.md",
+                "locales/README.md", "locales/fonts/OFL.txt",
                 "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
                 "docs/connection-code.png", "docs/create-invite.png",
                 "docs/network-options.png", "docs/settings-dark.png",
                 "docs/view-options.png", "docs/view-invitation.png",
                 "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:
         files[doc] = (ROOT / doc).read_bytes()
+    packaged_docs(files, version)
     files["THIRD-PARTY-NOTICES.txt"] = subprocess.check_output(
         [sys.executable, "-X", "utf8", ROOT / "scripts/notices.py", target], cwd=ROOT
     )

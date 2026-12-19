@@ -1,4 +1,6 @@
 * text=auto
+.gitattributes text eol=lf
+.gitignore text eol=lf
 *.sh text eol=lf
 *.command text eol=lf
 *.rs text eol=lf
@@ -13,6 +15,10 @@
 *.yml text eol=lf
 *.py text eol=lf
 *.png binary
+*.ttf binary
+*.txt text eol=lf
+# The upstream license is byte-for-byte verified by scripts/subset_fonts.py.
+locales/fonts/OFL.txt -text whitespace=-blank-at-eol
 *.desktop text eol=lf
 *.md text eol=lf
 *.svg text eol=lf

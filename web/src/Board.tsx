@@ -9,7 +9,8 @@ import {
   Pin,
   PinOff,
 } from 'lucide-react'
-import { directions, sides, type Device, type Props, type Side, type Status } from './api'
+import { t } from './i18n'
+import { directions, sideLabel, type Device, type Props, type Side, type Status } from './api'
 
 type BoardProps = Props & { add: (side: Side) => void; inspect: (id: string) => void }
 type Drag = { d: Device; x: number; y: number; over?: Side }
@@ -22,11 +23,11 @@ function Display({ d, s }: { d: Device; s: Status }) {
       <span className="tile-head">
         <Icon className="display-icon" aria-hidden />
         {local ? (
-          <span className="self">本机</span>
+          <span className="self">{t('local')}</span>
         ) : (
           <span
             className={'dot ' + (d.online ? 'on' : '')}
-            aria-label={d.online ? '在线' : '离线'}
+            aria-label={d.online ? t('online') : t('offline')}
           />
         )}
       </span>
@@ -47,8 +48,10 @@ function Display({ d, s }: { d: Device; s: Status }) {
           )}
         </span>
         <span className="inputs">
-          {s.focus.mouse === d.id && <Mouse aria-label="鼠标" />}
-          {s.focus.keyboard === d.id && <Keyboard aria-label="键盘" />}
+          {s.focus.mouse === d.id && <Mouse aria-label={t('mouse')} />}
+          {s.focus.keyboard === d.id && (
+            <Keyboard className="keyboard-icon" aria-label={t('keyboard')} />
+          )}
         </span>
       </span>
     </>
@@ -63,6 +66,10 @@ export function Board({ s, send, add, inspect }: BoardProps) {
     e.currentTarget.setPointerCapture(e.pointerId)
     start.current = { x: e.clientX, y: e.clientY, dragged: false }
   }
+  function destination(e: PointerEvent<HTMLButtonElement>) {
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-side]')
+      ?.dataset.side as Side | undefined
+  }
   function move(e: PointerEvent<HTMLButtonElement>, d: Device) {
     const a = start.current
     if (!a || !e.currentTarget.hasPointerCapture(e.pointerId)) return
@@ -70,20 +77,21 @@ export function Board({ s, send, add, inspect }: BoardProps) {
       y = e.clientY - a.y
     if (!a.dragged && Math.hypot(x, y) < 5) return
     a.dragged = true
-    const over = document
-      .elementFromPoint(e.clientX, e.clientY)
-      ?.closest<HTMLElement>('[data-side]')?.dataset.side as Side | undefined
-    setDrag({ d, x, y, over })
+    setDrag({ d, x, y, over: destination(e) })
   }
-  function drop() {
-    if (drag && drag.over && drag.over !== drag.d.side)
-      send({ action: 'layout', id: drag.d.id, side: drag.over })
+  function drop(e: PointerEvent<HTMLButtonElement>, d: Device) {
+    if (!e.isPrimary || !e.currentTarget.hasPointerCapture(e.pointerId)) return
+    // Pointer-up can precede the render of the last pointer-move.
+    const over = destination(e)
+    if (start.current?.dragged && over && over !== d.side) {
+      send({ action: 'layout', id: d.id, side: over })
+    }
     setDrag(undefined)
   }
   const tall = s.devices.some((d) => d.side === 'up' || d.side === 'down')
   return (
-    <div className={'board' + (tall ? ' tall' : '')} aria-label="屏幕布局画布">
-      <button className="screen local" onClick={() => inspect('local')} title="本机设置">
+    <div className={'board' + (tall ? ' tall' : '')} aria-label={t('board_area')}>
+      <button className="screen local" onClick={() => inspect('local')} title={t('local_settings')}>
         <Display d={s.local} s={s} />
       </button>
       {directions.map((side) => {
@@ -98,10 +106,12 @@ export function Board({ s, send, add, inspect }: BoardProps) {
             {d ? (
               <button
                 className={'screen peer' + (active ? ' moving' : '') + (d.online ? '' : ' offline')}
-                title={d.name + ' · ' + sides[side] + (d.online ? ' · 在线' : ' · 离线')}
+                title={
+                  d.name + ' · ' + sideLabel(side) + ' · ' + (d.online ? t('online') : t('offline'))
+                }
                 onPointerDown={begin}
                 onPointerMove={(e) => move(e, d)}
-                onPointerUp={drop}
+                onPointerUp={(e) => drop(e, d)}
                 onPointerCancel={() => {
                   start.current = null
                   setDrag(undefined)
@@ -119,8 +129,8 @@ export function Board({ s, send, add, inspect }: BoardProps) {
             ) : (
               <button
                 className="empty"
-                aria-label={'在' + sides[side] + '添加设备'}
-                title={'在' + sides[side] + '添加设备'}
+                aria-label={t('place_device', sideLabel(side))}
+                title={t('place_device', sideLabel(side))}
                 onClick={() => add(side)}
               >
                 <CirclePlus />
@@ -137,16 +147,16 @@ export function Inputs({ s, send }: Props) {
   const enabled = s.role === 'host' && s.ready
   const pinned = s.focus.split
   const modes = [
-    ['smart', '智能跟随', '平时跨屏即跟随，刚输入过文字时等左键单击再跟随。'],
-    ['click', '点击跟随', '移动与滚动只切换鼠标，左键单击后键盘跟随。'],
-    ['always', '始终同步', '鼠标跨屏时，键盘同步切换。'],
+    ['smart', t('smart'), t('smart_explain')],
+    ['click', t('click'), t('click_explain')],
+    ['always', t('always'), t('always_explain')],
   ] as const
   const keyboard = [s.local, ...s.devices].find((d) => d.id === s.focus.keyboard)?.name
   return (
     <section className="controls">
       <div className="section-row">
-        <h2>输入控制</h2>
-        <div className="segmented modes" role="group" aria-label="键盘跟随方式">
+        <h2>{t('inputs')}</h2>
+        <div className="segmented modes" role="group" aria-label={t('follow')}>
           {modes.map(([mode, title, description]) => (
             <button
               key={mode}
@@ -162,31 +172,23 @@ export function Inputs({ s, send }: Props) {
           <button
             className="pin"
             aria-pressed={pinned}
-            title="F11 · 固定或解除固定，跟随方式会保留"
+            title={t('pin_help')}
             onClick={() => send({ action: 'split', split: !pinned })}
           >
             {pinned ? <PinOff /> : <Pin />}
-            {pinned ? '解除固定' : '固定键盘'}
+            {pinned ? t('unpin') : t('pin')}
             <kbd>F11</kbd>
           </button>
         )}
       </div>
       {(pinned || s.focus.keyboard !== s.focus.mouse) && (
         <p className="focus-note" role="status">
-          {pinned ? (
-            <>
-              键盘已固定在 <b dir="auto">{keyboard}</b>，鼠标可自由跨屏。
-            </>
-          ) : (
-            <>
-              键盘仍在 <b dir="auto">{keyboard}</b>，松开按键后单击目标屏幕即可切换。
-            </>
-          )}
+          {t(pinned ? 'key_pinned' : 'key_waiting', keyboard ?? t('not_connected'))}
         </p>
       )}
       <div className="targets">
         {(['mouse', 'keyboard'] as const).map((which) => {
-          const name = which === 'mouse' ? '鼠标' : '键盘'
+          const name = t(which)
           const Icon = which === 'mouse' ? Mouse : Keyboard
           return (
             <div className="target" key={which}>
@@ -241,7 +243,7 @@ function DeviceMenu({
         type="button"
         aria-label={name}
         aria-expanded={open}
-        title={name === '键盘' ? '选择设备会固定键盘，按 F11 恢复跟随' : '选择鼠标控制的设备'}
+        title={name === t('keyboard') ? t('pick_key') : t('pick_mouse')}
         disabled={!enabled}
         value={value}
         onClick={() => show(!open)}
@@ -264,7 +266,7 @@ function DeviceMenu({
               }}
             >
               {d.name}
-              {d.online ? '' : '（离线）'}
+              {d.online ? '' : ' · ' + t('offline')}
             </button>
           ))}
         </div>

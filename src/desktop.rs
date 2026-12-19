@@ -27,6 +27,7 @@ mod shell;
 #[cfg(test)]
 mod tests;
 mod views;
+mod welcome;
 #[cfg(windows)]
 mod windows_loop;
 use paint::*;
@@ -44,6 +45,7 @@ enum CloseChoice {
 struct Preferences {
     close: CloseChoice,
     dark: bool,
+    guide_done: bool,
 }
 impl Preferences {
     fn read(path: &Path) -> Self {
@@ -53,7 +55,8 @@ impl Preferences {
             .unwrap_or_default()
     }
     fn write(&self, path: &Path) -> Result<()> {
-        let mut tmp = tempfile::NamedTempFile::new_in(path.parent().context("没有设置目录")?)?;
+        let mut tmp =
+            tempfile::NamedTempFile::new_in(path.parent().context(tr!(missing_settings))?)?;
         serde_json::to_writer(tmp.as_file_mut(), self)?;
         tmp.as_file().sync_all()?;
         tmp.persist(path)?;
@@ -64,6 +67,7 @@ impl Preferences {
 #[derive(Clone, Debug, PartialEq)]
 enum Panel {
     Main,
+    Welcome,
     Views,
     Peer(u64),
     Grant(u64, Mode),
@@ -96,6 +100,9 @@ struct Window {
     name: String,
     address: String,
     network_options: bool,
+    settings_network: bool,
+    guided: bool,
+    guiding_connection: bool,
     receive_only: bool,
     join_address: String,
     side: String,
@@ -147,6 +154,7 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
     let hidden = background.clone();
     let create: eframe::AppCreator<'_> = Box::new(move |cc| {
         let mut win = Window::new(handle, path, &cc.egui_ctx);
+        win.offer_quick_start();
         win.background = hidden;
         let (tx, rx) = mpsc::channel();
         let shell = shell::Shell::start(cc, owner, tx, win.app.clone());
@@ -160,7 +168,7 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
     #[cfg(not(windows))]
     let result = eframe::run_native("Omni Arrow", options, create);
     app.stop();
-    result.map_err(|e| anyhow::anyhow!("无法创建桌面窗口。请确认图形驱动和显示环境可用。\n{e}"))
+    result.map_err(|e| anyhow::anyhow!(tr!(window_failed, e)))
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -182,6 +190,9 @@ impl Window {
             name: String::new(),
             address: String::new(),
             network_options: false,
+            settings_network: false,
+            guided: false,
+            guiding_connection: false,
             receive_only: false,
             join_address: String::new(),
             side: String::new(),
@@ -201,7 +212,7 @@ impl Window {
 
     fn save(&mut self, prefs: Preferences) -> bool {
         if let Err(e) = prefs.write(&self.path) {
-            self.error = format!("无法保存窗口偏好，请检查设置目录的写入权限。{e}");
+            self.error = tr!(save_window_error, e);
             return false;
         }
         self.prefs = prefs;
@@ -254,7 +265,10 @@ impl Window {
             }
         }
         match &panel {
-            Panel::Settings => self.name = s.local.name.clone(),
+            Panel::Settings => {
+                self.name = s.local.name.clone();
+                self.settings_network = false;
+            }
             Panel::Join => self.join_address.clear(),
 
             Panel::Add if self.side.is_empty() || s.devices.iter().any(|d| d.side == self.side) => {
@@ -266,9 +280,9 @@ impl Window {
     }
     fn background_name(&self) -> &'static str {
         if self.tray_available {
-            "后台运行"
+            tr!(background)
         } else {
-            "最小化到任务栏"
+            tr!(to_taskbar)
         }
     }
     fn close_request(&mut self, ctx: &Context) {
@@ -365,7 +379,7 @@ impl Window {
                     self.busy = None;
                     match result {
                         Ok(Err(e)) => self.error = e.to_string(),
-                        Err(_) => self.error = "操作中断，请重试".into(),
+                        Err(_) => self.error = tr!(try_again).into(),
                         _ => {}
                     }
                 }
@@ -386,8 +400,7 @@ impl Window {
             }
         } else if self.panel == Panel::Waiting && s.remaining == 0 {
             if s.role == "host" && s.problem.is_empty() {
-                self.error =
-                    "邀请已过期。点「添加设备」重新邀请，或点「停止共享」结束等待。".into();
+                self.error = tr!(invitation_over).into();
             }
             self.panel = Panel::Main;
         } else if matches!(self.panel, Panel::Pair(_)) {
@@ -396,6 +409,7 @@ impl Window {
     }
     fn draw(&mut self, ctx: &Context, s: &Snapshot) {
         self.sync_panel(s);
+        self.first_connection_hint(ctx, s);
         self.refresh_views(ctx);
         #[cfg(feature = "ui-preview")]
         if preview::scene().contains("covers") {
@@ -420,11 +434,13 @@ impl eframe::App for Window {
         // macOS can finish its main loop without returning to run().
         self.app.stop();
     }
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
         self.tick(ctx);
         if self.ending || self.background.get() {
             return;
         }
+        #[cfg(target_os = "macos")]
+        chrome::macos::align_buttons(ctx, _frame);
         let state = self.app.snapshot();
         #[cfg(feature = "ui-preview")]
         let state = self.preview(ctx, state);
@@ -446,11 +462,11 @@ fn free_side(s: &Snapshot) -> Option<&'static str> {
 }
 fn direction(s: &str) -> &'static str {
     match s {
-        "left" => "左侧",
-        "right" => "右侧",
-        "up" => "上方",
-        "down" => "下方",
-        _ => "本机",
+        "left" => tr!(left),
+        "right" => tr!(right),
+        "up" => tr!(up),
+        "down" => tr!(down),
+        _ => tr!(local),
     }
 }
 fn device<'a>(s: &'a Snapshot, id: &str) -> Option<&'a Device> {

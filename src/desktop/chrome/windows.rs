@@ -6,7 +6,9 @@ use std::cell::RefCell;
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM},
     Graphics::Gdi::ScreenToClient,
+    System::LibraryLoader::GetModuleHandleW,
     UI::{
+        HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi},
         Input::KeyboardAndMouse::{
             GetCapture, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
             TrackMouseEvent,
@@ -24,6 +26,7 @@ struct State {
     layout: Option<(Bar, f32)>,
     hot: Option<usize>,
     pressed: Option<u32>,
+    icons: [Option<WindowIcon>; 2],
 }
 thread_local! {
     // The sole root window and all its messages belong to the UI thread.
@@ -39,7 +42,53 @@ pub(in crate::desktop) fn install(handle: isize, ctx: Context) {
             layout: None,
             hot: None,
             pressed: None,
+            icons: [None, None],
         }));
+        // SAFETY: the root window is attached to this thread.
+        unsafe { refresh_icons(handle as HWND, GetDpiForWindow(handle as HWND)) };
+    }
+}
+
+// Winit accepts a single bitmap. Use the same per-DPI resources as
+// Explorer for the window switcher and taskbar, including the small dots.
+struct WindowIcon(HICON);
+impl Drop for WindowIcon {
+    fn drop(&mut self) {
+        // SAFETY: we own exactly this non-shared LoadImageW result.
+        unsafe { DestroyIcon(self.0) };
+    }
+}
+
+unsafe fn refresh_icons(hwnd: HWND, dpi: u32) {
+    // SAFETY: hwnd is the live window on this thread. Resource group 1
+    // belongs to this executable (build.rs). Keep each handle alive until
+    // it is replaced or the window is destroyed. Winit owns the originals.
+    unsafe {
+        let module = GetModuleHandleW(std::ptr::null());
+        if module.is_null() || dpi == 0 {
+            return;
+        }
+        for (kind, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let px = GetSystemMetricsForDpi(metric, dpi);
+            // MAKEINTRESOURCEW(1) encodes an ordinal, never a string address.
+            let handle = LoadImageW(
+                module,
+                std::ptr::without_provenance(1),
+                IMAGE_ICON,
+                px,
+                px,
+                0,
+            );
+            if !handle.is_null() {
+                let icon = WindowIcon(handle);
+                SendMessageW(hwnd, WM_SETICON, kind as WPARAM, icon.0 as LPARAM);
+                STATE.with_borrow_mut(|state| {
+                    if let Some(state) = state {
+                        state.icons[kind as usize] = Some(icon);
+                    }
+                });
+            }
+        }
     }
 }
 
@@ -223,9 +272,12 @@ unsafe extern "system" fn procedure(
                 return 0;
             }
             WM_NCMOUSELEAVE | WM_MOUSEMOVE => hover(HTNOWHERE),
+            WM_DPICHANGED => refresh_icons(hwnd, (w & 0xffff) as u32),
             WM_NCDESTROY => {
                 RemoveWindowSubclass(hwnd, Some(procedure), SUBCLASS);
+                let result = DefSubclassProc(hwnd, msg, w, l);
                 STATE.set(None);
+                return result;
             }
             _ => {}
         }

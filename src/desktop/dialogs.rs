@@ -32,7 +32,7 @@ fn field(ui: &mut Ui, content: &mut String, hint: &str, on: bool) -> bool {
 pub(super) fn row(ui: &mut Ui, t: &str, g: Glyph, selected: bool, p: Palette) -> bool {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
     let desc = match g {
-        Glyph::Copy => format!("复制 {t}"),
+        Glyph::Copy => tr!(copy_value, t),
         _ => t.to_owned(),
     };
     let resp = target(
@@ -131,11 +131,11 @@ fn copy(ui: &mut Ui, t: &str, p: Palette) -> bool {
         ui,
         r,
         "copy-locator",
-        &format!("复制连接码 {t}"),
+        &tr!(copy_code_value, t),
         true,
         Sense::click(),
     )
-    .on_hover_text("复制连接码")
+    .on_hover_text(tr!(copy_code))
     .clicked()
     {
         ui.ctx().copy_text(t.to_string());
@@ -150,6 +150,15 @@ impl Window {
         self.end_confirmation();
         self.error.clear();
         self.remember = false;
+        if self.panel == Panel::Welcome
+            || self.guided
+                && matches!(
+                    self.panel,
+                    Panel::Add | Panel::Join | Panel::Host | Panel::Waiting | Panel::Pair(_)
+                )
+        {
+            self.finish_guide();
+        }
         self.panel = match self.panel {
             Panel::Grant(0, _) => Panel::Views,
             Panel::Grant(session, _) => Panel::Peer(session),
@@ -167,27 +176,36 @@ impl Window {
     pub(super) fn dialog(&mut self, ctx: &Context, s: &Snapshot, p: Palette) {
         let page = self.panel.clone();
         let title = match &page {
-            Panel::Views => "设备画面",
-            Panel::Grant(0, _) => "确认本机预览",
-            Panel::Grant(..) => "发起互看邀请",
-            Panel::Reply(..) => "画面邀请",
-            Panel::Peer(_) => "共享画面",
-            Panel::Settings => "设置",
-            Panel::Guide => "键盘如何跟随鼠标",
-            Panel::Close => "关闭 Omni Arrow",
-            Panel::Add => "添加设备",
-            Panel::Host => "启动共享",
-            Panel::Join => "连接主机",
-            Panel::Waiting => "等待设备连接",
-            Panel::Pair(_) => "核对配对码",
-            Panel::Device(_) => "设备详情",
-            Panel::Target("mouse") => "鼠标控制",
-            Panel::Target(_) => "键盘控制",
-            Panel::Forget(_) => "移除设备",
-            Panel::ForgetHost(_) => "移除主机信任",
+            Panel::Welcome => tr!(guide),
+            Panel::Views => tr!(previews),
+            Panel::Grant(0, _) => tr!(confirm_local),
+            Panel::Grant(..) => tr!(invite_views),
+            Panel::Reply(..) => tr!(view_invite),
+            Panel::Peer(_) => tr!(share_views),
+            Panel::Settings => tr!(settings),
+            Panel::Guide => tr!(follow_guide),
+            Panel::Close => tr!(close_app),
+            Panel::Add => tr!(add),
+            Panel::Host => tr!(start),
+            Panel::Join => tr!(join),
+            Panel::Waiting => tr!(waiting),
+            Panel::Pair(_) if s.pair.as_ref().is_some_and(|a| a.upgrading) => tr!(upgrade_pair),
+            Panel::Pair(_) => tr!(compare),
+            Panel::Device(_) => tr!(device_details),
+            Panel::Target("mouse") => tr!(mouse_target),
+            Panel::Target(_) => tr!(keyboard_target),
+            Panel::Forget(_) => tr!(remove_device),
+            Panel::ForgetHost(_) => tr!(forget_host),
             Panel::Main => return,
         };
-        let w = if page == Panel::Settings { 444. } else { 398. };
+        let w = match page {
+            Panel::Settings => 468.,
+            Panel::Welcome => 480.,
+            Panel::Grant(..) | Panel::Reply(..) | Panel::Peer(_) | Panel::Views | Panel::Close => {
+                440.
+            }
+            _ => 418.,
+        };
         let frame = Frame::window(&ctx.style())
             .fill(p.surface)
             .inner_margin(25)
@@ -196,6 +214,7 @@ impl Window {
         let id = Id::new((
             "dialog",
             title,
+            self.settings_network,
             match page {
                 Panel::Grant(session, mode) => (session, mode as u64),
                 Panel::Reply(session, invite) => (session, invite.id),
@@ -227,7 +246,7 @@ impl Window {
                 let cross =
                     Rect::from_center_size(r.right_center() - vec2(12., 0.), Vec2::splat(31.));
                 if button(ui, cross, "", Some(Glyph::Cross), Kind::Quiet, true, p)
-                    .on_hover_text("取消")
+                    .on_hover_text(tr!(cancel))
                     .clicked()
                 {
                     self.dismiss();
@@ -269,6 +288,7 @@ impl Window {
 
     fn dialog_body(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette, page: &Panel, w: f32) {
         match page {
+            Panel::Welcome => self.welcome(ui, s, p),
             Panel::Views => self.views(ui, s, p),
             Panel::Grant(id, mode) => self.grant_view(ui, *id, *mode, None, p),
             Panel::Reply(id, invite) => self.grant_view(ui, *id, invite.mode, Some(*invite), p),
@@ -276,34 +296,20 @@ impl Window {
             Panel::Settings => self.settings(ui, s, p),
             Panel::Host | Panel::Add | Panel::Join => self.connect_dialog(ui, s, p),
             Panel::Waiting => {
+                if self.guided {
+                    self.guide_progress(ui, 1, p);
+                }
                 if let Some(code) = crate::connect_code::encode(&s.address) {
-                    note(
-                        ui,
-                        &format!(
-                            "在{}电脑上点「连接主机」，输入这组连接码。",
-                            direction(&s.invite)
-                        ),
-                        p,
-                    );
+                    note(ui, &tr!(waiting_hint, direction(&s.invite)), p);
                     if copy(ui, &format!("{}  {}", &code[..3], &code[3..]), p) {
-                        self.toast(ui.ctx(), "连接码已复制");
+                        self.toast(ui.ctx(), tr!(code_copied));
                     }
-                    note(
-                        ui,
-                        "两端均需 0.5.0 或更高版本。首次连接请核对三组配对码。",
-                        p,
-                    );
+                    note(ui, tr!(compatibility), p);
                     ui.add_space(2.);
                 }
-                if row(
-                    ui,
-                    &format!("主机地址    {}", s.address),
-                    Glyph::Copy,
-                    false,
-                    p,
-                ) {
+                if row(ui, &tr!(host_address, s.address), Glyph::Copy, false, p) {
                     ui.ctx().copy_text(s.address.clone());
-                    self.toast(ui.ctx(), "地址已复制");
+                    self.toast(ui.ctx(), tr!(address_copied));
                 }
                 let prefix = self
                     .notice
@@ -311,18 +317,25 @@ impl Window {
                     .filter(|(_, end)| ui.input(|i| i.time) < *end)
                     .map(|(t, _)| format!("{t}  ·  "))
                     .unwrap_or_default();
-                note(ui, &format!("{prefix}邀请还剩 {} 秒", s.remaining), p);
+                note(ui, &tr!(invite_time, prefix, s.remaining), p);
                 ui.add_space(6.);
-                if action(ui, "取消邀请", None, Kind::Line, true, p) {
+                if action(ui, tr!(cancel_invite), None, Kind::Line, true, p) {
                     self.dismiss();
                 }
             }
             Panel::Pair(code) => {
+                if self.guided {
+                    self.guide_progress(ui, 2, p);
+                }
                 if let Some(pair) = &s.pair {
                     label(ui, &format!("{}   ·   {}", pair.peer.name, pair.peer.os), p);
                     note(
                         ui,
-                        "核对另一台电脑的名称和下方三组配对码。两边的字母和数字完全一致后，在两端分别确认。",
+                        if pair.upgrading {
+                            tr!(upgrade_hint)
+                        } else {
+                            tr!(compare_hint)
+                        },
                         p,
                     );
                     let (r, response) =
@@ -344,9 +357,9 @@ impl Window {
                     if action(
                         ui,
                         if pair.approved {
-                            "等待对方确认"
+                            tr!(waiting_confirmation)
                         } else {
-                            "一致，确认配对"
+                            tr!(approve)
                         },
                         Some(Glyph::Check),
                         Kind::Solid,
@@ -359,7 +372,7 @@ impl Window {
                             ..Default::default()
                         });
                     }
-                    if action(ui, "取消配对", None, Kind::Quiet, true, p) {
+                    if action(ui, tr!(cancel_pair), None, Kind::Quiet, true, p) {
                         if pair.approved {
                             self.simple("cancelInvite");
                         } else {
@@ -377,9 +390,9 @@ impl Window {
                 note(
                     ui,
                     if mouse {
-                        "选择鼠标要移到的设备。"
+                        tr!(mouse_choice)
                     } else {
-                        "手动选择会固定键盘目标。按 F11 可以恢复跟随。"
+                        tr!(keyboard_choice)
                     },
                     p,
                 );
@@ -393,7 +406,7 @@ impl Window {
                     let selected = &d.id == current;
                     let name = fit(ui.painter(), &d.name, font(14., true), w - 120.);
                     let title = if d.id == LOCAL {
-                        format!("{name}（本机）")
+                        tr!(this_device, name)
                     } else {
                         format!("{name} · {}", direction(&d.side))
                     };
@@ -417,7 +430,7 @@ impl Window {
                     && s.focus.split
                     && action(
                         ui,
-                        "恢复键盘跟随",
+                        tr!(resume_follow),
                         Some(Glyph::Unlink),
                         Kind::Quiet,
                         true,
@@ -438,12 +451,12 @@ impl Window {
                             d.os,
                             d.w,
                             d.h,
-                            if d.online { "在线" } else { "离线" }
+                            if d.online { tr!(online) } else { tr!(offline) }
                         ),
                         p,
                     );
                     ui.add_space(10.);
-                    label(ui, "相对本机的位置", p);
+                    label(ui, tr!(position), p);
                     self.side = d.side.clone();
                     self.direction_picker(ui, s, false, p);
                     if self.side != d.side
@@ -456,7 +469,7 @@ impl Window {
                     {
                         self.panel = Panel::Main;
                     }
-                    note(ui, "选择已有设备的位置，将交换两台设备。", p);
+                    note(ui, tr!(swap_tip), p);
                     ui.add_space(10.);
                     if let Some(peer) = self
                         .app
@@ -466,7 +479,7 @@ impl Window {
                         .find(|v| v.device.id == d.id)
                         && action(
                             ui,
-                            "设置设备画面",
+                            tr!(configure_view),
                             Some(Glyph::Monitor),
                             Kind::Line,
                             true,
@@ -475,7 +488,14 @@ impl Window {
                     {
                         self.navigate(Panel::Peer(peer.session), s);
                     }
-                    if action(ui, "移除设备", Some(Glyph::Trash), Kind::Danger, true, p) {
+                    if action(
+                        ui,
+                        tr!(remove_device),
+                        Some(Glyph::Trash),
+                        Kind::Danger,
+                        true,
+                        p,
+                    ) {
                         self.panel = Panel::Forget(id.clone());
                     }
                 } else {
@@ -488,52 +508,44 @@ impl Window {
                         "forget",
                         id.clone(),
                         String::new(),
-                        device(s, id).map_or("这台设备", |d| d.name.as_str()),
+                        device(s, id).map_or(tr!(device), |d| d.name.as_str()),
                     ),
                     Panel::ForgetHost(addr) => {
                         ("forgetHost", String::new(), addr.clone(), addr.as_str())
                     }
                     _ => unreachable!(),
                 };
-                note(
-                    ui,
-                    &format!("将断开与「{device_name}」的连接并移除信任。下次连接需要重新配对。"),
-                    p,
-                );
+                note(ui, &tr!(remove_warning, device_name), p);
                 ui.add_space(10.);
-                if action(ui, "确认移除", Some(Glyph::Trash), Kind::Danger, true, p)
-                    && self.command(Command {
-                        action: op.into(),
-                        id,
-                        addr,
-                        ..Default::default()
-                    })
-                {
+                if action(
+                    ui,
+                    tr!(confirm_remove),
+                    Some(Glyph::Trash),
+                    Kind::Danger,
+                    true,
+                    p,
+                ) && self.command(Command {
+                    action: op.into(),
+                    id,
+                    addr,
+                    ..Default::default()
+                }) {
                     self.panel = if op == "forget" {
                         Panel::Main
                     } else {
                         Panel::Settings
                     };
                 }
-                if action(ui, "取消", None, Kind::Line, true, p) {
+                if action(ui, tr!(cancel), None, Kind::Line, true, p) {
                     self.dismiss();
                 }
             }
             Panel::Guide => {
                 for (title, tip) in [
-                    (
-                        "智能跟随",
-                        "空闲时键鼠一起跨屏。跨屏前 0.9 秒内还在打字或仍有键按住，键盘就留在原处。松开按键并单击目标屏幕后再切换。",
-                    ),
-                    (
-                        "点击跟随",
-                        "鼠标先跨屏，键盘只在单击目标屏幕时跟过去。滚轮和右键不改变键盘目标。",
-                    ),
-                    ("始终同步", "每次成功跨屏，键盘和鼠标都切到目标设备。"),
-                    (
-                        "独立控制",
-                        "选择键盘目标或按 F11 固定键盘。按 F12 随时收回键鼠。",
-                    ),
+                    (tr!(smart), tr!(smart_explain)),
+                    (tr!(click), tr!(click_explain)),
+                    (tr!(always), tr!(always_explain)),
+                    (tr!(independent), tr!(independent_tip)),
                 ] {
                     label(ui, title, p);
                     note(ui, tip, p);
@@ -546,18 +558,18 @@ impl Window {
 
     fn close_dialog(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         if self.app.previews.sharing() {
-            note(ui, "后台仍允许发送画面。可在「设备画面」中停止发送。", p);
+            note(ui, tr!(background_preview), p);
         }
         note(
             ui,
             if self.tray_available {
                 if cfg!(windows) {
-                    "后台运行会保留连接。点击系统托盘中的 Omni Arrow 图标可返回窗口。"
+                    tr!(background_win)
                 } else {
-                    "后台运行会保留当前连接。可从菜单栏的箭头图标重新打开窗口。"
+                    tr!(background_mac)
                 }
             } else {
-                "最小化后仍会保留当前连接，可从任务栏返回窗口。"
+                tr!(background_linux)
             },
             p,
         );
@@ -565,24 +577,31 @@ impl Window {
             note(
                 ui,
                 if s.role == "receiver" {
-                    "退出应用会断开主机，停止接收键鼠输入。"
+                    tr!(quit_receiver)
                 } else {
-                    "退出应用会停止共享并断开所有设备。"
+                    tr!(quit_host)
                 },
                 p,
             );
         }
         ui.add_space(10.);
-        toggle(ui, "不再询问", &mut self.remember, p);
-        note(ui, "之后可以在「设置 → 关闭窗口时」修改。", p);
+        toggle(ui, tr!(remember_close), &mut self.remember, p);
+        note(ui, tr!(remember_hint), p);
         ui.add_space(12.);
         let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::hover());
-        let bg = if self.tray_available { 130. } else { 168. };
-        let exit = rect(row.right() - bg - 122., row.top(), 110., 40.);
+        // Size the three actions from the current font, including the
+        // minimize icon. Japanese Cancel is wider than the old 72 pt slot.
+        let width = |label: &str| measure(ui.painter(), label, 14., true).ceil() + 24.;
+        let cancel = width(tr!(cancel)).max(72.);
+        let quit = width(tr!(quit)).max(96.);
+        let bg = (width(self.background_name()) + 24.)
+            .max(130.)
+            .min(row.width() - cancel - quit - 24.);
+        let exit = rect(row.right() - bg - 12. - quit, row.top(), quit, 40.);
         if button(
             ui,
-            rect(row.left(), row.top(), 72., 40.),
-            "取消",
+            rect(row.left(), row.top(), cancel, 40.),
+            tr!(cancel),
             None,
             Kind::Quiet,
             true,
@@ -592,7 +611,7 @@ impl Window {
         {
             self.dismiss();
         }
-        if button(ui, exit, "退出应用", None, Kind::Line, true, p).clicked() {
+        if button(ui, exit, tr!(quit), None, Kind::Line, true, p).clicked() {
             self.apply_close(CloseChoice::Quit, ui.ctx());
         }
         if button(
@@ -642,22 +661,18 @@ impl Window {
         }
     }
     fn connect_dialog(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
+        if self.guided && self.guide_back(ui, p) {
+            self.finish_guide();
+            self.navigate(Panel::Welcome, s);
+            return;
+        }
         let join = self.panel == Panel::Join;
         let add = self.panel == Panel::Add;
         if join {
-            note(
-                ui,
-                "在键鼠所在的电脑上点「添加设备」，创建邀请后，在这里输入六位连接码。",
-                p,
-            );
+            note(ui, tr!(join_help), p);
             ui.add_space(5.);
-            label(ui, "连接码或主机地址", p);
-            let enter = field(
-                ui,
-                &mut self.join_address,
-                "输入六位连接码，也可粘贴地址",
-                true,
-            );
+            label(ui, tr!(code_or_address), p);
+            let enter = field(ui, &mut self.join_address, tr!(code_hint), true);
             let input = self.join_address.trim();
             let valid = crate::connect_code::parse(input).is_some();
             if !valid
@@ -665,15 +680,14 @@ impl Window {
                     || !input.contains('.')
                         && input.chars().filter(|c| c.is_ascii_alphanumeric()).count() >= 6)
             {
-                ui.colored_label(p.red, "请核对连接码，或输入完整的局域网地址。");
+                ui.colored_label(p.red, tr!(check_code));
             }
             ui.add_space(6.);
-            let mut go = (action(ui, "连接主机", Some(Glyph::Link), Kind::Solid, valid, p)
-                || enter)
-                && valid;
+            let mut go =
+                (action(ui, tr!(join), Some(Glyph::Link), Kind::Solid, valid, p) || enter) && valid;
             if !s.hosts.is_empty() {
                 ui.add_space(5.);
-                label(ui, "重新连接已信任的主机", p);
+                label(ui, tr!(saved_hosts), p);
                 for a in &s.hosts {
                     if row(ui, a, Glyph::Right, false, p) {
                         self.join_address = a.clone();
@@ -688,6 +702,7 @@ impl Window {
                     ..Default::default()
                 })
             {
+                self.guiding_connection = self.guided;
                 self.panel = Panel::Main;
             }
             return;
@@ -695,16 +710,16 @@ impl Window {
         note(
             ui,
             if add {
-                "选择位置并创建邀请，再到另一台电脑输入六位连接码。"
+                tr!(place_hint)
             } else {
-                "已配对的设备可以直接连接。首次使用，请先添加设备。"
+                tr!(paired_hint)
             },
             p,
         );
         ui.add_space(8.);
         let idle = s.role == "idle";
         if add {
-            label(ui, "新设备放在本机的哪一侧", p);
+            label(ui, tr!(where_screen), p);
             self.direction_picker(ui, s, true, p);
         }
         if idle {
@@ -712,13 +727,13 @@ impl Window {
                 self.address = s.addresses.first().cloned().unwrap_or_default();
             }
             if s.addresses.is_empty() {
-                note(ui, "未找到局域网，请连接 Wi-Fi 或网线后刷新。", p);
+                note(ui, tr!(no_network), p);
             } else {
                 let automatic = s.addresses.first() == Some(&self.address);
                 let caption = if automatic {
-                    "网络选项   ·   自动选择".into()
+                    tr!(auto_network).into()
                 } else {
-                    format!("网络选项   ·   {}", self.address)
+                    tr!(network_selected, self.address)
                 };
                 if row(
                     ui,
@@ -736,7 +751,7 @@ impl Window {
             }
             if self.network_options || s.addresses.is_empty() {
                 if !s.addresses.is_empty() {
-                    note(ui, "连不上时，改用两台电脑都连接的网络。", p);
+                    note(ui, tr!(network_hint), p);
                     ScrollArea::vertical()
                         .id_salt("networks")
                         .max_height(if ui.ctx().content_rect().height() < 635. {
@@ -748,7 +763,7 @@ impl Window {
                             for (i, a) in s.addresses.iter().enumerate() {
                                 let chosen = *a == self.address;
                                 let t = if i == 0 {
-                                    format!("{a}    推荐")
+                                    tr!(recommended_address, a)
                                 } else {
                                     a.clone()
                                 };
@@ -765,14 +780,7 @@ impl Window {
                             }
                         });
                 }
-                if action(
-                    ui,
-                    "刷新网络地址",
-                    Some(Glyph::Refresh),
-                    Kind::Line,
-                    true,
-                    p,
-                ) {
+                if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
                     self.address.clear();
                     self.simple("refresh");
                 }
@@ -782,7 +790,7 @@ impl Window {
         let enabled = (!idle || !s.addresses.is_empty()) && (!add || !self.side.is_empty());
         if action(
             ui,
-            if add { "创建邀请" } else { "启动共享" },
+            if add { tr!(create_invite) } else { tr!(start) },
             Some(if add { Glyph::Plus } else { Glyph::Play }),
             Kind::Solid,
             enabled,
@@ -797,11 +805,12 @@ impl Window {
             side: self.side.clone(),
             ..Default::default()
         }) {
+            self.guiding_connection = self.guided && add;
             self.panel = if add { Panel::Waiting } else { Panel::Main };
         }
         if !add
             && free_side(s).is_some()
-            && action(ui, "添加新设备", Some(Glyph::Plus), Kind::Quiet, true, p)
+            && action(ui, tr!(new_device), Some(Glyph::Plus), Kind::Quiet, true, p)
         {
             self.navigate(Panel::Add, s);
         }
@@ -809,14 +818,35 @@ impl Window {
 
     fn settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         let idle = s.role == "idle";
-        label(ui, "本机名称", p);
-        let enter = field(ui, &mut self.name, "设备名称", idle);
+        if let Some(tab) = welcome::segments(
+            ui,
+            "settings-pages",
+            &[tr!(configure), tr!(address_more)],
+            usize::from(self.settings_network),
+            p,
+            |_, active| font(13., active),
+        ) {
+            self.settings_network = tab == 1;
+        }
+        if ui.ctx().content_rect().height() < 625. {
+            ui.spacing_mut().item_spacing.y = 5.;
+        } else {
+            ui.add_space(3.);
+        }
+        if self.settings_network {
+            self.network_settings(ui, s, p);
+            return;
+        }
+        label(ui, tr!(language), p);
+        self.language_picker(ui, s, p);
+        label(ui, tr!(computer_name), p);
+        let enter = field(ui, &mut self.name, tr!(device_name), idle);
         if !idle {
-            note(ui, "停止共享后可更改设备名和主机信任。", p);
+            note(ui, tr!(stop_to_edit), p);
         }
         if idle
             && self.name != s.local.name
-            && (action(ui, "保存名称", None, Kind::Solid, true, p) || enter)
+            && (action(ui, tr!(save_name), None, Kind::Solid, true, p) || enter)
             && self.command(Command {
                 action: "rename".into(),
                 name: self.name.trim().into(),
@@ -825,14 +855,17 @@ impl Window {
         {
             self.name = self.name.trim().into();
         }
-        ui.add_space(3.);
-        label(ui, "关闭窗口时", p);
+        label(ui, tr!(on_close), p);
         let mut choice = self.prefs.close;
-        let bg = self.background_name();
+        let bg = if self.tray_available && crate::i18n::current() != crate::i18n::Language::Zh {
+            tr!(background_short)
+        } else {
+            self.background_name()
+        };
         let name = |v| match v {
-            CloseChoice::Ask => "每次询问",
+            CloseChoice::Ask => tr!(always_ask),
             CloseChoice::Background => bg,
-            CloseChoice::Quit => "退出应用",
+            CloseChoice::Quit => tr!(quit),
         };
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
         let w = (r.width() - 12.) / 3.;
@@ -862,17 +895,26 @@ impl Window {
             });
         }
         let mut dark = self.prefs.dark;
-        if toggle(ui, "深色外观", &mut dark, p) && self.save(Preferences { dark, ..self.prefs })
-        {
+        if toggle(ui, tr!(dark), &mut dark, p) && self.save(Preferences { dark, ..self.prefs }) {
             skin(ui.ctx(), dark);
         }
+        if action(ui, tr!(replay), Some(Glyph::Info), Kind::Line, true, p) {
+            self.navigate(Panel::Welcome, s);
+        }
+    }
+
+    fn network_settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
+        let idle = s.role == "idle";
+        label(ui, tr!(security), p);
+        note(ui, tr!(security_details), p);
+        note(ui, tr!(network_trust_tip), p);
         ui.separator();
-        label(ui, "本机局域网地址", p);
+        label(ui, tr!(addresses), p);
         if s.addresses.is_empty() {
-            note(ui, "暂时没有可用地址", p);
+            note(ui, tr!(unavailable), p);
         }
         for (i, addr) in s.addresses.iter().enumerate() {
-            let confirmation = format!("已复制 {addr}");
+            let confirmation = tr!(copied_address, addr);
             let copied = self
                 .notice
                 .as_ref()
@@ -880,9 +922,9 @@ impl Window {
             let t = if copied {
                 confirmation.clone()
             } else if s.address == *addr && s.role == "host" {
-                format!("{addr}    共享中")
+                tr!(active_address, addr)
             } else if i == 0 && idle {
-                format!("{addr}    推荐")
+                tr!(preferred_address, addr)
             } else {
                 addr.clone()
             };
@@ -897,8 +939,11 @@ impl Window {
                 self.toast(ui.ctx(), confirmation);
             }
         }
+        if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
+            self.simple("refresh");
+        }
         if !s.hosts.is_empty() {
-            label(ui, "已信任的主机", p);
+            label(ui, tr!(trusted_hosts), p);
             for a in &s.hosts {
                 let (r, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
@@ -914,7 +959,7 @@ impl Window {
                 if button(
                     ui,
                     rect(r.right() - 115., r.top(), 115., r.height()),
-                    "移除信任",
+                    tr!(forget),
                     Some(Glyph::Unlink),
                     Kind::Danger,
                     idle,
@@ -946,7 +991,7 @@ impl Window {
         if button(
             ui,
             exit,
-            "退出 Omni Arrow",
+            tr!(quit_app),
             Some(Glyph::Power),
             Kind::Danger,
             true,

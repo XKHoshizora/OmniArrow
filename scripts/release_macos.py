@@ -51,6 +51,11 @@ def inspect_archive(archive):
         "_CodeSignature/CodeResources",
     )}
     dirs = {APP + "/", root, root + "MacOS/", root + "Resources/", root + "_CodeSignature/"}
+    locales = ["en", "zh-Hans", "ja"]
+    for locale in locales:
+        folder = root + f"Resources/{locale}.lproj/"
+        dirs.add(folder)
+        files.update({folder + "InfoPlist.strings", folder + "Getting Started.md"})
     with zipfile.ZipFile(BytesIO(raw)) as z:
         entries = z.infolist()
         require(len(set(z.namelist())) == len(entries), "发现重复的 ZIP 路径。")
@@ -63,6 +68,13 @@ def inspect_archive(archive):
         require(z.testzip() is None, "ZIP 校验失败。")
         info = plistlib.loads(z.read(root + "Info.plist"))
         version = info.get("CFBundleShortVersionString", "")
+        require(info.get("CFBundleLocalizations") == locales, "缺少本地化声明。")
+        for locale in locales:
+            folder = root + f"Resources/{locale}.lproj/"
+            strings = plistlib.loads(z.read(folder + "InfoPlist.strings"))
+            require(bool(strings.get("NSLocalNetworkUsageDescription"))
+                    and b"Omni Arrow" in z.read(folder + "Getting Started.md"),
+                    "缺少局域网权限说明或引导文档。")
         require(info.get("CFBundleIdentifier") == BUNDLE_ID
                 and info.get("CFBundleExecutable") == EXE
                 and info.get("CFBundlePackageType") == "APPL"

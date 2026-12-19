@@ -6,12 +6,17 @@ import {
   ArrowUp,
   Check,
   Copy,
+  CircleHelp,
+  Monitor,
+  Keyboard,
+  ChevronRight,
   RefreshCw,
   ChevronDown,
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { directions, sides, type Props, type Side, type Device } from './api'
+import { t, type Language } from './i18n'
+import { directions, sideLabel, type Props, type Side, type Device } from './api'
 
 type Closeable = Props & { close: () => void }
 
@@ -39,7 +44,7 @@ export function Modal({
         close()
       }}
     >
-      <button className="icon close" aria-label="关闭" onClick={close}>
+      <button className="icon close" aria-label={t('web_modal_close')} onClick={close}>
         <X />
       </button>
       {children}
@@ -74,11 +79,65 @@ function Direction({
             onClick={() => pick(side)}
           >
             <Icon />
-            {sides[side]}
+            {sideLabel(side)}
           </button>
         )
       })}
     </div>
+  )
+}
+
+function LanguagePicker({ s, send }: Props) {
+  const options: [Language, string][] = [
+    ['system', t('system')],
+    ['zh', '简体中文'],
+    ['en', 'English'],
+    ['ja', '日本語'],
+  ]
+  return (
+    <div className="segmented languages" role="group" aria-label={t('language')}>
+      {options.map(([value, label]) => (
+        <button
+          key={value}
+          lang={value === 'system' ? undefined : value}
+          aria-pressed={s.language === value}
+          onClick={() => send({ action: 'language', language: value })}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Guide({ s, send, close, choose }: Closeable & { choose: (join: boolean) => void }) {
+  return (
+    <>
+      <h2 id="dialog-title">{t('guide')}</h2>
+      <LanguagePicker s={s} send={send} />
+      <h3>{t('choose_role')}</h3>
+      <p>{t('same_lan')}</p>
+      <button className="role-option" onClick={() => choose(false)}>
+        <Keyboard />
+        <span>
+          <b>{t('use_here')}</b>
+          <small>{t(s.devices.length ? 'paired_here' : 'use_here_tip')}</small>
+        </span>
+        <ChevronRight />
+      </button>
+      <button className="role-option" onClick={() => choose(true)}>
+        <Monitor />
+        <span>
+          <b>{t('use_there')}</b>
+          <small>{t('use_there_tip')}</small>
+        </span>
+        <ChevronRight />
+      </button>
+      <p>{t('web_tip')}</p>
+      <button className="wide" onClick={close}>
+        {t('skip')}
+      </button>
+    </>
   )
 }
 
@@ -88,8 +147,9 @@ export function Connect({
   close,
   side: initial,
   hostOnly,
-}: Closeable & { side?: Side; hostOnly: boolean }) {
-  const [join, setJoin] = useState(false)
+  startJoining = false,
+}: Closeable & { side?: Side; hostOnly: boolean; startJoining?: boolean }) {
+  const [join, setJoin] = useState(startJoining)
   const [net, setNet] = useState(false)
   const used = s.devices.map((d) => d.side)
   const [side, setSide] = useState(initial ?? directions.find((p) => !used.includes(p)))
@@ -109,14 +169,14 @@ export function Connect({
   }
   return (
     <>
-      <h2 id="dialog-title">{hostOnly ? '启动共享' : '添加设备'}</h2>
+      <h2 id="dialog-title">{hostOnly ? t('start') : t('add')}</h2>
       {!hostOnly && !existing && (
         <div className="segmented">
           <button aria-pressed={!join} onClick={() => setJoin(false)}>
-            本机作为主机
+            {t('local_host')}
           </button>
           <button aria-pressed={join} onClick={() => setJoin(true)}>
-            连接主机
+            {t('join')}
           </button>
         </div>
       )}
@@ -127,11 +187,11 @@ export function Connect({
             start()
           }}
         >
-          <p>在键鼠所在的电脑上创建邀请，输入六位连接码。</p>
+          <p>{t('join_help')}</p>
           <label>
-            连接码或主机地址
+            {t('code_or_address')}
             <input
-              placeholder="输入六位连接码，也可粘贴地址"
+              placeholder={t('code_hint')}
               value={addr}
               autoComplete="off"
               onChange={(e) => setAddr(e.target.value)}
@@ -139,20 +199,16 @@ export function Connect({
           </label>
           {s.hosts.map((a) => (
             <button type="button" className="net-row" key={a} onClick={() => setAddr(a)}>
-              {a} · 已信任
+              {a} · {t('trusted')}
             </button>
           ))}
           <button className="primary wide" disabled={!addr.trim()}>
-            连接主机
+            {t('join')}
           </button>
         </form>
       ) : (
         <>
-          <p>
-            {hostOnly
-              ? '使用本机的键盘和鼠标。已配对的设备可主动连接，新设备需要先创建邀请。'
-              : '键鼠连接在这台电脑上。请选择另一台设备的屏幕位置，再到那台电脑上连接本机。'}
-          </p>
+          <p>{t(hostOnly ? 'paired_hint' : 'place_hint')}</p>
           {!existing && (
             <>
               <button
@@ -161,7 +217,9 @@ export function Connect({
                 aria-expanded={net}
                 onClick={() => setNet(!net)}
               >
-                网络选项 · {ip === s.addresses[0] ? '自动选择' : ip || '未连接'}
+                {ip && ip === s.addresses[0]
+                  ? t('auto_network')
+                  : t('network_selected', ip || t('not_connected'))}
                 <ChevronDown />
               </button>
               {(net || !ip) && (
@@ -181,7 +239,7 @@ export function Connect({
                     </button>
                   ))}
                   <button className="net-row" onClick={() => send({ action: 'refresh' })}>
-                    刷新网络地址
+                    {t('refresh')}
                     <RefreshCw />
                   </button>
                 </div>
@@ -190,13 +248,13 @@ export function Connect({
           )}
           {!hostOnly && (
             <>
-              <h3>放置位置</h3>
+              <h3>{t('position')}</h3>
               <Direction current={side} disabled={used} pick={setSide} />
-              {!side && <p>四个方向均已占用。点击屏幕可移除已配对的设备。</p>}
+              {!side && <p>{t('no_space')}</p>}
             </>
           )}
           <button className="primary wide" disabled={!ip || (!hostOnly && !side)} onClick={start}>
-            {hostOnly ? '启动共享' : '创建邀请'}
+            {hostOnly ? t('start') : t('create_invite')}
           </button>
         </>
       )}
@@ -209,8 +267,8 @@ export function Invitation({ s, close }: Closeable) {
   const code = s.locator?.replace(/^(.{3})(.{3})$/, '$1 $2') || s.address
   return (
     <>
-      <h2 id="dialog-title">等待设备连接</h2>
-      <p>在另一台电脑上打开 Omni Arrow 0.5.0 或更高版本，点「连接主机」，输入下方连接码或地址。</p>
+      <h2 id="dialog-title">{t('waiting')}</h2>
+      <p>{t('web_invite')}</p>
       <button
         className="code"
         onClick={async () => {
@@ -221,7 +279,7 @@ export function Invitation({ s, close }: Closeable) {
             setCopied(false)
           }
         }}
-        title="复制连接码或地址"
+        title={t('web_code')}
       >
         {code}
         {copied ? <Check /> : <Copy />}
@@ -229,14 +287,14 @@ export function Invitation({ s, close }: Closeable) {
       <p>
         {s.locator && (
           <>
-            主机地址 {s.address}。首次连接请在两台电脑上核对配对码。
+            {t('host_address', s.address)}
             <br />
           </>
         )}
-        屏幕将放在本机{s.invite && sides[s.invite]}。邀请还剩 {s.remaining} 秒。
+        {t('web_expires', s.invite && sideLabel(s.invite), s.remaining)}
       </p>
       <button className="wide" onClick={close}>
-        取消邀请
+        {t('cancel_invite')}
       </button>
     </>
   )
@@ -246,26 +304,26 @@ export function Pair({ s, send, close }: Closeable) {
   const p = s.pair!
   return (
     <>
-      <h2 id="dialog-title">核对配对码</h2>
+      <h2 id="dialog-title">{t(p.upgrading ? 'upgrade_pair' : 'compare')}</h2>
       <p>
         <b dir="auto">{p.peer.name}</b> · {p.peer.os}
       </p>
       <p>
-        {s.role === 'receiver' ? '此设备将能控制本机的鼠标和键盘。' : '你的键鼠将能控制这台设备。'}
-        仅当两台电脑显示的配对码完全一致时，才确认连接。
+        {t(s.role === 'receiver' ? 'client_privilege' : 'host_privilege')}{' '}
+        {t(p.upgrading ? 'upgrade_hint' : 'compare_hint')}
       </p>
       <div className="code" dir="ltr">
         {p.code}
       </div>
       <div className="dialog-actions">
-        <button onClick={close}>取消</button>
+        <button onClick={close}>{t('cancel')}</button>
         <button
           className="primary"
           disabled={p.approved}
           onClick={() => send({ action: 'approve', code: p.code })}
         >
           <ShieldCheck />
-          {p.approved ? '等待对方确认' : '配对码一致，确认'}
+          {p.approved ? t('waiting_confirmation') : t('web_approve')}
         </button>
       </div>
     </>
@@ -280,17 +338,17 @@ export function DeviceInfo({ d, send, close }: Closeable & { d: Device }) {
         {d.name}
       </h2>
       <p>
-        {d.os} · {d.w} × {d.h} · {d.online ? '在线' : '离线'}
+        {d.os} · {d.w} × {d.h} · {d.online ? t('online') : t('offline')}
       </p>
-      <h3>放置位置</h3>
+      <h3>{t('position')}</h3>
       <Direction
         current={d.side}
         pick={async (side) => {
           if (await send({ action: 'layout', side, id: d.id })) close()
         }}
       />
-      <p>选择已占用的位置会交换两台设备。调整后键鼠返回本机。</p>
-      <h3>设备公钥指纹 · SHA-256</h3>
+      <p>{t('swap_tip')}</p>
+      <h3>{t('identity_hash')}</h3>
       <code>{d.id}</code>
       <button
         className="danger wide"
@@ -302,7 +360,7 @@ export function DeviceInfo({ d, send, close }: Closeable & { d: Device }) {
           if (await send({ action: 'forget', id: d.id })) close()
         }}
       >
-        {confirm ? '确认断开并撤销信任' : '移除设备'}
+        {confirm ? t('remove_trust') : t('remove_device')}
       </button>
     </>
   )
@@ -313,7 +371,7 @@ function CopyAddress({ addr }: { addr: string }) {
   return (
     <button
       className="net-row"
-      title="复制地址"
+      title={t('copy_ip')}
       onClick={async () => {
         try {
           await navigator.clipboard.writeText(addr)
@@ -329,14 +387,21 @@ function CopyAddress({ addr }: { addr: string }) {
     </button>
   )
 }
-export function Settings({ s, send, close }: Closeable) {
+export function Settings({ s, send, close, guide }: Closeable & { guide: () => void }) {
   const [name, setName] = useState(s.local.name)
   const idle = s.role === 'idle'
   return (
     <>
-      <h2 id="dialog-title">本机设置</h2>
+      <h2 id="dialog-title">{t('local_settings')}</h2>
+      <LanguagePicker s={s} send={send} />
+      {idle && (
+        <button className="guide-link" onClick={guide}>
+          <CircleHelp />
+          {t('replay')}
+        </button>
+      )}
       <label>
-        设备名称
+        {t('device_name')}
         <input
           value={name}
           disabled={!idle}
@@ -344,7 +409,11 @@ export function Settings({ s, send, close }: Closeable) {
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      {!idle && <p>当前地址为 {s.address}，暂停共享后可修改设置。</p>}
+      {!idle && (
+        <p>
+          {s.address} · {t('stop_to_edit')}
+        </p>
+      )}
       {idle && name !== s.local.name && (
         <button
           className="primary wide"
@@ -352,48 +421,42 @@ export function Settings({ s, send, close }: Closeable) {
             if (await send({ action: 'rename', name })) close()
           }}
         >
-          保存名称
+          {t('save_name')}
         </button>
       )}
-      <h3>本机局域网地址</h3>
+      <h3>{t('addresses')}</h3>
       {s.addresses.map((a) => (
         <CopyAddress key={a} addr={a} />
       ))}
       {s.hosts.length > 0 && (
         <>
-          <h3>已信任的主机</h3>
+          <h3>{t('trusted_hosts')}</h3>
           {s.hosts.map((addr) => (
             <div key={addr} className="host-row">
               {addr}
               <button disabled={!idle} onClick={() => send({ action: 'forgetHost', addr })}>
-                移除信任
+                {t('forget')}
               </button>
             </div>
           ))}
         </>
       )}
-      <h3>键盘跟随方式</h3>
+      <h3>{t('security')}</h3>
+      <p className="preserve">{t('security_details')}</p>
+      <p>{t('network_trust_tip')}</p>
+      <h3>{t('follow_guide')}</h3>
+      <p>{t('smart_explain')}</p>
+      <p>{t('click_explain')}</p>
+      <p>{t('always_explain')}</p>
+      <h3>{t('keys')}</h3>
       <p>
-        智能跟随默认与鼠标一起跨屏。若前 0.9
-        秒内输入过文字，键盘会留在原处，直到你松开按键并单击另一块屏幕。点击跟随只认左键单击，始终同步则在跨屏时切换。
-      </p>
-      <h3>主机快捷键</h3>
-      <p>
-        <kbd>F11</kbd> 固定键盘或恢复跟随。直接从键盘下拉框选择设备也会固定键盘。
+        <kbd>F11</kbd> {t('pick_key')}
         <br />
-        <kbd>F12</kbd> 立即将鼠标与键盘收回本机。
+        <kbd>F12</kbd> {t('return_home')}
       </p>
-      <p>
-        关闭浏览器不会停止共享。
-        {s.local.os === 'Windows'
-          ? '点击任务栏通知区域的蓝色箭头可重新打开控制台、停止共享或退出。'
-          : s.local.os === 'macOS'
-            ? '点击屏幕顶部菜单栏的箭头可重新打开控制台、停止共享或退出。'
-            : '再次打开 Omni Arrow 可返回控制台。'}
-        退出程序会断开所有设备。
-      </p>
+      <p>{t('web_settings')}</p>
       <button className="wide" onClick={() => send({ action: 'quit' })}>
-        退出 Omni Arrow
+        {t('quit_app')}
       </button>
     </>
   )
