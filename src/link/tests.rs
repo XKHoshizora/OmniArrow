@@ -18,6 +18,21 @@ fn connect(host: &Identity, client: &Identity) -> (Session, Session) {
 }
 
 #[test]
+fn a_refusal_consumes_exactly_one_introduction_and_sends_no_display_details() {
+    let (host, receiver) = connect(&identity().unwrap(), &identity().unwrap());
+    receiver.send(&(Device::default(), true)).unwrap();
+    receiver.send(&"next frame").unwrap();
+    host.decline().unwrap();
+    assert!(
+        receiver
+            .read::<Option<(Introduction, bool)>>()
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(host.read::<String>().unwrap(), "next frame");
+}
+
+#[test]
 fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
     let display = Device {
         name: "Desk".into(),

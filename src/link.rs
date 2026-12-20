@@ -197,6 +197,11 @@ impl Session {
     // An authenticated refusal is terminal. A failed transport is retryable.
     // No local display details are shared with an uninvited peer.
     pub fn decline(&self) -> Result<()> {
+        // Every receiver writes its introduction before reading our answer.
+        // Closing with that frame unread can reset the socket on Windows,
+        // turning a refusal into a network error. Discard just that frame
+        // under the existing size and read deadline, without using its data.
+        self.read_payload(&mut [0; MAX])?;
         self.send(&())
     }
 
