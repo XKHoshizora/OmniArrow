@@ -316,6 +316,10 @@ impl App {
             });
             let router = r.live.router.lock();
             s.focus = router.focus.clone();
+            #[cfg(windows)]
+            if s.problem.is_empty() && router.recently_recovered() {
+                s.problem = tr!(input_recovered).into();
+            }
             if let Some(controller) = &s.controller
                 && let Some(board) = *r.live.received.lock()
             {
@@ -371,7 +375,13 @@ impl App {
                 crate::i18n::save(self.path.parent().context(tr!(missing_settings))?, choice)
                     .context(tr!(save_device_error))?;
             }
-            "clear" => i.problem.clear(),
+            "clear" => {
+                #[cfg(windows)]
+                if let Some(run) = &i.run {
+                    run.live.router.lock().dismiss_recovery();
+                }
+                i.problem.clear();
+            }
             "refresh" => {
                 if !cfg!(test) {
                     i.addresses = interfaces()

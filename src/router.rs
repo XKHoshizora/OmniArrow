@@ -9,6 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod keyboard;
+use keyboard::{Keyboard, Route};
+
 pub const LOCAL: &str = "local";
 pub const SIDES: [&str; 4] = ["left", "right", "up", "down"];
 
@@ -156,6 +159,20 @@ struct Buffer {
     closed: bool,
 }
 impl Buffer {
+    // An unsent press represents the current hold until a matching release.
+    // Motion, clicks and other keys may be interleaved with auto-repeat.
+    // Only scan the bounded pending queue, never the history of sent input.
+    fn has_pending_press(&self, code: u16) -> bool {
+        for event in self.events.iter().rev() {
+            match event {
+                Event::Key(k, down) if *k == code => return *down,
+                Event::ReleaseKeys => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
     fn idle_wait(&self, now: Instant) -> Duration {
         let recent = |at: Option<Instant>, window| {
             at.is_some_and(|at| now.saturating_duration_since(at) < window)
@@ -265,6 +282,13 @@ impl Outbox {
             return false;
         }
         let motion = !entry && matches!(e, Event::Move(..));
+        // Never let typematic copies build up behind a stalled writer. A
+        // physical second press has an intervening up and is never coalesced.
+        if let Event::Key(code, true) = e
+            && b.has_pending_press(code)
+        {
+            return true;
+        }
         if motion && b.merge_motion {
             b.events.pop_back();
         }
@@ -351,10 +375,13 @@ pub struct Router {
     pub focus: Focus,
     pub crossings: u64,
     policy: Follow,
-    last_typing: Option<Instant>,
+    keyboard: Keyboard,
+    #[cfg(windows)]
+    keyboard_epoch: u64,
+    #[cfg(windows)]
+    input_recovered: Option<Instant>,
     pos: Point,
     warp: Option<Point>,
-    keys: HashMap<u16, String>,
     buttons: HashMap<u16, String>,
 }
 
@@ -389,10 +416,13 @@ impl Router {
             focus: Focus::default(),
             crossings: 0,
             policy: Follow::default(),
-            last_typing: None,
+            keyboard: Keyboard::default(),
+            #[cfg(windows)]
+            keyboard_epoch: 0,
+            #[cfg(windows)]
+            input_recovered: None,
             pos: (0, 0),
             warp: None,
-            keys: HashMap::new(),
             buttons: HashMap::new(),
         }
     }
@@ -469,24 +499,18 @@ impl Router {
     }
     #[cfg(target_os = "linux")]
     pub fn local_key(&mut self, k: u16, down: bool) {
-        if matches!(k, 87 | 88) || self.focus.keyboard != LOCAL {
-            return;
-        }
-        if down {
-            self.note_typing(k);
-            self.keys.insert(k, LOCAL.into());
-        } else {
-            self.keys.remove(&k);
+        if self.focus.keyboard == LOCAL {
+            self.keyboard.local_key(k, down);
         }
     }
     #[cfg(target_os = "linux")]
     pub fn ungrab(&mut self) {
         if self.focus.keyboard == LOCAL {
-            self.keys.clear()
+            self.keyboard.ungrab();
         }
     }
     pub fn home(&mut self) {
-        self.last_typing = None;
+        self.keyboard.clear_typing();
         self.focus.split = false;
         self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
         self.set_keys(LOCAL);
@@ -497,37 +521,23 @@ impl Router {
             return;
         }
         self.policy = policy;
-        self.last_typing = None;
+        self.keyboard.clear_typing();
         // A preference change is not an instruction to redirect a pinned keyboard.
         if !self.focus.split && policy == Follow::Always {
             self.set_keys(&self.focus.mouse.clone());
         }
         self.publish_board();
     }
-    pub fn note_typing(&mut self, key: u16) {
-        if self.policy == Follow::Smart
-            && matches!(key,2..=15|16..=28|30..=41|43..=53|55|57|71..=83|86|96|98|111)
-        {
-            self.last_typing = Some(Instant::now());
-        }
-    }
     pub fn primary_click(&mut self) {
-        // A click back on the host is an explicit reclaim, even if the
-        // receiver still owns a stroke. Its physical up may arrive late or
-        // never arrive. set_keys releases it remotely and quarantines repeats.
-        let reclaim = self.focus.mouse == LOCAL && self.focus.keyboard != LOCAL;
-        if !self.focus.split && self.buttons.is_empty() && (reclaim || !self.holding_keys()) {
+        if !self.focus.split
+            && self.buttons.is_empty()
+            && self
+                .keyboard
+                .allow_click(&self.focus.keyboard, &self.focus.mouse)
+        {
             self.set_keys(&self.focus.mouse.clone());
-            self.last_typing = None;
+            self.keyboard.clear_typing();
         }
-    }
-    fn holding_keys(&self) -> bool {
-        // Empty owners absorb repeats/up after a forced release. They no
-        // longer represent a chord. The two local shortcuts are reserved
-        // while held and also use an empty owner.
-        self.keys
-            .iter()
-            .any(|(&code, owner)| !owner.is_empty() || matches!(code, 87 | 88))
     }
     pub fn split(&mut self, on: bool) {
         self.focus.split = on;
@@ -559,12 +569,13 @@ impl Router {
         if let Some((_, q)) = self.peers.get(&self.focus.keyboard) {
             q.push(Event::ReleaseKeys);
         }
-        for owner in self.keys.values_mut() {
-            if owner != LOCAL {
-                owner.clear()
-            }
-        }
+        self.keyboard.cancel_remote();
         self.focus.keyboard = id.into();
+        #[cfg(windows)]
+        {
+            self.keyboard_epoch = self.keyboard_epoch.wrapping_add(1);
+            self.dismiss_recovery();
+        }
         self.publish_board();
     }
     fn set_mouse(&mut self, id: &str, at: Point) {
@@ -580,19 +591,7 @@ impl Router {
                 owner.clear()
             }
         }
-        let together = self.focus.mouse == self.focus.keyboard;
-        let follow = !self.focus.split
-            && match self.policy {
-                Follow::Always => true,
-                Follow::Click => false,
-                Follow::Smart => {
-                    together
-                        && !self.holding_keys()
-                        && self
-                            .last_typing
-                            .is_none_or(|t| t.elapsed() >= TYPING_WINDOW)
-                }
-            };
+        let follow = !self.focus.split && self.keyboard.follow_crossing(self.policy);
         self.focus.mouse = id.into();
         if id == LOCAL {
             self.warp = Some(at)
@@ -617,9 +616,8 @@ impl Router {
             && (self.warp.is_some()
                 || !self.buttons.is_empty()
                 || (!self.focus.split
-                    && (self.keys.iter().any(|(k, owner)| {
-                        !owner.is_empty() && matches!(k, 29 | 42 | 54 | 56 | 97 | 100 | 125 | 126)
-                    }) || self.policy == Follow::Always && self.holding_keys())))
+                    && (self.keyboard.modifier_held()
+                        || self.policy == Follow::Always && self.keyboard.held())))
         {
             return false;
         }
@@ -693,36 +691,41 @@ impl Router {
     // A held input belongs to its original target. On focus loss, release it
     // remotely, swallow repeats and wait for the physical up before rearming.
     pub fn input(&mut self, event: Event) -> bool {
-        if let Event::Key(code @ (87 | 88), down) = event {
-            if !down {
-                return self.keys.remove(&code).is_some();
-            }
-            if self.keys.contains_key(&code) {
-                return true;
-            }
-            if code == 88 {
-                if !self.focus.split && self.focus.mouse == LOCAL && self.focus.keyboard == LOCAL {
-                    return false;
+        if let Event::Key(code, down) = event {
+            let home =
+                !self.focus.split && self.focus.mouse == LOCAL && self.focus.keyboard == LOCAL;
+            match self.keyboard.route(
+                code,
+                down,
+                &self.focus.keyboard,
+                !self.peers.is_empty(),
+                home,
+            ) {
+                Route::Local => return false,
+                Route::Consume => {}
+                Route::TogglePin => self.split(!self.focus.split),
+                Route::Home => self.home(),
+                Route::Peer { id, repeat } => {
+                    if let Some((device, queue)) = self.peers.get(&id) {
+                        // A Windows key held down already repeats in X11. Keep
+                        // the original down/up and let X11 own that repeat.
+                        if repeat && self.local.os == "Windows" && device.os == "Linux" {
+                            return true;
+                        }
+                        if event.valid(&self.local) && !queue.push(event) {
+                            self.home();
+                        }
+                    } else {
+                        self.home();
+                    }
                 }
-                self.home();
-            } else {
-                if self.peers.is_empty() {
-                    return false;
-                }
-                self.split(!self.focus.split);
             }
-            self.keys.insert(code, String::new());
             return true;
         }
-        match event {
-            Event::Key(k, true) if !self.keys.get(&k).is_some_and(String::is_empty) => {
-                self.note_typing(k)
-            }
-            Event::Button(1, true) => self.primary_click(),
-            _ => {}
+        if event == Event::Button(1, true) {
+            self.primary_click();
         }
         let dest = match event {
-            Event::Key(k, d) => owner(&mut self.keys, k, d, &self.focus.keyboard),
             Event::Button(k, d) => owner(&mut self.buttons, k, d, &self.focus.mouse),
             Event::Wheel(..) => Some(self.focus.mouse.clone()),
             _ => return false,
@@ -749,14 +752,44 @@ fn owner(held: &mut HashMap<u16, String>, code: u16, down: bool, to: &str) -> Op
 // Only the Windows capture adapter can corroborate a missed local key-up.
 #[cfg(windows)]
 impl Router {
-    pub fn clear_released_local_key(&mut self, code: u16) {
-        if self.keys.get(&code).is_some_and(|id| id == LOCAL) {
-            self.keys.remove(&code);
+    pub fn keyboard_epoch(&self) -> u64 {
+        self.keyboard_epoch
+    }
+
+    pub fn capture_interrupted(&mut self, held: impl Iterator<Item = (u16, bool)>) {
+        // Keep the transport and the layout. Only in-flight input is
+        // cancelled. Never replay a stroke that might have reached Windows.
+        self.home();
+        self.keyboard.recover(held);
+        self.input_recovered = Some(Instant::now());
+    }
+
+    pub fn input_desktop_lost(&mut self) {
+        // A desktop switch can hide any pending releases, including local
+        // modifiers and mouse buttons. No hold crosses this boundary.
+        if self.focus.mouse != LOCAL || self.focus.keyboard != LOCAL {
+            self.capture_interrupted(std::iter::empty());
+        } else {
+            self.keyboard = Keyboard::default();
         }
+        self.buttons.clear();
+    }
+
+    pub fn dismiss_recovery(&mut self) {
+        self.input_recovered = None;
+    }
+
+    pub fn recently_recovered(&self) -> bool {
+        self.input_recovered
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(6))
+    }
+
+    pub fn clear_released_local_key(&mut self, code: u16) {
+        self.keyboard.clear_released_local_key(code);
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 impl Outbox {
     pub fn pending_input(&self) -> usize {
         self.buffer.lock().events.len()

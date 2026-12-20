@@ -17,6 +17,21 @@ pub(super) struct Keys(Vec<Stroke>);
 
 impl Keys {
     pub(super) fn input(&mut self, router: &mut Router, data: &KBDLLHOOKSTRUCT) -> bool {
+        self.transition(Some(router), data)
+    }
+
+    // If the router is unavailable, use the *stroke*, never an old focus
+    // label, to decide whether Windows needs the matching release. New
+    // downs are quarantined until up and never queued for later delivery.
+    pub(super) fn interrupted(&mut self, data: &KBDLLHOOKSTRUCT) -> bool {
+        self.transition(None, data)
+    }
+
+    pub(super) fn held(&self) -> impl Iterator<Item = (u16, bool)> + '_ {
+        self.0.iter().map(|s| (s.code, s.local))
+    }
+
+    fn transition(&mut self, router: Option<&mut Router>, data: &KBDLLHOOKSTRUCT) -> bool {
         if data.flags & LLKHF_INJECTED != 0 {
             return false;
         }
@@ -35,9 +50,16 @@ impl Keys {
             }
         }
         let Some(code) = key else {
-            return router.focus.keyboard != LOCAL;
+            return router.map_or(down, |r| r.focus.keyboard != LOCAL);
         };
-        let blocked = router.input(Event::Key(code, down));
+        let blocked = match router {
+            Some(r) => r.input(Event::Key(code, down)),
+            None => self
+                .0
+                .iter()
+                .find(|s| s.code == code)
+                .map_or(down, |s| !s.local),
+        };
         if !down {
             self.0.retain(|s| s.code != code);
         } else if trackable(vk) && !self.0.iter().any(|s| s.code == code) {

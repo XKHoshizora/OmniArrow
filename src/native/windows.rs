@@ -1,5 +1,6 @@
-//! Win32 low-level hooks are delivered on the installing thread. The only
-//! shared state touched from a callback is the in-memory focus router.
+//! Win32 delivers each low-level hook on its installing thread. The mouse
+//! owns cursor parking. The keyboard has an independent message pump. Both
+//! acquire the router first and the small Windows stroke table second.
 use super::{Desktop, Event, Shared};
 use crate::router::LOCAL;
 use anyhow::{Result, ensure};
@@ -23,6 +24,8 @@ use windows_sys::Win32::{
 
 pub const OS: &str = "Windows";
 mod cursor;
+mod input_desktop;
+mod keyboard;
 mod keys;
 #[derive(Clone, Copy)]
 struct Win {
@@ -36,7 +39,7 @@ struct Capture {
     r: Shared,
     wheel: (i32, i32),
     last_local: Option<(i32, i32)>,
-    keys: keys::Keys,
+    keys: keyboard::SharedKeys,
 }
 const WM_FOCUS_CHANGED: u32 = WM_APP + 37;
 
@@ -73,7 +76,7 @@ impl Capture {
             )
         };
         if !remote && (x <= 0 || x >= self.d.w - 1 || y <= 0 || y >= self.d.h - 1) {
-            self.keys.before_handoff(&mut r);
+            self.keys.lock().before_handoff(&mut r);
         }
         let block = r.motion(x, y, dx, dy);
         self.last_local = (!remote && !block).then_some((x, y));
@@ -157,26 +160,6 @@ fn physical_key(data: &KBDLLHOOKSTRUCT) -> Option<u16> {
     })
 }
 
-unsafe extern "system" fn key_hook(n: i32, w: usize, l: isize) -> isize {
-    if n == 0 && l != 0 {
-        // SAFETY: HC_ACTION on WH_KEYBOARD_LL guarantees this payload for this call.
-        let data = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
-        if data.flags & LLKHF_INJECTED == 0 {
-            let block = CURRENT.with(|slot| {
-                let Ok(mut s) = slot.try_borrow_mut() else {
-                    return false;
-                };
-                let Some(c) = s.as_mut() else { return false };
-                c.keys.input(&mut c.r.lock(), data)
-            });
-            if block {
-                return 1;
-            }
-        }
-    }
-    // SAFETY: forward the original hook arguments without retaining the pointer.
-    unsafe { CallNextHookEx(null_mut(), n, w, l) }
-}
 unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
     if n == 0 && l != 0 {
         // SAFETY: HC_ACTION on WH_MOUSE_LL guarantees a live MSLLHOOKSTRUCT.
@@ -206,7 +189,7 @@ unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
                         };
                         let mut r = c.r.lock();
                         if msg == WM_LBUTTONDOWN && r.focus.mouse != r.focus.keyboard {
-                            c.keys.before_handoff(&mut r);
+                            c.keys.lock().before_handoff(&mut r);
                         }
                         r.input(Event::Button(
                             b,
@@ -245,7 +228,6 @@ unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
 
 struct Hooks {
     mouse: HHOOK,
-    key: HHOOK,
     timer: usize,
 }
 impl Drop for Hooks {
@@ -257,9 +239,6 @@ impl Drop for Hooks {
             }
             if !self.mouse.is_null() {
                 UnhookWindowsHookEx(self.mouse);
-            }
-            if !self.key.is_null() {
-                UnhookWindowsHookEx(self.key);
             }
         }
         CURRENT.with(|slot| *slot.borrow_mut() = None)
@@ -294,30 +273,32 @@ impl Desktop for Win {
         (self.w, self.h)
     }
     fn capture(&mut self, r: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
+        let keys = keyboard::SharedKeys::default();
+        let mut keyboard = keyboard::Pump::start(r.clone(), keys.clone())?;
         CURRENT.with(|slot| {
             *slot.borrow_mut() = Some(Capture {
                 d: *self,
                 r: r.clone(),
                 wheel: (0, 0),
                 last_local: None,
-                keys: keys::Keys::default(),
+                keys: keys.clone(),
             })
         });
-        // SAFETY: callback functions live for the process lifetime. Hooks installs
+        // SAFETY: the mouse callback lives for the process lifetime. Hooks installs
         // and drops both handles on this thread, including partial setup failures.
         let hooks = unsafe {
             let module = GetModuleHandleW(null());
             Hooks {
                 mouse: SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), module, 0),
-                key: SetWindowsHookExW(WH_KEYBOARD_LL, Some(key_hook), module, 0),
                 timer: SetTimer(null_mut(), 0, 10, None),
             }
         };
         ensure!(
-            !hooks.mouse.is_null() && !hooks.key.is_null() && hooks.timer != 0,
+            !hooks.mouse.is_null() && hooks.timer != 0,
             tr!(windows_hooks)
         );
         let mut parking = cursor::Parking::new();
+        let mut desktop = input_desktop::Access::default();
         ready();
         let mut away = false;
         let mut msg = MSG::default();
@@ -331,7 +312,22 @@ impl Desktop for Win {
                 // SAFETY: dispatch only messages retrieved on this thread.
                 unsafe { DispatchMessageW(&msg) };
             }
-            let (mouse, _, warp) = r.lock().poll();
+            if !desktop.active(&r, &keys) {
+                // Never warp the pointer onto a lock screen or secure prompt.
+                let epoch = r.lock().keyboard_epoch();
+                keyboard.update(epoch)?;
+                if away {
+                    parking.show(false);
+                    away = false;
+                }
+                continue;
+            }
+            let (mouse, epoch, warp) = {
+                let mut router = r.lock();
+                let (mouse, _, warp) = router.poll();
+                (mouse, router.keyboard_epoch(), warp)
+            };
+            keyboard.update(epoch)?;
             if let Some((x, y)) = warp {
                 self.inject(Event::Move(x, y))?
             } else if mouse && !away {

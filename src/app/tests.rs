@@ -66,6 +66,7 @@ pub(crate) fn make(path: &Path, name: &str, os: &str, w: i32, h: i32) -> (Arc<Ap
 pub(crate) fn window_fixture(dir: &Path) -> Arc<App> {
     make(dir, "Studio", "Windows", 1920, 1080).0
 }
+#[track_caller]
 pub(crate) fn wait_for(mut check: impl FnMut() -> bool) {
     let start = Instant::now();
     while !check() {

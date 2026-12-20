@@ -238,7 +238,8 @@ fn smart_defers_until_click_even_after_a_pause() {
     r.input(Event::Button(1, false));
     assert_eq!(r.focus.keyboard, LOCAL);
     r.input(Event::Key(30, false));
-    r.last_typing = Some(Instant::now() - Duration::from_secs(10));
+    r.keyboard
+        .set_typing_time(Some(Instant::now() - Duration::from_secs(10)));
     r.input(Event::Wheel(0, 1));
     r.motion(0, 0, 45, 40);
     assert!(!r.input(Event::Key(31, true)));
@@ -298,7 +299,7 @@ fn host_click_reclaims_an_unpinned_keyboard_with_an_outstanding_remote_press() {
         ));
         // A cancelled stroke awaiting its physical up must not lock out the
         // next handoff or let the old repeat through to a third computer.
-        r.last_typing = None;
+        r.keyboard.set_typing_time(None);
         assert!(r.motion(0, 540, -5, 0));
         for down in [true, false] {
             assert!(r.input(Event::Button(1, down)));
@@ -362,7 +363,8 @@ fn all_policies_and_manual_override() {
         r.input(Event::Key(30, true));
         r.input(Event::Key(30, false));
         if !recent {
-            r.last_typing = Some(Instant::now() - Duration::from_millis(901))
+            r.keyboard
+                .set_typing_time(Some(Instant::now() - Duration::from_millis(901)))
         }
         r.motion(1919, 500, 4, 0);
         r.input(Event::Wheel(0, 1));
@@ -507,4 +509,207 @@ fn offset_edges_project_the_shared_segment_and_leave_gaps_closed() {
     r.home();
     r.poll();
     assert!(!r.motion(1919, 0, 1, 0));
+}
+
+#[test]
+fn emergency_reclaim_is_repeatable_after_a_missing_shortcut_release() {
+    let mut r = desk();
+    let out = connect(&mut r, "left");
+    for _ in 0..3 {
+        r.target("keyboard", "left").unwrap();
+        assert!(r.input(Event::Key(88, true)));
+        assert_eq!(r.focus, Focus::default());
+        assert_eq!(out.next(), Some(Event::ReleaseKeys));
+        assert!(r.input(Event::Key(88, true)));
+        assert_eq!(out.pending_input(), 0);
+    }
+    assert!(r.input(Event::Key(88, false)));
+    assert!(!r.input(Event::Key(88, true)));
+    assert!(!r.input(Event::Key(88, false)));
+    assert!(r.input(Event::Key(87, true)));
+    assert!(r.input(Event::Key(87, true)));
+    assert!(r.focus.split);
+    assert!(r.input(Event::Key(87, false)));
+    assert!(r.input(Event::Key(87, true)));
+    assert!(!r.focus.split);
+}
+
+#[test]
+fn smart_reconsiders_on_a_new_crossing_but_never_on_a_timer() {
+    let mut r = desk();
+    let _left = connect(&mut r, "left");
+    let _below = connect(&mut r, "down");
+    r.motion(960, 1079, 0, 10);
+    assert_eq!(r.focus.keyboard, "down");
+    for down in [true, false] {
+        assert!(r.input(Event::Key(30, down)));
+    }
+    r.motion(0, 0, 0, -25);
+    r.poll();
+    assert_eq!(r.focus.keyboard, "down");
+    r.keyboard
+        .set_typing_time(Some(Instant::now() - Duration::from_secs(5)));
+    r.motion(47, 546, -2, 0);
+    r.input(Event::Wheel(0, 1));
+    assert_eq!(r.focus.keyboard, "down");
+    r.motion(0, 546, -4, 0);
+    assert_eq!(r.focus.keyboard, "left");
+    r.split(true);
+    r.motion(0, 0, 20, 0);
+    r.poll();
+    r.motion(960, 1079, 0, 10);
+    assert_eq!(r.focus.mouse, "down");
+    for down in [true, false] {
+        assert!(r.input(Event::Button(1, down)));
+    }
+    assert_eq!(r.focus.keyboard, "left");
+}
+
+#[test]
+fn remote_click_finishes_the_old_stroke_without_migrating_it() {
+    for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+        let mut r = desk();
+        r.follow(mode);
+        let below = connect(&mut r, "down");
+        let left = connect(&mut r, "left");
+        r.motion(960, 1079, 0, 12);
+        for down in [true, false] {
+            assert!(r.input(Event::Button(1, down)));
+        }
+        assert!(r.input(Event::Key(30, true)));
+        r.motion(0, 0, 0, -25);
+        assert!(r.poll().2.is_some());
+        r.motion(0, 540, -12, 0);
+        for down in [true, false] {
+            assert!(r.input(Event::Button(1, down)));
+        }
+        assert_eq!(r.focus.keyboard, "left");
+        assert_eq!(
+            below
+                .buffer
+                .lock()
+                .events
+                .iter()
+                .filter(|e| **e == Event::ReleaseKeys)
+                .count(),
+            1
+        );
+        assert!(r.input(Event::Key(30, true)));
+        assert!(r.input(Event::Key(30, false)));
+        assert!(
+            !left
+                .buffer
+                .lock()
+                .events
+                .iter()
+                .any(|e| matches!(e, Event::Key(..)))
+        );
+        for down in [true, false] {
+            assert!(r.input(Event::Key(30, down)));
+        }
+        let keys: Vec<_> = left
+            .buffer
+            .lock()
+            .events
+            .iter()
+            .copied()
+            .filter(|e| matches!(e, Event::Key(..)))
+            .collect();
+        assert_eq!(keys, [Event::Key(30, true), Event::Key(30, false)]);
+    }
+}
+
+#[test]
+fn windows_to_x11_has_a_single_typematic_source_even_while_moving() {
+    for os in ["Linux", "macOS", "Windows"] {
+        let mut r = desk();
+        r.local.os = "Windows".into();
+        let out = Arc::new(Outbox::default());
+        r.connect(
+            Device {
+                os: os.into(),
+                ..device("peer", "right", 1280, 720)
+            },
+            out.clone(),
+        );
+        r.motion(1919, 540, 1, 0);
+        assert!(matches!(out.next(), Some(Event::Move(..))));
+        assert!(r.input(Event::Key(30, true)));
+        assert_eq!(out.next(), Some(Event::Key(30, true)));
+        for _ in 0..40 {
+            r.motion(0, 0, 1, 0);
+            assert!(r.input(Event::Key(30, true)));
+            assert!(matches!(out.next(), Some(Event::Move(..))));
+            if os == "Linux" {
+                assert_eq!(out.pending_input(), 0);
+            } else {
+                assert_eq!(out.next(), Some(Event::Key(30, true)));
+            }
+        }
+        assert!(r.input(Event::Key(30, false)));
+        assert_eq!(out.next(), Some(Event::Key(30, false)));
+        for _ in 0..60 {
+            for down in [true, false] {
+                assert!(r.input(Event::Key(30, down)));
+            }
+        }
+        assert_eq!(out.pending_input(), 120);
+        for _ in 0..60 {
+            for down in [true, false] {
+                assert_eq!(out.next(), Some(Event::Key(30, down)));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stalled_writer_cannot_accumulate_an_unbroken_typematic_burst() {
+    let mut r = desk();
+    let out = connect(&mut r, "right");
+    r.target("keyboard", "right").unwrap();
+    for _ in 0..512 {
+        assert!(r.input(Event::Key(30, true)));
+    }
+    assert!(r.input(Event::Key(30, false)));
+    assert_eq!(out.pending_input(), 2);
+    assert_eq!(out.next(), Some(Event::Key(30, true)));
+    assert_eq!(out.next(), Some(Event::Key(30, false)));
+    assert_eq!(r.focus.keyboard, "right");
+}
+
+#[test]
+fn pointer_motion_cannot_turn_one_stalled_hold_into_a_keyboard_backlog() {
+    let out = Outbox::default();
+    let down = Event::Key(30, true);
+    let up = Event::Key(30, false);
+    assert!(out.push(down));
+    for x in 0..512 {
+        assert!(out.push(Event::Move(x, 50)));
+        assert!(out.push(down));
+    }
+    // Neither another key nor a click ends this hold. Individual releases
+    // and focus changes both start a new stroke, even with a stalled writer.
+    let middle = [
+        Event::Key(48, true),
+        Event::Button(1, true),
+        Event::Key(48, false),
+        Event::Button(1, false),
+    ];
+    for event in middle {
+        assert!(out.push(event));
+        assert!(out.push(down));
+    }
+    let tail = [up, down, Event::ReleaseKeys, down, up];
+    for event in tail {
+        assert!(out.push(event));
+    }
+    assert_eq!(out.pending_input(), 2 + middle.len() + tail.len());
+    for event in [down, Event::Move(511, 50)]
+        .into_iter()
+        .chain(middle)
+        .chain(tail)
+    {
+        assert_eq!(out.next(), Some(event));
+    }
+    assert_eq!(out.pending_input(), 0);
 }

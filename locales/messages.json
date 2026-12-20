@@ -389,6 +389,7 @@
   "quartz_event": ["无法创建 Quartz 输入事件","Could not create a Quartz input event.","Quartz 入力イベントを作成できません。"],
   "no_windows": ["没有可用的 Windows 桌面","No Windows desktop is available.","Windows デスクトップが利用できません。"],
   "permission_windows": ["系统拒绝输入，请检查目标窗口权限","Windows blocked input. Check the target window’s privileges.","Windows が入力を拒否しました。操作先のウインドウの権限を確認してください。"],
+  "input_recovered": ["键盘输入中断，键鼠已收回本机。请确认输入位置后再跨屏。","Keyboard input was interrupted. Control is back on this PC. Check your typing location before crossing again.","キーボード入力が中断したため、この PC に操作を戻しました。入力先を確認してからもう一度画面を移動してください。"],
   "windows_hooks": ["无法启动 Windows 输入监听","Could not start Windows input monitoring.","Windows の入力監視を開始できません。"],
   "windows_loop": ["Windows 消息循环已中断","The Windows message loop was interrupted.","Windows メッセージループが中断されました。"],
   "view_timeout": ["画面邀请已过期","Preview invitation expired.","プレビューの招待の期限が切れました。"],

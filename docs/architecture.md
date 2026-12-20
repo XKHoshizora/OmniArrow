@@ -29,18 +29,24 @@ Since 0.8.3, the encrypted introduction advertises an optional `board: 1` capabi
 
 The writer coalesces pending updates into one slot behind queued input. A receiver checks the sender's role, capability and offset bounds before updating session state. A new connection starts with no received layout. Peers without that capability keep the existing input protocol and show a layout-unavailable hint on a new receiver.
 
-`src/router.rs` makes the routing decisions. It owns two destinations, a temporary keyboard pin, the last text-like keydown time and held input owners. The follow policy is a saved preference. The pin and destinations last only for the session.
+`src/router.rs` decides the destination of the next press. [Keyboard state](../src/router/keyboard.rs) tracks each key from the first press until release. A stroke can belong to the host or a specific receiver. Cancelling a remote stroke releases it there and suppresses its remaining repeats and release until the user lets go. The follow policy is a saved preference. The pin and destinations last only for the session.
 
 On Windows the hook tracks only presses still in flight. A key-up normally matches its scan code. A missing or changed scan can match a single held virtual key. At a local edge or a click across split targets, the adapter checks the high bit of the Windows key state for older local presses. This retires a missed local release without moving a held chord. A remote press suppressed by the hook cannot be reconciled this way. Keyboard pins and the normal follow policy still apply.
 
 | Policy | On successful crossing | On left press with no other input held |
 | --- | --- | --- |
-| Smart (default) | Follow when previously together, no held key and no typing in the preceding 900 ms. Otherwise leave the keyboard where it was. | Align the keyboard to the pointer. |
+| Smart (default) | Follow on a new crossing with no held key and no typing in the preceding 900 ms, even if the last crossing left the keyboard behind. | Align the keyboard to the pointer. |
 | Click | Keep the previous keyboard destination. | Align the keyboard to the pointer. |
 | Always | Move both. | Keep both together. |
 | Keyboard pinned | Leave the keyboard where it was, regardless of policy. | Leave it pinned. |
 
-The host samples the typing window once when crossing. There is no timer that moves focus during a pause. Scrolling and right clicks only go to the pointer destination. Typing detection uses physical key categories and time, with no text reconstruction.
+The host samples the typing window once when crossing. There is no timer that moves focus during a pause. Scrolling and right clicks only go to the pointer destination. Typing detection uses physical key categories and time, with no text reconstruction. A primary click on another receiver can end an old unpinned remote hold. A modifier, local chord or drag still protects the current destination.
+
+Windows uses a [dedicated keyboard thread](../src/native/windows/keyboard.rs) so cursor movement cannot occupy its event loop. It renews the listener on a handoff away from the host. When available, a temporary raw input registration compares message timestamps using only the device header. A timing discrepancy triggers a listener check. It does not create a second keyboard event. The app restores the previous registration on return if it still owns the slot.
+
+If the listener was lost during a handoff, the host can replace it before the next input. An interruption during remote input, a router lock timeout, or loss of the Windows input desktop can make a stroke's destination uncertain. In these cases the host reclaims control, releases remote holds and reports recovery. It keeps pairings and connections and never replays uncertain input. A destination icon represents routing intent. It cannot attest to focus or text entry in another application.
+
+For a Windows host paired to Linux, one held key produces one press and one release on the wire. X11 supplies its own repeat rate. Other receivers can still receive repeat events. The bounded writer coalesces a repeat when an unsent press for that same hold is already pending, including when pointer events intervene. Neither a matching key-up nor a release of all keys can be coalesced away.
 
 A left click back on the host explicitly reclaims an unpinned keyboard when no other mouse button is held, even if a remote key-up is late or missing. The host changes focus locally and queues a release for the old receiver without waiting for a reply. Until the matching physical key-up, repeats of a released key are discarded on every destination. Other keys and subsequent crossings continue to work. Clicking a receiver while holding a local chord still keeps that chord on the host.
 
