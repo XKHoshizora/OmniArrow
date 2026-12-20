@@ -299,7 +299,9 @@ impl Window {
                 self.navigate(Panel::Welcome, s);
             }
         } else {
-            let sub = if recv {
+            let sub = if recv && s.ready && s.receiver_offset.is_none() {
+                tr!(layout_unavailable)
+            } else if recv {
                 tr!(linked_hint)
             } else if s.devices.is_empty() {
                 tr!(add_hint)
@@ -408,13 +410,30 @@ impl Window {
                 caption
             };
             let stripe = rect(r.left() + 23., top, r.width() - 46., 46.);
+            // Keep "Stop sharing" reachable even while macOS needs permission.
+            // Reserve space for the translated labels before fitting the status.
+            let stop_width = (measure(&canvas, btn, 14., true) + 22.).max(97.);
+            let stop = Rect::from_center_size(
+                stripe.right_center() - vec2(stop_width / 2. + 9., 0.),
+                vec2(stop_width, 32.),
+            );
+            #[cfg(target_os = "macos")]
+            let help = info.permission.map(|mode| {
+                let w = measure(&canvas, tr!(permit_help), 14., true) + 24.;
+                (mode, rect(stop.left() - w - 6., stop.top(), w, 32.))
+            });
+            #[cfg(target_os = "macos")]
+            let buttons_left = help.map_or(stop.left(), |(_, r)| r.left());
+            #[cfg(not(target_os = "macos"))]
+            let buttons_left = stop.left();
             // Keep the peer and direction available even if the painted title
             // must be shortened in a narrow window.
             ui.interact(
-                Rect::from_min_max(stripe.min, stripe.max - vec2(111., 0.)),
+                Rect::from_min_max(stripe.min, pos2(buttons_left - 5., stripe.bottom())),
                 ui.id().with("view-status"),
                 Sense::hover(),
             )
+            .on_hover_text(&caption)
             .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &caption));
             let incoming = matches!(info.exchange, Exchange::Incoming(_));
             let active = matches!(info.exchange, Exchange::Active(_));
@@ -444,14 +463,26 @@ impl Window {
                 &canvas,
                 stripe.left_center() + vec2(43., 0.),
                 Align2::LEFT_CENTER,
-                fit(&canvas, &caption, font(14., true), stripe.width() - 164.),
+                fit(
+                    &canvas,
+                    &caption,
+                    font(14., true),
+                    buttons_left - stripe.left() - 51.,
+                ),
                 14.,
                 true,
                 p.ink,
             );
+            #[cfg(target_os = "macos")]
+            if let Some((mode, r)) = help
+                && button(ui, r, tr!(permit_help), None, Kind::Solid, true, p).clicked()
+            {
+                self.begin_confirmation(Panel::Permission(peer.session, mode));
+                return;
+            }
             if button(
                 ui,
-                Rect::from_center_size(stripe.right_center() - vec2(57., 0.), vec2(97., 32.)),
+                stop,
                 btn,
                 None,
                 if incoming { Kind::Solid } else { Kind::Line },
@@ -477,7 +508,7 @@ impl Window {
         };
         if recv {
             if let Some(d) = &s.controller {
-                let [controller, own] = links::receiver(area);
+                let [controller, own] = links::receiver(area, s.receiver_offset);
                 if let Some(peer) = peers.iter().find(|v| v.session != 0 && v.device.id == d.id) {
                     let response = target(
                         ui,
@@ -512,7 +543,17 @@ impl Window {
                 if root.hovered() {
                     outline(&canvas, own.expand(3.), 12, p.blue);
                 }
-                links.draw(controller.right_center(), own.left_center(), d, s);
+                if let Some(offset) = s.receiver_offset {
+                    let origin = crate::layout::Position::default();
+                    let side = origin.direction(offset);
+                    let a = links::edge(controller, side, &d.os);
+                    let b = links::inward(own, side, &s.local.os);
+                    if origin.edge(offset).is_some() {
+                        links.between(a, b, d, &s.local, s);
+                    } else {
+                        links::dashed(&canvas, a, b, p);
+                    }
+                }
                 self.screen(ui, controller, d, s, p);
                 self.screen(ui, own, &s.local, s, p);
             } else {
@@ -894,7 +935,8 @@ impl Window {
             } else {
                 pos2(face.left() + 12., face.top() + 13.)
             };
-            let inputs = if s.role == "receiver" {
+            let known = s.role != "receiver" || s.receiver_offset.is_some();
+            let inputs = if !known {
                 0
             } else {
                 (s.focus.mouse == d.id) as usize + (s.focus.keyboard == d.id) as usize
@@ -986,7 +1028,7 @@ impl Window {
             }
             let mut x = face.right() - 17.;
             let cy = face.top() + if preview { 15. } else { 18. };
-            if preview && s.role != "receiver" {
+            if preview && known {
                 let count = inputs;
                 if count > 0 {
                     let width = count as f32 * 23. + 1.;
@@ -1001,7 +1043,7 @@ impl Window {
                 (s.focus.keyboard == d.id, Glyph::Keyboard),
                 (s.focus.mouse == d.id, Glyph::Mouse),
             ] {
-                if show && s.role != "receiver" {
+                if show && known {
                     icon(c, g, pos2(x, cy), 16., white);
                     x -= 23.;
                 }

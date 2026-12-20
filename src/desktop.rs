@@ -21,6 +21,8 @@ mod chrome;
 mod controls;
 mod dialogs;
 mod paint;
+#[cfg(target_os = "macos")]
+mod permissions;
 #[cfg(feature = "ui-preview")]
 mod preview;
 #[cfg(windows)]
@@ -109,6 +111,8 @@ enum Panel {
     Peer(u64),
     Grant(u64, Mode),
     Reply(u64, Invite),
+    #[cfg(target_os = "macos")]
+    Permission(u64, Mode),
     Settings,
     Guide,
     Close,
@@ -124,6 +128,10 @@ enum Panel {
 }
 impl Panel {
     fn confirmation(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if matches!(self, Self::Permission(..)) {
+            return true;
+        }
         matches!(self, Self::Grant(..) | Self::Reply(..))
     }
 }

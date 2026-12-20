@@ -34,6 +34,7 @@ export type Status = {
   remaining: number
   pair: { peer: Device; code: string; side: Side; approved: boolean; upgrading: boolean } | null
   controller?: Device
+  receiver_offset?: Point | null
 }
 export type Command = {
   action: string

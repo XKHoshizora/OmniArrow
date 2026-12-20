@@ -2,7 +2,7 @@
 //! reverse input. A completed Noise handshake alone does not authorize input.
 use crate::{
     preview::Peer,
-    router::{Device, Event, Outbox, Packet},
+    router::{Board, Device, Event, Outbox, Packet},
 };
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -30,6 +30,7 @@ const PROTOCOL: &[u8] = b"OmniArrow/LAN/3/TLS13/X25519MLKEM768/ML-DSA-65";
 #[cfg(test)]
 pub(crate) const KEY_EXCHANGE: &str = "X25519MLKEM768";
 const MAX: usize = 2048;
+const BOARD: u8 = 4;
 const IDLE: Duration = Duration::from_secs(3);
 pub const WAIT: u8 = 0;
 pub const YES: u8 = 1;
@@ -82,6 +83,7 @@ pub struct Session {
     pub peer: Device,
     pub signature_pin: String,
     pub resume_view: Option<crate::preview::Mode>,
+    pub sync_board: bool,
     pub code: String,
 }
 
@@ -94,6 +96,8 @@ struct Introduction {
     timing: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resume_view: Option<crate::preview::Mode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    board: Option<u8>,
 }
 
 impl Session {
@@ -157,6 +161,7 @@ impl Session {
             host,
             measure: false,
             resume_view: None,
+            sync_board: false,
             handshake: started.elapsed(),
             peer: Device {
                 id,
@@ -189,11 +194,13 @@ impl Session {
                 device: me.clone(),
                 timing: measure.then_some(true),
                 resume_view: self.resume_view.filter(|_| known && me.view_invites),
+                board: Some(1),
             },
             known,
         ))?;
         let (intro, peer_knows): (Introduction, bool) = self.read()?;
         self.measure = measure && intro.timing == Some(true);
+        self.sync_board = intro.board == Some(1);
         // A missing field on an older peer always keeps the new session private.
         self.resume_view = self.resume_view.filter(|m| {
             known
@@ -250,10 +257,18 @@ impl Session {
         }
     }
 
+    fn send_board(&self, state: Board) -> Result<()> {
+        ensure!(self.host && self.sync_board, "layout sync not negotiated");
+        let mut bytes = vec![BOARD];
+        serde_json::to_writer(&mut bytes, &state)?;
+        self.send_raw(&bytes)
+    }
+
     pub fn run(
         &self,
         out: &Outbox,
         view: Option<&Peer>,
+        incoming: Option<&Mutex<Option<Board>>>,
         mut apply: impl FnMut(Event) -> Result<()>,
     ) -> Result<()> {
         if self.measure
@@ -289,6 +304,7 @@ impl Session {
                 while let Some(packet) = out.packet() {
                     let result = match packet {
                         Packet::Input(e) => self.send(&e),
+                        Packet::Board(state) => self.send_board(state),
                         Packet::Picture(bytes) => self.send_raw(&bytes),
                     };
                     if result.is_err() {
@@ -302,6 +318,13 @@ impl Session {
                 let n = self.read_payload(&mut buf)?;
                 if !self.host && n == 1 && buf[0] == GOODBYE {
                     return Ok(());
+                }
+                if n > 0 && buf[0] == BOARD {
+                    ensure!(!self.host && self.sync_board, "unexpected layout");
+                    let state: Board = serde_json::from_slice(&buf[1..n])?;
+                    ensure!(state.offset.valid_offset(), "invalid layout offset");
+                    *incoming.context("unexpected layout")?.lock() = Some(state);
+                    continue;
                 }
                 if measure && n == 1 {
                     match (self.host, buf[0]) {

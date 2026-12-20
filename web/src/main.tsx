@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { useConsole, type Props, type Side } from './api'
-import { Board, Inputs } from './Board'
+import { Board, Inputs, ReceiverBoard } from './Board'
 import { t } from './i18n'
 import { Connect, DeviceInfo, Settings, Modal, Pair, Invitation, Guide } from './Dialogs'
 import './style.css'
@@ -34,11 +34,17 @@ function Brand() {
 function Receiving({ s, send }: Props) {
   return (
     <div className="receiving">
-      <Monitor />
+      {s.receiver_offset ? <ReceiverBoard s={s} /> : <Monitor />}
       <h1>{s.controller ? t('receiving_input') : t('connect_host')}</h1>
       <p>
         {s.controller?.name} · {s.address}
       </p>
+      {s.ready && !s.receiver_offset && <p>{t('layout_unavailable')}</p>}
+      {s.receiver_offset && (
+        <p>
+          {t('follow')} · {s.focus.split ? t('keyboard_pinned') : t(s.mode)}
+        </p>
+      )}
       <p>{t('receiver_info')}</p>
       <button onClick={() => send({ action: 'stop' })}>
         {s.ready ? t('disconnect') : t('stop_connect')}

@@ -22,7 +22,7 @@ pub(super) fn managed(home: &Path, poster: &Path) -> bool {
 
 // The only accepted movie is a non-linked local MP4 with the exact same ID as
 // the system poster, in the sibling Videos directory. There is no search by date.
-pub(super) fn movie(home: &Path, poster: &Path) -> Option<PathBuf> {
+fn movie_path(home: &Path, poster: &Path) -> Option<PathBuf> {
     if !managed(home, poster) {
         return None;
     }
@@ -31,20 +31,34 @@ pub(super) fn movie(home: &Path, poster: &Path) -> Option<PathBuf> {
         return None;
     }
     name.push(".mp4");
-    let movie = documents(home).join("Videos").join(name);
-    (regular_under(home, poster) && regular_under(home, &movie)).then_some(movie)
+    Some(documents(home).join("Videos").join(name))
 }
 
-pub(super) fn regular_under(home: &Path, path: &Path) -> bool {
-    path.starts_with(home)
-        && path
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= 1024 * 1024 * 1024)
-        && path
-            .ancestors()
-            .skip(1)
-            .take_while(|p| *p != home)
-            .all(|dir| dir.symlink_metadata().is_ok_and(|m| m.is_dir()))
+pub(super) fn movie(home: &Path, poster: &Path) -> std::io::Result<Option<PathBuf>> {
+    let Some(movie) = movie_path(home, poster) else {
+        return Ok(None);
+    };
+    Ok((regular_under(home, poster)? && regular_under(home, &movie)?).then_some(movie))
+}
+
+pub(super) fn regular_under(home: &Path, path: &Path) -> std::io::Result<bool> {
+    if !path.starts_with(home) {
+        return Ok(false);
+    }
+    for dir in path
+        .ancestors()
+        .skip(1)
+        .take_while(|p| *p != home)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+    {
+        if !dir.symlink_metadata()?.is_dir() {
+            return Ok(false);
+        }
+    }
+    let meta = path.symlink_metadata()?;
+    Ok(meta.is_file() && meta.len() > 0 && meta.len() <= 1024 * 1024 * 1024)
 }
 
 // Only use this for the known dynamic provider. A plain black wallpaper selected
@@ -167,11 +181,14 @@ mod tests {
         let clip = root.join("Videos/a.b.mp4");
         fs::write(&still, "synthetic").unwrap();
         fs::write(root.join("Videos/z.mp4"), "other").unwrap();
-        assert_eq!(movie(home, &still), None);
+        assert_eq!(
+            movie(home, &still).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
+        );
         fs::write(&clip, "").unwrap();
-        assert_eq!(movie(home, &still), None);
+        assert_eq!(movie(home, &still).unwrap(), None);
         fs::write(&clip, "matched").unwrap();
-        assert_eq!(movie(home, &still), Some(clip.clone()));
+        assert_eq!(movie(home, &still).unwrap(), Some(clip.clone()));
         assert!(!managed(home, &root.join("Other/a.b.jpeg")));
         assert!(!managed(home, &root.join("Wallpaper/../Other/a.b.jpeg")));
         assert!(!managed(home, &root.join("Wallpaper/a.b.png")));
@@ -179,11 +196,11 @@ mod tests {
         {
             fs::rename(&clip, root.join("outside.mp4")).unwrap();
             std::os::unix::fs::symlink(root.join("outside.mp4"), &clip).unwrap();
-            assert_eq!(movie(home, &still), None);
+            assert_eq!(movie(home, &still).unwrap(), None);
             fs::rename(root.join("Videos"), root.join("Other")).unwrap();
             fs::write(root.join("Other/a.b.mp4"), "another").unwrap();
             std::os::unix::fs::symlink(root.join("Other"), root.join("Videos")).unwrap();
-            assert_eq!(movie(home, &still), None);
+            assert_eq!(movie(home, &still).unwrap(), None);
         }
     }
     #[test]

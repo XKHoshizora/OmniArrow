@@ -142,6 +142,27 @@ impl Window {
         if scene.contains("receiver") && !s.devices.is_empty() {
             s.role = "receiver";
             s.controller = Some(s.devices.remove(0));
+            if !scene.contains("legacy") {
+                let side = ["left", "up", "down"]
+                    .into_iter()
+                    .find(|v| scene.contains(v))
+                    .unwrap_or("right");
+                let mut point = crate::layout::Position::default().step(side);
+                if scene.contains("stagger") {
+                    if point.x != 0 {
+                        point.y = 385
+                    } else {
+                        point.x = -385
+                    }
+                }
+                s.receiver_offset = Some(point);
+                if scene.contains("split") {
+                    s.focus
+                        .keyboard
+                        .clone_from(&s.controller.as_ref().unwrap().id);
+                    s.focus.split = true;
+                }
+            }
             s.devices.clear();
         } else if scene.contains("focused")
             && let Some(d) = s.devices.first()

@@ -21,6 +21,14 @@ impl Position {
         (-LIMIT..=LIMIT).contains(&self.x) && (-LIMIT..=LIMIT).contains(&self.y)
     }
 
+    // The two ends of a relative vector can be at opposite layout limits.
+    // Check bounds before arithmetic on data received from a peer.
+    pub fn valid_offset(self) -> bool {
+        (-2 * LIMIT..=2 * LIMIT).contains(&self.x)
+            && (-2 * LIMIT..=2 * LIMIT).contains(&self.y)
+            && !self.overlaps(Self::default())
+    }
+
     pub fn step(self, side: &str) -> Self {
         let (x, y) = match side {
             "left" => (-UNIT, 0),

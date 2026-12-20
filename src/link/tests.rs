@@ -18,6 +18,74 @@ fn connect(host: &Identity, client: &Identity) -> (Session, Session) {
 }
 
 #[test]
+fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
+    let display = Device {
+        name: "Desk".into(),
+        os: "Windows".into(),
+        w: 1440,
+        h: 900,
+        ..Device::default()
+    };
+    for current_is_host in [true, false] {
+        let (a, b) = connect(&identity().unwrap(), &identity().unwrap());
+        let (mut current, legacy) = if current_is_host { (a, b) } else { (b, a) };
+        // The previous peer sends its actual device fields without a board
+        // capability and ignores fields it does not understand.
+        legacy.send(&(&display, true)).unwrap();
+        assert!(current.introduce(&display, true, false).unwrap());
+        assert!(!current.sync_board);
+        let (seen, known): (Device, bool) = legacy.read().unwrap();
+        assert!(known && seen.valid());
+        assert_eq!(seen.name, display.name);
+        let (host, receiver) = if current_is_host {
+            (current, legacy)
+        } else {
+            (legacy, current)
+        };
+        host.send(&Event::Move(30, 40)).unwrap();
+        assert_eq!(receiver.read::<Event>().unwrap(), Event::Move(30, 40));
+    }
+}
+
+#[test]
+fn only_a_negotiated_host_can_change_the_receiver_view() {
+    for (to_host, sync, x) in [
+        (true, true, 1000),
+        (false, false, 1000),
+        (false, true, i32::MAX),
+    ] {
+        let (a, b) = connect(&identity().unwrap(), &identity().unwrap());
+        let (mut receiver, source) = if to_host { (a, b) } else { (b, a) };
+        receiver.sync_board = sync;
+        let mut packet = vec![BOARD];
+        serde_json::to_writer(
+            &mut packet,
+            &serde_json::json!({
+                "offset": {"x":x, "y":0}, "mouse":"here", "keyboard":"here",
+                "mode":"click", "split":false
+            }),
+        )
+        .unwrap();
+        source.send_raw(&packet).unwrap();
+        let view = Mutex::new(None);
+        let err = receiver
+            .run(&Outbox::default(), None, Some(&view), |_| {
+                panic!("unexpected input")
+            })
+            .unwrap_err();
+        assert!(view.lock().is_none());
+        assert_eq!(
+            err.to_string(),
+            if to_host || !sync {
+                "unexpected layout"
+            } else {
+                "invalid layout offset"
+            }
+        );
+    }
+}
+
+#[test]
 fn lan3_keeps_legacy_identity_and_uses_fresh_pairing_transcripts() {
     let old = || {
         snow::Builder::new("Noise_XX_25519_ChaChaPoly_BLAKE2s".parse().unwrap())

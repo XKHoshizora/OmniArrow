@@ -890,6 +890,38 @@ code {
   height: 6rem;
   color: var(--blue);
 }
+.receiver-board {
+  width: min(100%, 42rem);
+  height: 23rem;
+  container-type: inline-size;
+}
+.receiver-board .slot {
+  width: 41%;
+  height: 40%;
+}
+.receiver-board .screen {
+  padding: 0.85rem;
+  cursor: default;
+  touch-action: auto;
+  justify-content: space-between;
+  border-style: solid;
+  border-width: 1px;
+}
+.receiver-board .peer {
+  background: white;
+}
+.receiver-board .screen.local:hover {
+  background: var(--blue);
+}
+@container (max-width: 540px) {
+  .receiver-board .spec span,
+  .receiver-board .display-icon {
+    display: none;
+  }
+  .receiver-board .tile-name {
+    font-size: 14px;
+  }
+}
 @media (max-width: 1050px) {
   .peer {
     padding: 0.85rem 1rem;

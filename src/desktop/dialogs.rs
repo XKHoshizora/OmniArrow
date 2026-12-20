@@ -181,6 +181,8 @@ impl Window {
             Panel::Grant(0, _) => tr!(confirm_local),
             Panel::Grant(..) => tr!(invite_views),
             Panel::Reply(..) => tr!(view_invite),
+            #[cfg(target_os = "macos")]
+            Panel::Permission(..) => tr!(permit_help),
             Panel::Peer(_) => tr!(share_views),
             Panel::Settings => tr!(settings),
             Panel::Guide => tr!(follow_guide),
@@ -299,6 +301,8 @@ impl Window {
             Panel::Views => self.views(ui, s, p),
             Panel::Grant(id, mode) => self.grant_view(ui, *id, *mode, None, p),
             Panel::Reply(id, invite) => self.grant_view(ui, *id, invite.mode, Some(*invite), p),
+            #[cfg(target_os = "macos")]
+            Panel::Permission(session, mode) => self.view_permission(ui, *session, *mode, p),
             Panel::Peer(id) => self.peer_view(ui, s, *id, p),
             Panel::Settings => unreachable!("fixed settings frame"),
             Panel::Host | Panel::Add | Panel::Join => self.connect_dialog(ui, s, p),
@@ -325,6 +329,8 @@ impl Window {
                     .map(|(t, _)| format!("{t}  ·  "))
                     .unwrap_or_default();
                 note(ui, &tr!(invite_time, prefix, s.remaining), p);
+                #[cfg(windows)]
+                note(ui, tr!(windows_firewall), p);
                 ui.add_space(6.);
                 if action(ui, tr!(cancel_invite), None, Kind::Line, true, p) {
                     self.dismiss();
@@ -715,6 +721,14 @@ impl Window {
         }
         let join = self.panel == Panel::Join;
         let add = self.panel == Panel::Add;
+        #[cfg(target_os = "macos")]
+        if s.role == "idle" && self.input_permission(ui, join, p) {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if s.role == "idle" {
+            self.network_permission(ui, s, p);
+        }
         if join {
             note(ui, tr!(join_help), p);
             ui.add_space(5.);

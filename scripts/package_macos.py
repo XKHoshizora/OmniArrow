@@ -100,11 +100,17 @@ def build(arm, intel, signer):
             # eligible for native full screen. NSStatusItem remains independent.
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
+            "NSAppDataUsageDescription": "Read the selected wallpaper image or its matching video to make one still cover. No windows or audio are captured.",
             "NSLocalNetworkUsageDescription": "Connect to computers on the same network to share a keyboard and mouse. Previews are off by default and require separate approval.",
         }
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         # This prompt belongs to macOS, which selects it before app preferences
         # are available. Include localized resources before sealing the bundle.
+        wallpaper = {
+            "en": info["NSAppDataUsageDescription"],
+            "zh-Hans": "读取当前壁纸图片或对应的视频文件，生成一张静态封面。不会录制窗口或声音。",
+            "ja": "現在の壁紙の画像または対応する動画を読み込み、静止画を1枚作成します。ウインドウや音声は収録しません。",
+        }
         for locale, description in {
             "en": info["NSLocalNetworkUsageDescription"],
             "zh-Hans": "连接同一局域网内的电脑，共享键盘和鼠标。壁纸和屏幕预览默认关闭，需要单独授权。",
@@ -114,6 +120,7 @@ def build(arm, intel, signer):
             folder.mkdir()
             (folder / "InfoPlist.strings").write_bytes(plistlib.dumps({
                 "NSLocalNetworkUsageDescription": description,
+                "NSAppDataUsageDescription": wallpaper[locale],
             }, fmt=plistlib.FMT_BINARY))
             shutil.copyfile(ROOT / "docs" / f"quick-start.{locale}.md", folder / "Getting Started.md")
         shutil.copyfile(ROOT / "web/dist-native/omniarrow.icns", res / "OmniArrow.icns")

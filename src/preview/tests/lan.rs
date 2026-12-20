@@ -103,7 +103,7 @@ fn two_computer_latency() {
     let net = peer.clone();
     let reader = thread::spawn(move || {
         let mut echo = r;
-        let _ = session.run(&io, Some(&net), |e| {
+        let _ = session.run(&io, Some(&net), None, |e| {
             if let Event::Move(x, y) = e {
                 assert_eq!((x, y), (6, if host { 720 } else { 450 }));
                 if !host {

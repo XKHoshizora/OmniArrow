@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
   <a href="#install"><img src="docs/get-linux.svg" alt="Choose a Linux package for x64 or ARM" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2">v0.8.2</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3">v0.8.3</a> ·
   <a href="#install">All downloads</a> ·
   <a href="#pair-two-computers">Quick start</a>
 </p>
@@ -53,6 +53,8 @@ Move through the edge you picked. If you skipped the guide, use **Add device** a
 
 Drag the screens to match your desk. You can move the host, line up several computers or place a laptop just below a monitor. The pointer crosses where two online screens share an edge.
 
+With 0.8.3 on both computers, the receiver shows its position relative to the host. Look for the mouse and keyboard icons to see which computer each one controls.
+
 ![The native app with a Windows PC, a MacBook and a Linux desktop in a row. The keyboard and mouse are both controlling the Mac.](docs/screen-row.png)
 
 [Watch a switch](docs/board-demo.gif) · [Host in the middle](docs/console.en.png) · [Dark theme](docs/desktop-dark.png) · [Layout guide](docs/README.en.md#arrange-your-desk)
@@ -73,19 +75,19 @@ Drag the screens to match your desk. You can move the host, line up several comp
 
 | Platform | Downloads |
 | --- | --- |
-| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64.zip) |
-| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.zip) |
-| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-x64.tar.gz) |
-| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-arm64.tar.gz) |
-| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-armv7hf.tar.gz) |
+| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64.zip) |
+| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.zip) |
+| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-x64.tar.gz) |
+| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-arm64.tar.gz) |
+| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-armv7hf.tar.gz) |
 
-[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
+[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
 
 <details>
 <summary><strong>Installation notes for Windows, macOS and Linux</strong></summary>
 
 - **Windows** · The [installer](docs/windows.md) adds a Start menu entry and can launch the app at sign-in. Both editions use the same profile. Windows may show “Unknown publisher” because the executables lack Authenticode signatures.
-- **macOS** · Drag Omni Arrow to Applications, then launch it from there. Allow Accessibility on each Mac and Input Monitoring on a Mac hosting the keyboard. Both downloads contain the same signed and notarized app for Apple silicon and Intel. [See the installation example](docs/mac-install.png).
+- **macOS** · Drag Omni Arrow to Applications, then launch it there. The app explains which permissions it needs for the role you chose. You can skip previews and share just your keyboard and mouse. Both downloads contain the same signed and notarized app for Apple silicon and Intel. [See the installation example](docs/mac-install.png) · [Mac permissions](docs/quick-start.en.md#when-macos-needs-permission)
 - **Linux** · Use an **X11 desktop**. ARMv7 requires hard float. Check the Debian package architecture with `dpkg --print-architecture`. On other distributions, extract the archive and run `./omniarrow`. Wayland, XWayland alone and headless sessions are unsupported. [Linux requirements](docs/README.en.md#linux-desktop).
 
 </details>

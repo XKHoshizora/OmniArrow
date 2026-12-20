@@ -14,6 +14,12 @@ use std::{
 
 #[cfg(any(target_os = "macos", test))]
 mod dynamic_wallpaper;
+#[cfg(any(target_os = "macos", all(unix, test)))]
+mod wall_access;
+#[cfg(target_os = "macos")]
+pub(crate) use platform::{cancel_wallpaper_request, request_wallpaper, wall_stage};
+#[cfg(target_os = "macos")]
+pub(crate) use wall_access::Stage;
 mod invites;
 pub use invites::{Exchange, Invite};
 #[cfg(target_os = "linux")]
@@ -289,6 +295,8 @@ impl State {
 pub struct Info {
     pub exchange: Exchange,
     pub problem: Option<&'static str>,
+    #[cfg(target_os = "macos")]
+    pub permission: Option<Mode>,
     pub selected: Mode,
     pub grant: Mode,
     pub requested: Mode,
@@ -382,9 +390,29 @@ impl Peer {
         } else {
             None
         };
+        #[cfg(target_os = "macos")]
+        let permission = if s.wanted() && s.local_issue == UNAVAILABLE {
+            match s.grant {
+                Mode::Wallpaper if matches!(wall_stage(), Some(Stage::Explain | Stage::Denied)) => {
+                    Some(s.grant)
+                }
+                Mode::Live if !platform::recording_allowed() => Some(s.grant),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        #[cfg(target_os = "macos")]
+        let problem = match permission {
+            Some(Mode::Wallpaper) => Some(tr!(permit_wall_hint)),
+            Some(Mode::Live) => Some(tr!(check_capture)),
+            _ => problem,
+        };
         Info {
             exchange: s.exchange,
             problem,
+            #[cfg(target_os = "macos")]
+            permission,
             selected: s.selected,
             grant: s.grant,
             requested: if recent(s.last_request, LEASE) {

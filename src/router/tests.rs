@@ -1,3 +1,34 @@
+#[test]
+fn layout_uses_one_slot_yields_to_input_and_excludes_other_peers() {
+    let mut r = desk();
+    let out = Arc::new(Outbox::new(true));
+    r.connect(device("laptop", "left", 1440, 900), out.clone());
+    let legacy = connect(&mut r, "right");
+    r.target("keyboard", "right").unwrap();
+    r.target("mouse", "laptop").unwrap();
+    assert!(matches!(out.packet(), Some(Packet::Input(Event::Move(..)))));
+    let Some(Packet::Board(state)) = out.packet() else {
+        panic!("missing board")
+    };
+    assert_eq!(state.offset, Position { x: -1000, y: 0 });
+    assert_eq!(state.keyboard, Owner::Other);
+    assert_eq!(state.mouse, Owner::Here);
+    assert!(state.split);
+    assert!(!serde_json::to_string(&state).unwrap().contains("right"));
+    assert!(out.buffer.lock().board.is_none());
+    assert!(legacy.buffer.lock().board.is_none());
+    for (x, y) in [(0, 0), (999, -999), (i32::MIN, 0), (0, i32::MAX)] {
+        assert!(!Position { x, y }.valid_offset());
+    }
+    assert!(
+        Position {
+            x: -2_000_000,
+            y: 0
+        }
+        .valid_offset()
+    );
+}
+
 use super::*;
 #[test]
 fn preview_chunks_yield_to_keyboard_and_mouse() {

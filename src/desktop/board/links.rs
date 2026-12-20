@@ -63,15 +63,21 @@ pub(super) fn layout(area: Rect) -> Layout {
     }
 }
 
-pub(super) fn receiver(area: Rect) -> [Rect; 2] {
-    let gap = (area.width() * 0.09).clamp(32., 64.);
-    let w = ((area.width() - gap - 16.) * 0.5)
-        .min((area.height() - 32.) * 1.6)
-        .min(296.);
+pub(super) fn receiver(area: Rect, offset: Option<crate::layout::Position>) -> [Rect; 2] {
+    // Preserve the host's axes and its partial edge alignment. A peer at the
+    // far end of a chain gets a compact view of those two machines only.
+    let delta = offset.map_or(vec2(1., 0.), |p| vec2(p.x as f32, p.y as f32));
+    let unit = delta / delta.x.abs().max(delta.y.abs()).max(1.);
+    let gap = vec2(
+        (area.width() * 0.09).clamp(32., 64.),
+        (area.height() * 0.12).clamp(36., 64.),
+    );
+    let w = ((area.width() - gap.x * unit.x.abs() - 16.) / (1. + unit.x.abs()))
+        .min((area.height() - gap.y * unit.y.abs() - 32.) * 1.6 / (1. + unit.y.abs()))
+        .clamp(1., 296.);
+    let size = vec2(w, w * 0.625);
     let mid = area.center() - vec2(0., 8.);
-    [-1., 1.].map(|sign| {
-        Rect::from_center_size(mid + vec2(sign * (w + gap) * 0.5, 0.), vec2(w, w * 0.625))
-    })
+    [-1., 1.].map(|sign| Rect::from_center_size(mid + unit * (size + gap) * (sign * 0.5), size))
 }
 
 fn foot(r: Rect, os: &str) -> f32 {
@@ -159,6 +165,7 @@ pub(super) struct Links<'a> {
 }
 
 impl Links<'_> {
+    #[cfg(test)]
     pub fn draw(&self, a: Pos2, b: Pos2, peer: &Device, s: &Snapshot) {
         self.between(a, b, &s.local, peer, s)
     }
@@ -172,7 +179,7 @@ impl Links<'_> {
         let online = s.ready
             && ((peer.online && (source.id == LOCAL || source.online)) || s.role == "receiver");
         let inputs_on = |id: &str| {
-            if s.role == "receiver" {
+            if s.role == "receiver" && s.receiver_offset.is_none() {
                 return 0;
             }
             u8::from(s.focus.mouse == id) | (u8::from(s.focus.keyboard == id) << 1)
@@ -281,13 +288,30 @@ mod tests {
                         assert!((a.distance(slot.add) - radius) <= 92.1);
                     }
                 }
-                let [host, own] = receiver(area);
+                let [host, own] = receiver(area, None);
                 assert!(!host.intersects(own) && host.width() <= 296.);
                 for display in [host, own] {
                     assert!(area.contains_rect(display.expand(7.9)));
                     assert!(display.bottom() + 15. <= area.bottom());
                 }
                 assert!((32.0..=64.1).contains(&(own.left() - host.right())));
+                for (x, y) in [
+                    (-1000, 240),
+                    (1000, -640),
+                    (0, -1000),
+                    (120, 1000),
+                    (-3000, -4000),
+                ] {
+                    let [host, own] = receiver(area, Some(crate::layout::Position { x, y }));
+                    assert!(!host.expand(8.).intersects(own));
+                    for display in [host, own] {
+                        assert!(area.contains_rect(display.expand(7.9)));
+                        assert!(display.bottom() + 15. <= area.bottom());
+                    }
+                    let shift = own.center() - host.center();
+                    assert_eq!(shift.x.total_cmp(&0.), x.cmp(&0));
+                    assert_eq!(shift.y.total_cmp(&0.), y.cmp(&0));
+                }
             }
         }
     }

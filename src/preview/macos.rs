@@ -31,7 +31,6 @@ unsafe extern "C" {
     fn CGDisplayIsAsleep(id: u32) -> u32;
     fn CGSessionCopyCurrentDictionary() -> Ref;
     fn CGPreflightScreenCaptureAccess() -> bool;
-    fn CGRequestScreenCaptureAccess() -> bool;
     fn CGDisplayCreateImage(id: u32) -> Ref;
     fn CGColorSpaceCreateDeviceRGB() -> Ref;
     fn CGBitmapContextCreate(
@@ -222,6 +221,18 @@ fn desktop_path() -> Option<String> {
 }
 
 static VIDEO_POSTER: AtomicBool = AtomicBool::new(false);
+static ACCESS: Mutex<wall_access::Gate> = Mutex::new(wall_access::Gate::new());
+
+pub(crate) fn wall_stage() -> Option<wall_access::Stage> {
+    ACCESS.lock().stage()
+}
+
+pub(crate) fn request_wallpaper() {
+    ACCESS.lock().request();
+}
+pub(crate) fn cancel_wallpaper_request() {
+    ACCESS.lock().cancel();
+}
 pub(super) fn using_cover() -> bool {
     VIDEO_POSTER.load(Ordering::Relaxed)
 }
@@ -231,25 +242,53 @@ fn background() -> Option<Frame> {
     let path = desktop_path()?;
     let home = std::env::home_dir()?;
     let poster = Path::new(&path);
-    if dynamic_wallpaper::managed(&home, poster) {
-        if !dynamic_wallpaper::regular_under(&home, poster) {
-            return None;
+    let read = ACCESS.lock().begin(&home, poster)?;
+    // Opening exactly this file lets macOS display its usual prompt. The
+    // access gate above runs before even metadata queries on app containers.
+    let result = read_wallpaper(&home, poster, &path);
+    use wall_access::Stage;
+    let status = match &result {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Stage::Denied,
+        Ok(Some(_)) => Stage::Allowed,
+        _ => Stage::NoCover,
+    };
+    ACCESS.lock().finish(read, status);
+    let frame = result.ok()??;
+    (desktop_path()? == path).then_some(frame)
+}
+
+fn read_wallpaper(home: &Path, poster: &Path, path: &str) -> std::io::Result<Option<Frame>> {
+    if dynamic_wallpaper::managed(home, poster) {
+        if !dynamic_wallpaper::regular_under(home, poster)? {
+            return Ok(None);
         }
+        std::fs::File::open(poster)?;
         let bundle = NSString::from_str(dynamic_wallpaper::BUNDLE);
         let running =
             !NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle).is_empty();
         let frame = if running {
-            dynamic_wallpaper::movie(&home, poster).and_then(|movie| movie_poster(&movie))
+            match dynamic_wallpaper::movie(home, poster) {
+                Ok(Some(movie)) => {
+                    std::fs::File::open(&movie)?;
+                    movie_poster(&movie)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Err(e),
+                _ => None,
+            }
         } else {
             None
         };
         // Never fall back to a screenshot or to an unrelated item in the library.
         let from_movie = frame.is_some();
-        let frame = frame.or_else(|| still(&path).filter(dynamic_wallpaper::has_content))?;
+        let frame = frame.or_else(|| still(path).filter(dynamic_wallpaper::has_content));
         VIDEO_POSTER.store(from_movie, Ordering::Relaxed);
-        return (desktop_path()? == path).then_some(frame);
+        return Ok(frame);
     }
-    still(&path)
+    if !poster.metadata()?.is_file() {
+        return Ok(None);
+    }
+    std::fs::File::open(poster)?;
+    Ok(still(path))
 }
 
 fn still(path: &str) -> Option<Frame> {
@@ -274,12 +313,13 @@ fn still(path: &str) -> Option<Frame> {
     }
 }
 
+pub(super) fn recording_allowed() -> bool {
+    // SAFETY: preflight only, no permission prompt or capture.
+    unsafe { CGPreflightScreenCaptureAccess() }
+}
+
 fn screen() -> Option<Frame> {
-    static REQUEST: Once = Once::new();
-    if !unsafe { CGPreflightScreenCaptureAccess() } {
-        REQUEST.call_once(|| unsafe {
-            CGRequestScreenCaptureAccess();
-        });
+    if !recording_allowed() {
         return None;
     }
     static LOAD: Once = Once::new();

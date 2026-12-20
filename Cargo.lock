@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "omniarrow"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "aws-lc-rs",

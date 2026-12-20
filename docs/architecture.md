@@ -25,6 +25,10 @@ A single process owns its profile. [Language selection](../src/i18n.rs) follows 
 
 ## Focus and coordinates
 
+Since 0.8.3, the encrypted introduction advertises an optional `board: 1` capability. After pairing, the host publishes the receiver's offset from the host in layout units, a mouse owner, a keyboard owner, the pin state and the follow policy. Owners are relative to the recipient (host, this receiver or another device). The packet carries no other peer names, IDs or positions. The receiver renders this as a read-only view. It neither changes its own saved layout nor sends these packets back.
+
+The writer coalesces pending updates into one slot behind queued input. A receiver checks the sender's role, capability and offset bounds before updating session state. A new connection starts with no received layout. Peers without that capability keep the existing input protocol and show a layout-unavailable hint on a new receiver.
+
 `src/router.rs` makes the routing decisions. It owns two destinations, a temporary keyboard pin, the last text-like keydown time and held input owners. The follow policy is a saved preference. The pin and destinations last only for the session.
 
 | Policy | On successful crossing | On left press with no other input held |
@@ -58,6 +62,8 @@ A socket writer drains a 256-event queue. The first pointer position across a se
 The receiver releases held input before retrying an authenticated transport failure. Backoff runs from one second to twenty seconds. An encrypted one-byte host notification (3) distinguishes a deliberate stop from a broken connection. Stop cancels the local retry and startup target. Optional desktop startup restoration uses the last verified role and address. The headless maintenance console does not restore sessions or previews.
 
 ## Optional thumbnails
+
+The Mac permission guide separates input, local network, wallpaper file access and screen recording. A foreground confirmation temporarily pauses incoming controls. For a wallpaper in a protected location, the sender checks the location before querying file metadata. A local request applies to the current source and expires if the read has not started within five seconds. Dismissal cancels a queued request. A denial stops further reads of that source until another local action. Failed cover generation leaves the built-in artwork in place. The live view requires a separate grant. Accessibility and Input Monitoring are checked according to the role, independently of preview permissions.
 
 Both devices must advertise preview and invitation support during introduction. The native UI binds an explicit grant to the current in-memory peer, connection number and mode. Connections start without a grant or subscription unless a saved bilateral choice is revalidated. A remote request can update interest only. The receiving desktop pauses Omni Arrow input during local confirmation. Local-only previews have no outgoing socket. The browser console advertises no preview capability.
 

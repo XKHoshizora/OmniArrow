@@ -47,6 +47,67 @@ impl Window {
                 y + 109.,
                 Stroke::new(1.0_f32, p.border),
             );
+            if s.ready
+                && s.receiver_offset.is_some()
+                && let Some(host) = &s.controller
+            {
+                let owner = |id: &str| {
+                    if id == LOCAL {
+                        tr!(local)
+                    } else if id == host.id {
+                        host.name.as_str()
+                    } else {
+                        tr!(other_device)
+                    }
+                };
+                for (glyph, description, value) in [
+                    (Glyph::Mouse, tr!(mouse), owner(&s.focus.mouse)),
+                    (Glyph::Keyboard, tr!(keyboard), owner(&s.focus.keyboard)),
+                    (
+                        Glyph::Sync,
+                        tr!(receiver_mode),
+                        if s.focus.split {
+                            tr!(keyboard_pinned)
+                        } else {
+                            match s.mode {
+                                Follow::Smart => tr!(smart),
+                                Follow::Click => tr!(click),
+                                Follow::Always => tr!(always),
+                            }
+                        },
+                    ),
+                ] {
+                    let at = pos2(left + 10., y + 140.);
+                    icon(&canvas, glyph, at, 17., p.muted);
+                    let title = text(
+                        &canvas,
+                        at + vec2(19., 0.),
+                        Align2::LEFT_CENTER,
+                        description,
+                        14.,
+                        false,
+                        p.muted,
+                    );
+                    let room = (left + width - title.right() - 10.).max(48.);
+                    let value_rect = text(
+                        &canvas,
+                        pos2(left + width, at.y),
+                        Align2::RIGHT_CENTER,
+                        fit(&canvas, value, font(14., true), room),
+                        14.,
+                        true,
+                        p.ink,
+                    );
+                    ui.interact(
+                        value_rect,
+                        ui.id().with(("receiver-owner", description)),
+                        Sense::hover(),
+                    )
+                    .on_hover_text(value);
+                    y += 39.;
+                }
+                y += 13.;
+            }
             let msg = if s.ready {
                 tr!(receiver_info)
             } else {

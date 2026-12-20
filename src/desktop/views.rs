@@ -17,11 +17,20 @@ impl Window {
         if self.panel.confirmation() && hidden {
             self.dismiss()
         }
+        #[cfg(target_os = "macos")]
+        let managing = matches!(self.panel, Panel::Permission(..));
+        #[cfg(not(target_os = "macos"))]
+        let managing = false;
         let show = !hidden
-            && matches!(
-                self.panel,
-                Panel::Main | Panel::Views | Panel::Peer(_) | Panel::Device(_) | Panel::Target(_)
-            );
+            && (managing
+                || matches!(
+                    self.panel,
+                    Panel::Main
+                        | Panel::Views
+                        | Panel::Peer(_)
+                        | Panel::Device(_)
+                        | Panel::Target(_)
+                ));
         let peers = self.app.previews.all();
         self.requested_views.retain(|session, (expected, auto)| {
             let Some(peer) = peers.iter().find(|peer| peer.session == *session) else {
@@ -82,6 +91,8 @@ impl Window {
     }
 
     pub(super) fn end_confirmation(&mut self) {
+        #[cfg(target_os = "macos")]
+        crate::preview::cancel_wallpaper_request();
         self.app.previews.confirming.store(false, Ordering::Release);
     }
     pub(super) fn begin_confirmation(&mut self, page: Panel) {
@@ -97,7 +108,7 @@ impl Window {
             self.error = e.to_string();
         }
     }
-    fn view_peer(&self, session: u64) -> Option<Arc<Peer>> {
+    pub(super) fn view_peer(&self, session: u64) -> Option<Arc<Peer>> {
         self.app
             .previews
             .all()
@@ -228,6 +239,10 @@ impl Window {
             _ => tr!(allow_wall),
         };
         if action(ui, confirm, Some(Glyph::Check), Kind::Solid, ready, p) {
+            #[cfg(target_os = "macos")]
+            if mode == Mode::Live {
+                permissions::request_screen_if_needed();
+            }
             if local {
                 peer.select(mode);
                 peer.allow(mode);
@@ -325,6 +340,10 @@ impl Window {
             },
             p,
         );
+        #[cfg(target_os = "macos")]
+        if let Some(mode) = me.info().permission {
+            self.permission_link(ui, me.session, mode, p);
+        }
         if selected != Mode::Static
             && let Some((_, image, _)) = self.pictures.get(&me.device.id)
         {
@@ -438,6 +457,10 @@ impl Window {
                 }
                 if i.grant != Mode::Static {
                     note(ui, &tr!(my_preview, i.sending), p);
+                }
+                #[cfg(target_os = "macos")]
+                if let Some(mode) = i.permission {
+                    self.permission_link(ui, session, mode, p);
                 }
                 if action(ui, tr!(end_view), Some(Glyph::Stop), Kind::Danger, true, p) {
                     self.stop_view(&peer, v);

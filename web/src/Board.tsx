@@ -36,6 +36,41 @@ function step(p: Point, side: Side) {
   }
 }
 
+export function ReceiverBoard({ s }: { s: Status }) {
+  const offset = s.receiver_offset
+  if (!s.controller || !offset) return null
+  const span = Math.max(unit, Math.abs(offset.x), Math.abs(offset.y))
+  const dx = (25 * offset.x) / span
+  const dy = (25 * offset.y) / span
+  return (
+    <div className="board receiver-board" aria-label={t('board_area')}>
+      <svg className="links" aria-hidden>
+        <line
+          x1={50 - dx + '%'}
+          y1={50 - dy + '%'}
+          x2={50 + dx + '%'}
+          y2={50 + dy + '%'}
+          className={adjacent({ x: 0, y: 0 }, offset) ? 'live' : ''}
+        />
+      </svg>
+      {[s.controller, s.local].map((d, index) => {
+        const sign = index ? 1 : -1
+        return (
+          <div
+            key={d.id}
+            className="slot"
+            style={{ left: 50 + sign * dx + '%', top: 50 + sign * dy + '%' }}
+          >
+            <div className={index ? 'screen local' : 'screen peer'}>
+              <Display d={d} s={s} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function Display({ d, s }: { d: Device; s: Status }) {
   const local = d.id === 'local'
   const Icon = d.os === 'macOS' ? Laptop : Monitor

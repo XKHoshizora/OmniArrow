@@ -126,6 +126,83 @@ pub(crate) fn router(a: &App) -> Shared {
 }
 
 #[test]
+fn host_layout_and_owners_follow_drag_click_pin_and_rejoin() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let (h, _) = make(dir.path(), "Desk", "Windows", 3440, 1440);
+    let (m, events) = make(dir.path(), "Notebook", "macOS", 1440, 900);
+    let id = pair(&h, &m, "left");
+    let controller = m.snapshot().controller.unwrap().id;
+    let left = Position { x: -1000, y: 0 };
+    wait_for(|| m.snapshot().receiver_offset == Some(left));
+    assert_eq!(m.snapshot().focus.keyboard, controller);
+    let r = router(&h);
+    for (mode, follows) in [
+        (Follow::Smart, false),
+        (Follow::Click, false),
+        (Follow::Always, true),
+    ] {
+        do_it(&h, json!({"action":"mode","mode":mode}));
+        wait_for(|| m.snapshot().mode == mode);
+        {
+            let mut router = r.lock();
+            router.input(Event::Key(30, true));
+            router.input(Event::Key(30, false));
+            assert!(router.motion(0, 720, -12, 0));
+        }
+        wait_for(|| {
+            let focus = m.snapshot().focus;
+            focus.mouse == LOCAL && (focus.keyboard == LOCAL) == follows
+        });
+        events.lock().clear();
+        {
+            let mut router = r.lock();
+            for e in [
+                Event::Button(1, true),
+                Event::Button(1, false),
+                Event::Key(18, true),
+                Event::Key(18, false),
+            ] {
+                assert!(router.input(e));
+            }
+        }
+        wait_for(|| {
+            m.snapshot().focus.keyboard == LOCAL
+                && events
+                    .lock()
+                    .ends_with(&[Event::Key(18, true), Event::Key(18, false)])
+        });
+        do_it(&h, json!({"action":"target","which":"keyboard","id":LOCAL}));
+        wait_for(|| {
+            let focus = m.snapshot().focus;
+            focus.mouse == LOCAL && focus.keyboard == controller && focus.split
+        });
+        do_it(&h, json!({"action":"home"}));
+        wait_for(|| m.snapshot().focus.mouse == controller && !m.snapshot().focus.split);
+        r.lock().poll();
+    }
+    for (x, y) in [(1000, 0), (0, -1000), (0, 1000), (-1000, 320)] {
+        let point = Position { x, y };
+        do_it(&h, json!({"action":"layout","id":id,"position":point}));
+        wait_for(|| m.snapshot().receiver_offset == Some(point));
+    }
+    do_it(
+        &h,
+        json!({"action":"layout","id":LOCAL,"position":{"x":0,"y":320}}),
+    );
+    wait_for(|| m.snapshot().receiver_offset == Some(left));
+    m.stop();
+    wait_for(|| !r.lock().online(&id));
+    assert_eq!(m.snapshot().receiver_offset, None);
+    do_it(&h, json!({"action":"layout","id":id,"side":"down"}));
+    join(&m);
+    wait_for(|| m.snapshot().receiver_offset == Some(Position { x: 0, y: 1000 }));
+    assert_eq!(m.snapshot().positions.len(), 1);
+    h.stop();
+    m.stop();
+}
+
+#[test]
 fn three_devices_pin_rejoin_forget_and_disconnect() {
     let _guard = SERIAL.lock();
     let dir = tempdir().unwrap();

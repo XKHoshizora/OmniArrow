@@ -21,6 +21,41 @@ pub enum Follow {
     Always,
 }
 
+/// A receiver sees only its own position relative to the host. No identifiers,
+/// names or positions of other connected machines cross the link.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Owner {
+    Host,
+    Here,
+    Other,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Board {
+    pub offset: Position,
+    mouse: Owner,
+    keyboard: Owner,
+    split: bool,
+    pub mode: Follow,
+}
+
+impl Board {
+    pub fn focus(self, host: &str) -> Focus {
+        let local_id = |owner| match owner {
+            Owner::Here => LOCAL.to_owned(),
+            Owner::Host => host.to_owned(),
+            Owner::Other => String::new(),
+        };
+        Focus {
+            mouse: local_id(self.mouse),
+            keyboard: local_id(self.keyboard),
+            split: self.split,
+        }
+    }
+}
+
 // This window is sampled exactly once per crossing. There is no delayed
 // transfer: a pause in typing cannot move a subsequent key to another screen.
 const TYPING_WINDOW: Duration = Duration::from_millis(900);
@@ -84,11 +119,14 @@ pub enum Event {
     Ping,
 }
 impl Event {
+    pub fn valid_key(k: u16) -> bool {
+        matches!(k,1..=83|86..=88|96..=111|119|125..=127)
+    }
     pub fn valid(self, d: &Device) -> bool {
         match self {
             Self::Move(x, y) => (0..d.w).contains(&x) && (0..d.h).contains(&y),
             Self::Button(k, _) => matches!(k, 1..=3),
-            Self::Key(k, _) => matches!(k,1..=83|86..=88|96..=111|119|125..=127),
+            Self::Key(k, _) => Self::valid_key(k),
             Self::Wheel(x, y) => x.unsigned_abs() <= 32 && y.unsigned_abs() <= 32,
             _ => true,
         }
@@ -100,6 +138,7 @@ impl Event {
 #[derive(Default)]
 struct Buffer {
     events: VecDeque<Event>,
+    board: Option<Board>,
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
     merge_motion: bool,
@@ -108,14 +147,32 @@ struct Buffer {
 }
 #[derive(Default)]
 pub struct Outbox {
+    send_board: bool,
     buffer: Mutex<Buffer>,
     ready: Condvar,
 }
 pub enum Packet {
     Input(Event),
+    Board(Board),
     Picture(Vec<u8>),
 }
 impl Outbox {
+    pub fn new(send_board: bool) -> Self {
+        Self {
+            send_board,
+            ..Self::default()
+        }
+    }
+
+    // Replace stale layout changes. Serialization happens on the writer
+    // thread, never in a native input callback.
+    fn publish(&self, board: Board) {
+        let mut b = self.buffer.lock();
+        if !b.closed {
+            b.board = Some(board);
+            self.ready.notify_one();
+        }
+    }
     // Send a distinct, authenticated end-of-session marker. A transport
     // failure before delivery is still an unplanned interruption.
     fn finish(&self) {
@@ -195,6 +252,7 @@ impl Outbox {
         let mut b = self.buffer.lock();
         b.closed = true;
         b.events.clear();
+        b.board = None;
         b.pictures.clear();
         b.view_commands.clear();
         self.ready.notify_all();
@@ -203,12 +261,18 @@ impl Outbox {
     pub fn next(&self) -> Option<Event> {
         match self.packet()? {
             Packet::Input(event) => Some(event),
+            Packet::Board(_) => panic!("unexpected board"),
             Packet::Picture(_) => panic!("unexpected thumbnail"),
         }
     }
     pub fn packet(&self) -> Option<Packet> {
         let mut b = self.buffer.lock();
-        if b.events.is_empty() && b.pictures.is_empty() && b.view_commands.is_empty() && !b.closed {
+        if b.events.is_empty()
+            && b.board.is_none()
+            && b.pictures.is_empty()
+            && b.view_commands.is_empty()
+            && !b.closed
+        {
             self.ready.wait_for(&mut b, Duration::from_millis(700));
         }
         if std::mem::take(&mut b.goodbye) {
@@ -217,6 +281,8 @@ impl Outbox {
             None
         } else if let Some(e) = b.events.pop_front() {
             Some(Packet::Input(e))
+        } else if let Some(board) = b.board.take() {
+            Some(Packet::Board(board))
         } else if let Some(data) = b.view_commands.pop_front() {
             Some(Packet::Picture(data))
         } else {
@@ -290,6 +356,33 @@ impl Router {
             .entry(d.id.clone())
             .or_insert_with(|| home.step(&d.side));
         self.peers.insert(d.id.clone(), (d, out));
+        self.publish_board();
+    }
+    fn publish_board(&self) {
+        let home = self.positions[LOCAL];
+        for (id, (_, out)) in &self.peers {
+            if !out.send_board {
+                continue;
+            }
+            let Some(pos) = self.positions.get(id) else {
+                continue;
+            };
+            let owner = |target: &str| match target {
+                LOCAL => Owner::Host,
+                t if t == id => Owner::Here,
+                _ => Owner::Other,
+            };
+            out.publish(Board {
+                offset: Position {
+                    x: pos.x - home.x,
+                    y: pos.y - home.y,
+                },
+                mouse: owner(&self.focus.mouse),
+                keyboard: owner(&self.focus.keyboard),
+                split: self.focus.split,
+                mode: self.policy,
+            });
+        }
     }
     pub fn online(&self, id: &str) -> bool {
         self.peers.contains_key(id)
@@ -311,6 +404,7 @@ impl Router {
     }
     pub fn positions(&mut self, positions: Positions) {
         self.positions = positions;
+        self.publish_board();
     }
     pub fn poll(&mut self) -> (bool, bool, Option<Point>) {
         (
@@ -345,7 +439,8 @@ impl Router {
         self.last_typing = None;
         self.focus.split = false;
         self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
-        self.set_keys(LOCAL)
+        self.set_keys(LOCAL);
+        self.publish_board()
     }
     pub fn follow(&mut self, policy: Follow) {
         if policy == self.policy {
@@ -357,6 +452,7 @@ impl Router {
         if !self.focus.split && policy == Follow::Always {
             self.set_keys(&self.focus.mouse.clone());
         }
+        self.publish_board();
     }
     pub fn note_typing(&mut self, key: u16) {
         if self.policy == Follow::Smart
@@ -376,6 +472,7 @@ impl Router {
         if !on {
             self.set_keys(&self.focus.mouse.clone())
         }
+        self.publish_board();
     }
     pub fn target(&mut self, which: &str, id: &str) -> Result<()> {
         ensure!(id == LOCAL || self.online(id), tr!(not_online));
@@ -406,6 +503,7 @@ impl Router {
             }
         }
         self.focus.keyboard = id.into();
+        self.publish_board();
     }
     fn set_mouse(&mut self, id: &str, at: Point) {
         if self.focus.mouse == id {
@@ -447,6 +545,7 @@ impl Router {
         if follow {
             self.set_keys(id)
         }
+        self.publish_board();
     }
     // OS callbacks give absolute desktop coordinates at home, deltas while away.
     pub fn motion(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> bool {

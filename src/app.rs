@@ -88,6 +88,7 @@ pub struct Snapshot {
     pub remaining: u64,
     pub pair: Option<Pending>,
     pub controller: Option<Device>,
+    pub receiver_offset: Option<Position>,
 }
 
 pub struct App {
@@ -127,6 +128,7 @@ struct Live {
     ip: Ipv4Addr,
     me: Device,
     router: Shared,
+    received: Mutex<Option<Board>>,
     stopped: AtomicBool,
     streams: Mutex<Vec<Weak<TcpStream>>>,
 }
@@ -276,6 +278,7 @@ impl App {
             remaining: 0,
             pair: None,
             controller: None,
+            receiver_offset: None,
         };
         if let Some(r) = &i.run {
             s.role = if r.live.host { "host" } else { "receiver" };
@@ -300,6 +303,13 @@ impl App {
             });
             let router = r.live.router.lock();
             s.focus = router.focus.clone();
+            if let Some(controller) = &s.controller
+                && let Some(board) = *r.live.received.lock()
+            {
+                s.receiver_offset = Some(board.offset);
+                s.focus = board.focus(&controller.id);
+                s.mode = board.mode;
+            }
             for d in &mut s.devices {
                 d.online = router.online(&d.id)
             }
@@ -452,6 +462,7 @@ impl App {
                         ip,
                         me: i.local.clone(),
                         router: Arc::new(Mutex::new(Router::new(i.local.clone()))),
+                        received: Mutex::new(None),
                         stopped: AtomicBool::new(false),
                         streams: Mutex::new(Vec::new()),
                     });
@@ -590,7 +601,7 @@ impl App {
         let mut s = Session::hello(socket, &key, true)?;
         let out = self.authorize(l, &mut s)?;
         let view = self.open_view(l, &s, &out);
-        let result = s.run(&out, view.as_deref(), |_| bail!(tr!(reverse_input)));
+        let result = s.run(&out, view.as_deref(), None, |_| bail!(tr!(reverse_input)));
         self.previews.disconnect(view);
         l.router.lock().disconnect(&s.peer.id);
         result
@@ -608,7 +619,7 @@ impl App {
         let out = self.authorize(l, &mut s)?;
         let mut receiver = Receiver::new(d, &l.me);
         let view = self.open_view(l, &s, &out);
-        let result = s.run(&out, view.as_deref(), |e| {
+        let result = s.run(&out, view.as_deref(), Some(&l.received), |e| {
             ensure!(!l.stopped(), tr!(disconnected));
             if self.previews.confirming.load(Ordering::Acquire) {
                 return receiver.release_held();
@@ -684,7 +695,7 @@ impl App {
             !l.stopped() && answer.load(Ordering::Acquire) == link::YES,
             tr!(pair_cancelled)
         );
-        let out = Arc::new(Outbox::default());
+        let out = Arc::new(Outbox::new(l.host && s.sync_board));
         let mut cfg = i.cfg.clone();
         // Check again after confirmation, under the same lock as persistence.
         let pinned = cfg.matches_signature(id, &s.signature_pin)?;
@@ -736,6 +747,7 @@ impl App {
                 self.commit(&mut i, cfg)?;
             }
             let r = i.run.as_mut().unwrap();
+            *l.received.lock() = None;
             r.controller = Some(s.peer.clone());
             r.reconnecting = false;
             r.ready = true;

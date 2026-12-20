@@ -73,8 +73,10 @@ def inspect_archive(archive):
             folder = root + f"Resources/{locale}.lproj/"
             strings = plistlib.loads(z.read(folder + "InfoPlist.strings"))
             require(bool(strings.get("NSLocalNetworkUsageDescription"))
+                    and bool(strings.get("NSAppDataUsageDescription"))
+                    and bool(info.get("NSAppDataUsageDescription"))
                     and b"Omni Arrow" in z.read(folder + "Getting Started.md"),
-                    "缺少局域网权限说明或引导文档。")
+                    "缺少局域网、壁纸文件权限说明或引导文档。")
         require(info.get("CFBundleIdentifier") == BUNDLE_ID
                 and info.get("CFBundleExecutable") == EXE
                 and info.get("CFBundlePackageType") == "APPL"

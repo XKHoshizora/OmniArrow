@@ -124,30 +124,50 @@ const EXTENDED: &[(u16, u16)] = &[
     (0x5d, 127),
 ];
 
+fn physical_key(data: &KBDLLHOOKSTRUCT) -> Option<u16> {
+    if data.flags & LLKHF_INJECTED != 0 || data.vkCode == u32::from(VK_PACKET) {
+        return None;
+    }
+    if data.vkCode == u32::from(VK_PAUSE) {
+        return Some(119);
+    }
+    fn translate(scan: u32, extended: bool) -> Option<u16> {
+        let key = match scan {
+            1..=0x7f => scan as u16,
+            0xe001..=0xe07f => (scan & 0xff) as u16,
+            _ => return None,
+        };
+        if (extended || scan > 0xff) && key != 69 {
+            return EXTENDED.iter().find(|(s, _)| *s == key).map(|v| v.1);
+        }
+        Event::valid_key(key).then_some(key)
+    }
+    translate(data.scanCode, data.flags & LLKHF_EXTENDED != 0).or_else(|| {
+        // Some keyboard drivers report a virtual key with no usable scan
+        // code. Use the system's physical mapping, never a character/IME
+        // conversion. Preserve E0 so navigation cannot become a keypad key.
+        // SAFETY: MapVirtualKeyW takes integers and borrows no memory.
+        let mapped = unsafe { MapVirtualKeyW(data.vkCode, MAPVK_VK_TO_VSC_EX) };
+        translate(mapped, data.flags & LLKHF_EXTENDED != 0)
+    })
+}
+
 unsafe extern "system" fn key_hook(n: i32, w: usize, l: isize) -> isize {
     if n == 0 && l != 0 {
         // SAFETY: HC_ACTION on WH_KEYBOARD_LL guarantees this payload for this call.
         let data = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
         if data.flags & LLKHF_INJECTED == 0 {
-            let mut k = data.scanCode as u16;
-            if data.vkCode == VK_PAUSE as u32 {
-                k = 119
-            } else if data.flags & LLKHF_EXTENDED != 0 && k != 69 {
-                k = EXTENDED
-                    .iter()
-                    .find(|(scan, _)| *scan == k)
-                    .map_or(0, |v| v.1);
-            }
+            let key = physical_key(data);
             let block = CURRENT.with(|slot| {
                 let Ok(s) = slot.try_borrow() else {
                     return false;
                 };
                 let Some(c) = s.as_ref() else { return false };
                 let mut r = c.r.lock();
-                if k == 0 {
-                    r.focus.keyboard != LOCAL
-                } else {
+                if let Some(k) = key {
                     r.input(Event::Key(k, data.flags & LLKHF_UP == 0))
+                } else {
+                    r.focus.keyboard != LOCAL
                 }
             });
             if block {
@@ -381,6 +401,30 @@ impl Desktop for Win {
         }
         Ok(())
     }
+}
+
+#[test]
+fn hardware_mapping_accepts_missing_and_prefixed_scans_without_accepting_injected_events() {
+    let map = |vk, scan, flags| {
+        physical_key(&KBDLLHOOKSTRUCT {
+            vkCode: u32::from(vk),
+            scanCode: scan,
+            flags,
+            ..Default::default()
+        })
+    };
+    assert_eq!(map(VK_A, 30, 0), Some(30));
+    assert!(map(VK_A, 0, 0).is_some());
+    assert_eq!(map(VK_SPACE, 0, 0), Some(57));
+    assert_eq!(map(VK_SPACE, 0, LLKHF_UP), Some(57));
+    assert_eq!(map(VK_LEFT, 0xe04b, 0), Some(105));
+    assert_eq!(map(VK_LEFT, 0, LLKHF_EXTENDED), Some(105));
+    assert_eq!(map(VK_RETURN, 0, LLKHF_EXTENDED), Some(96));
+    assert_eq!(map(VK_RETURN, 0, 0), Some(28));
+    assert_eq!(map(VK_LCONTROL, 0x1d, 0), Some(29));
+    assert_eq!(map(VK_RCONTROL, 0x1d, LLKHF_EXTENDED), Some(97));
+    assert_eq!(map(VK_PACKET, 30, 0), None);
+    assert_eq!(map(VK_A, 30, LLKHF_INJECTED), None);
 }
 
 #[test]

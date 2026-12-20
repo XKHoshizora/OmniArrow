@@ -85,7 +85,7 @@ def check(exe, choice):
     with tempfile.TemporaryDirectory(prefix="oa-window-") as cfg:
         pref = Path(cfg) / "window-v1.json"
         if choice != "ask":
-            pref.write_text(json.dumps({"close": choice}), encoding="utf-8")
+            pref.write_text(json.dumps({"close": choice, "auto_check": False}), encoding="utf-8")
         cmd = [exe, "--config-dir", cfg]
         proc = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
@@ -111,6 +111,14 @@ def check(exe, choice):
             time.sleep(0.7)
             assert visible_window() == window
             check_window_icons(api, window)
+            if choice == "ask":
+                # A fresh profile records the daily check before the first close.
+                # Verify that default and keep the close action independently observable.
+                wait(pref.is_file, "First launch did not record the update check")
+                initial = json.loads(pref.read_text(encoding="utf-8"))
+                assert initial["close"] == "ask" and initial["auto_check"] is True
+                assert initial["last_check"] > 0
+            before = pref.read_bytes()
             assert api.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE, only our test PID
             if choice == "quit":
                 assert proc.wait(timeout=8) == 0
@@ -124,7 +132,8 @@ def check(exe, choice):
                 assert visible_window() == window
             else:
                 time.sleep(1)
-                assert visible_window() == window and not pref.exists()
+                assert visible_window() == window, "Ask must keep the window open"
+            assert pref.read_bytes() == before, "Closing unexpectedly changed preferences"
             print("Windows WM_CLOSE", choice, "OK", flush=True)
         finally:
             # Only ever terminate our isolated, idle test process.
