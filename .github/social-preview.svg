@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-labelledby="title detail">
+  <title id="title">Omni Arrow — One keyboard and mouse for multiple computers.</title>
+  <desc id="detail">A pointer crosses a Linux monitor, a Windows monitor and a Mac laptop above a single keyboard and mouse.</desc>
+  <!-- The cursor is from web/public/cursor.svg. The three desktops follow docs/desk-still.svg. -->
+  <!-- Export at 1x using Segoe UI Semibold and @resvg/resvg-js from web/.
+       Upload the PNG in the repository's Social preview settings after changing it. -->
+  <defs>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#ffffff"/><stop offset="1" stop-color="#edf3ff"/>
+    </linearGradient>
+    <pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse" x="3" y="8">
+      <circle cx="13" cy="13" r="1.65" fill="#c4d5f4"/>
+    </pattern>
+    <linearGradient id="fade" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".34" stop-color="white" stop-opacity=".28"/>
+      <stop offset=".65" stop-color="white" stop-opacity=".82"/>
+      <stop offset="1" stop-color="white" stop-opacity=".63"/>
+    </linearGradient>
+    <mask id="texture"><rect width="1280" height="640" fill="url(#fade)"/></mask>
+    <path id="cursor" d="M18.3 24.5C16 17.4 18.1 15.5 25.3 18.5L80 41Q89 45 79.5 48.2L58 55.4Q55.9 56 55 58.2L45.5 80Q41.5 89.6 38 80Z"/>
+    <path id="r" d="M0 70V18H13L14 27Q19 16 33 17V31Q14 30 14 47V70Z"/>
+    <g id="signature">
+      <g transform="translate(-118 -20) scale(1.08)" fill="#1959eb">
+        <use xlink:href="#cursor"/>
+        <circle cx="65" cy="65" r="4.8"/>
+        <circle cx="76" cy="76" r="3.7"/>
+        <circle cx="85.5" cy="85.5" r="2.55"/>
+      </g>
+      <!-- Custom lettering keeps the mark consistent in small, square link previews. -->
+      <g fill="#122040" fill-rule="evenodd">
+        <path d="M35.5-1C56-1 71 14.5 71 35S56 71 35.5 71 0 55.5 0 35 15-1 35.5-1ZM35.5 12C23 12 15 21.5 15 35S23 58 35.5 58 56 48.5 56 35 48 12 35.5 12Z"/>
+        <path transform="translate(78)" d="M0 70V18H13L14 24Q20 17 30 17Q41 17 46 26Q52 17 64 17Q83 17 83 38V70H69V40Q69 29 59 29Q48 29 48 42V70H34V40Q34 29 24.5 29Q14 29 14 42V70Z"/>
+        <path transform="translate(170)" d="M0 70V18H13L14 25Q20 17 31 17Q50 17 50 39V70H36V41Q36 29 26 29Q14 29 14 43V70Z"/>
+        <path d="M229 18H243V70H229Z"/>
+        <circle cx="236" cy="3" r="8.1"/>
+        <path transform="translate(268)" d="M0 70L26 0H43L69 70H53L48 55H21L16 70ZM25 43H44L34.5 15Z"/>
+        <use xlink:href="#r" x="342"/><use xlink:href="#r" x="381"/>
+        <path transform="translate(416)" d="M27.5 17C44 17 55 28 55 44S44 71 27.5 71 0 60 0 44 11 17 27.5 17ZM27.5 29C19 29 14 35.4 14 44S19 59 27.5 59 41 52.6 41 44 36 29 27.5 29Z"/>
+        <path transform="translate(472)" d="M0 18H15L24 53L34 18H47L57 53L66 18H81L65 70H50L40.5 37L31 70H16Z"/>
+      </g>
+    </g>
+    <linearGradient id="sea" x1="0" y1=".85" x2="1" y2="0">
+      <stop stop-color="#0a3a60"/><stop offset=".62" stop-color="#096882"/><stop offset="1" stop-color="#1fa4ae"/>
+    </linearGradient>
+    <linearGradient id="blue" x1=".24" y1=".95" x2=".8" y2="0">
+      <stop stop-color="#122c99"/><stop offset=".6" stop-color="#1552ce"/><stop offset="1" stop-color="#398bff"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1=".8" x2="1" y2="0">
+      <stop stop-color="#311b68"/><stop offset=".65" stop-color="#653cb2"/><stop offset="1" stop-color="#9866ed"/>
+    </linearGradient>
+    <linearGradient id="stand" x2="0" y2="1">
+      <stop stop-color="#637291"/><stop offset=".6" stop-color="#bfcde2"/><stop offset="1" stop-color="#99adc9"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#344463"/><stop offset="1" stop-color="#101c38"/>
+    </linearGradient>
+    <linearGradient id="keys" x2="0" y2="1">
+      <stop stop-color="#ffffff"/><stop offset="1" stop-color="#d8e4fb"/>
+    </linearGradient>
+    <filter id="raised" x="-25%" y="-35%" width="150%" height="190%">
+      <feDropShadow dx="0" dy="9" stdDeviation="7" flood-color="#193167" flood-opacity=".18"/>
+    </filter>
+    <g id="base">
+      <path d="M-24-4H24L27 22 64 28Q70 29 69 34H-69Q-70 29-64 28L-27 22Z" fill="url(#stand)"/>
+      <path d="M-67 34H67" stroke="#8395b6" stroke-width="3" stroke-linecap="round"/>
+    </g>
+    <clipPath id="side"><rect width="280" height="168" rx="10"/></clipPath>
+    <clipPath id="main"><rect width="400" height="220" rx="14"/></clipPath>
+    <linearGradient id="track">
+      <stop stop-color="#fff"/><stop offset=".097" stop-color="#fff"/>
+      <stop offset=".103" stop-color="#2860ed"/><stop offset=".172" stop-color="#2860ed"/>
+      <stop offset=".178" stop-color="#fff"/><stop offset=".715" stop-color="#fff"/>
+      <stop offset=".722" stop-color="#2860ed"/><stop offset=".786" stop-color="#2860ed"/>
+      <stop offset=".795" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".32"/>
+    </linearGradient>
+    <rect id="key" width="13" height="11" rx="2.5"/>
+    <g id="four">
+      <use xlink:href="#key"/><use xlink:href="#key" x="16"/>
+      <use xlink:href="#key" x="32"/><use xlink:href="#key" x="48"/>
+    </g>
+    <g id="twelve">
+      <use xlink:href="#four"/><use xlink:href="#four" x="64"/><use xlink:href="#four" x="128"/>
+    </g>
+    <g id="keyboard">
+      <rect y="4" width="253" height="68" rx="11" fill="#7389ac"/>
+      <rect width="253" height="68" rx="11" fill="url(#keys)" stroke="#a8b9d5" stroke-width="2"/>
+      <g transform="translate(8 8)" fill="#273b5f">
+        <use xlink:href="#key" fill="#1959eb"/>
+        <use xlink:href="#twelve" x="16"/><rect x="208" width="29" height="11" rx="2.5"/>
+        <g transform="translate(0 14)">
+          <rect width="21" height="11" rx="2.5"/><use xlink:href="#twelve" x="24"/>
+          <rect x="216" width="21" height="11" rx="2.5"/>
+        </g>
+        <g transform="translate(0 28)">
+          <rect width="29" height="11" rx="2.5"/><use xlink:href="#four" x="32"/>
+          <use xlink:href="#four" x="96"/><use xlink:href="#key" x="160"/>
+          <use xlink:href="#key" x="176"/><use xlink:href="#key" x="192"/>
+          <rect x="208" width="29" height="11" rx="2.5" fill="#1959eb"/>
+        </g>
+        <g transform="translate(0 42)">
+          <use xlink:href="#four"/><rect x="64" width="109" height="11" rx="2.5"/>
+          <use xlink:href="#four" x="176"/>
+        </g>
+      </g>
+    </g>
+    <g id="mouse">
+      <rect y="4" width="46" height="68" rx="23" fill="#7389ac"/>
+      <rect width="46" height="68" rx="23" fill="url(#keys)" stroke="#9aaccc" stroke-width="2"/>
+      <path d="M23 1V28" stroke="#a9bfdf" stroke-width="2"/>
+      <rect x="19" y="9" width="8" height="17" rx="4" fill="#1959eb"/>
+    </g>
+  </defs>
+
+  <rect width="1280" height="640" fill="url(#paper)"/>
+  <rect width="1280" height="640" fill="url(#grid)" mask="url(#texture)"/>
+  <use xlink:href="#signature" transform="translate(443 45) scale(.87)"/>
+  <g font-family="Segoe UI, sans-serif" font-weight="600" text-anchor="middle">
+    <text x="640" y="160" font-size="43" letter-spacing="-.85" fill="#203964">One keyboard and mouse</text>
+    <text x="640" y="207" font-size="43" letter-spacing="-.85" fill="#1959eb">for multiple computers</text>
+  </g>
+
+  <g transform="translate(12.8 22) scale(.98)">
+    <g fill="url(#rim)" filter="url(#raised)">
+      <use xlink:href="#base" transform="translate(224 443) scale(.86)"/>
+      <rect x="76" y="260" width="296" height="184" rx="18"/>
+      <use xlink:href="#base" transform="translate(640 469)"/>
+      <rect x="430" y="230" width="420" height="240" rx="23"/>
+      <rect x="908" y="270" width="296" height="184" rx="18"/>
+      <path d="M884 449H1228Q1228 464 1203 464H909Q884 464 884 449" fill="url(#stand)"/>
+      <path d="M1026 449H1086Q1086 455 1076 455H1036Q1026 455 1026 449" fill="#647a9a"/>
+    </g>
+    <g font-family="Segoe UI, sans-serif" font-weight="600" text-anchor="middle" fill="white" font-size="40" letter-spacing="-1">
+      <g transform="translate(84 268)" clip-path="url(#side)">
+        <rect width="280" height="168" fill="url(#sea)"/>
+        <path d="M0 116C132 192 166 35 280 103V168H0Z" fill="#87eee6" opacity=".48"/>
+        <path d="M0 124C138 193 169 52 280 111V168H0Z" fill="#005679"/>
+        <path d="M0 132C136 204 182 66 280 126V168H0Z" fill="#009faa"/>
+        <path d="M82 168Q155 110 230 142T290 136V168Z" fill="#5fd9d6"/>
+        <text x="140" y="70">Linux</text>
+      </g>
+      <g transform="translate(440 240)" clip-path="url(#main)">
+        <rect width="400" height="220" fill="url(#blue)"/>
+        <path d="M0 148C154 238 215 59 400 148V220H0Z" fill="#74caff" opacity=".6"/>
+        <path d="M0 158C158 245 227 82 400 161V220H0Z" fill="#142fb8"/>
+        <path d="M0 171C124 245 178 139 270 173S354 220 400 192V220H0Z" fill="#3268f8"/>
+        <path d="M94 220C234 112 304 216 400 205V220Z" fill="#60bbff"/>
+        <text x="200" y="98">Windows</text>
+      </g>
+      <g transform="translate(916 278)" clip-path="url(#side)">
+        <rect width="280" height="168" fill="url(#violet)"/>
+        <path d="M0 104C99 182 177 28 280 100V168H0Z" fill="#ffccf0" opacity=".5"/>
+        <path d="M0 113C112 189 172 52 280 111V168H0Z" fill="#5325a4"/>
+        <path d="M0 123C102 206 182 79 280 125V168H0Z" fill="#915de6"/>
+        <path d="M79 168C168 95 231 162 280 141V168Z" fill="#fa9dbd"/>
+        <text x="140" y="60">macOS</text>
+      </g>
+    </g>
+
+    <!-- One path crosses the two physical gaps, like the dotted track in the mark. -->
+    <g fill="none" stroke-linecap="round">
+      <path d="M293 388C457 450 534 345 728 388S960 423 1070 382" stroke="url(#track)" stroke-width="7" stroke-dasharray=".1 16.65"/>
+    </g>
+    <use xlink:href="#cursor" transform="translate(205 338) scale(.85)" fill="white" stroke="#0c2452" stroke-width="4" stroke-linejoin="round"/>
+  </g>
+
+  <g transform="translate(477 529)" filter="url(#raised)">
+    <use xlink:href="#keyboard"/>
+    <use xlink:href="#mouse" x="280"/>
+  </g>
+</svg>
