@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
   <a href="#linux-选包"><img src="docs/get-linux.svg" alt="选择 Linux x64 或 ARM 安装包" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4">v0.8.4</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.5">v0.8.5</a> ·
   <a href="#安装与启动">全部下载</a> ·
   <a href="docs/quick-start.zh-Hans.md">快速上手</a>
 </p>
@@ -37,11 +37,11 @@ Omni Arrow 是一款开源的局域网键鼠共享工具，支持 Windows、macO
 
 | 平台 | 下载方式 |
 | --- | --- |
-| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64.zip) |
-| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.zip) |
+| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64.zip) |
+| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.zip) |
 | **Linux** x64 和 ARM | [按系统架构选择安装包](#linux-选包) |
 
-[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
+[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
 
 Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示「发布者未知」。请核对下载来源和校验值。
 
@@ -69,9 +69,9 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 | 系统架构 | 安装包 |
 | --- | --- |
-| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-x64.tar.gz) |
-| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-arm64.tar.gz) |
-| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-armv7hf.tar.gz) |
+| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-x64.tar.gz) |
+| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-arm64.tar.gz) |
+| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-armv7hf.tar.gz) |
 
 在 Debian、Ubuntu 或 Raspberry Pi OS 上，用系统软件安装器打开对应的 `.deb`，安装后从应用菜单启动。其他发行版请解压 `.tar.gz`，在图形会话中运行 `./omniarrow`。
 
@@ -100,7 +100,7 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 [创建邀请](docs/create-invite.png) · [查看连接码](docs/connection-code.png) · [手动选择网络](docs/network-options.png) · [地址列表](docs/network.png) · [设置与外观](docs/settings-dark.png)
 
-**主机点一次，全桌一起停。** 两端都使用 0.8.4 时，在主机点 **停止共享**，所有接收端都会释放按键和鼠标按钮，停止画面传输。保持应用打开，在主机点 **启动共享**，等待中的设备会重新核验身份并自动连回。
+**主机点一次，全桌一起停。** 两端都使用 0.8.4 或更新版本时，在主机点 **停止共享**，所有接收端都会释放按键和鼠标按钮，停止画面传输。保持应用打开，在主机点 **启动共享**，等待中的设备会重新核验身份并自动连回。
 
 断线重连默认开启。某台电脑暂时不想加入，在那台电脑点 **断开连接** 或 **取消重连**。下次需要时手动连接。主机地址变化也要手动连接。若希望退出应用后再打开就恢复，请在各台电脑的 **设置 → 偏好设置** 中开启 **启动应用时恢复上次共享**。此项默认关闭，手动停止会清除本机的启动目标。
 
@@ -145,7 +145,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 **结束互看** 会撤销本机对这台设备的自动互看许可，键鼠连接保留。离线时可以在 **设置 → 偏好设置** 中逐台撤销。Windows 托盘和 Mac 菜单栏的 **停止发送画面** 会撤销所有自动互看许可。窗口隐藏后停止请求画面，已允许的发送仍可继续。图像只在内存中处理。
 
-无法读取壁纸时保留默认图，绝不自动切换到截屏。Windows 上，检测到 Wallpaper Engine 时会尝试读取主屏项目声明的本地静态封面，不执行壁纸项目，也不播放视频。没有可用封面就显示默认图。在 macOS 上，Dynamic Wallpaper 运行时，如果系统当前 JPEG 与它的视频目录内的同名 MP4 能严格匹配，会尝试从本地视频选一张细节清晰的静态封面。极暗的视频封面会适度提亮暗部，原文件保持不变。不会遍历素材库。其他动态壁纸可能只提供系统底图。要查看桌面当前状态，请另行选择并授权实时屏幕。Linux 支持常见 GNOME、Cinnamon、MATE 和 Xfce 配置，需要可用的桌面设置工具、`loginctl` 和 X11 屏保状态。检测到锁屏或无法确认会话状态时暂停。系统休眠时无法继续采集，预览超时会恢复默认图。显示器关闭和整机休眠是两种状态，仅关显示器时部分系统可能仍在运行并提供画面。
+无法读取壁纸时保留默认图，绝不自动切换到截屏。Windows 上，检测到 Wallpaper Engine 时会尝试读取主屏项目声明的本地静态封面，不执行壁纸项目，也不播放视频。没有可用封面就显示默认图。在 macOS 上，Dynamic Wallpaper 运行时，如果系统当前 JPEG 与它的视频目录内的同名 MP4 能严格匹配，会尝试从本地视频选一张细节清晰的静态封面。极暗的视频封面会适度提亮暗部，原文件保持不变。不会遍历素材库。其他动态壁纸可能只提供系统底图。要查看桌面当前状态，请另行选择并授权实时屏幕。Linux 支持常见 GNOME、Cinnamon、MATE 和 Xfce 配置，需要可用的桌面设置工具和能通过系统服务确认解锁状态的本地 X11 会话。检测到锁屏或无法确认会话状态时暂停。系统休眠时无法继续采集，预览超时会恢复默认图。Linux 检测到显示器进入节能休眠时会暂停发送。仅关闭显示器的物理开关时，系统可能仍在提供画面。
 
 [本机预览](docs/device-views.png) · [双方互看](docs/view-options.png) · [只看对方](docs/view-oneway.png) · [收到邀请](docs/view-invitation.png) · [卡片示例](docs/view-covers.png)
 
@@ -168,7 +168,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ### 应用内更新
 
-首次使用 0.8.4 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
+首次使用 0.8.5 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
 
 **已经在用 0.8.1？** 打开 **设置 → 软件更新**，点 **检查更新**。升级会保留原有偏好。如果旧版保存的是关闭状态，想收到提醒就勾选 **每天自动检查更新**。
 
@@ -181,9 +181,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 <details>
 <summary><strong>从 0.5、0.6 或 0.7 升级</strong></summary>
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.4。之后可以在应用中更新。
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.5。之后可以在应用中更新。
 
-**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt)。
+**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.5) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/SHA256SUMS.txt)。
 
 从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 
@@ -213,7 +213,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 | macOS 12+，Apple Silicon 和 Intel | Quartz Event Tap、CGEventPost | 接收端需要辅助功能权限。主机还需要输入监控权限。请为「应用程序」里的 Omni Arrow 授权后重启应用。当前使用主显示器逻辑尺寸 |
 | Linux x64、ARM64、ARMv7 硬浮点 | XInput 2.1、XTest、X11 指针和键盘抓取 | 在 X11 图形会话中运行。系统若已占用 F11 或 F12，可能需要调整冲突快捷键 |
 
-[0.6.0 双机复测](docs/verification-0.6.0.zh-CN.md#lan-retest)记录了 Windows 主机与 Apple Silicon MacBook 之间的键鼠切换、动态壁纸封面和实时预览。[0.8.2 更新检查验收](docs/verification-0.8.2.zh-CN.md)和 [0.8.0 安装与重连验收](docs/verification-0.8.0.zh-CN.md)记录了各自的测试范围。Linux ARM 版本使用 QEMU 和 X11 虚拟桌面测试。不同设备的屏幕布局、输入法和快捷键仍需单独确认。
+[0.8.5 Windows 与 Linux ARM64 双机测试](docs/verification-0.8.5.zh-CN.md)记录了三种键盘跟随方式、输入框实测和双向合成画面。[0.6.0 Windows 与 Mac 双机复测](docs/verification-0.6.0.zh-CN.md#lan-retest)涵盖键鼠切换、动态壁纸封面和实时预览。另见 [0.8.2 更新检查验收](docs/verification-0.8.2.zh-CN.md)和 [0.8.0 安装与重连验收](docs/verification-0.8.0.zh-CN.md)。不同设备的屏幕布局、输入法和快捷键仍需单独确认。
 
 本版按物理键位传输常用键、修饰键、左右中键和双轴滚轮。Windows 键对应 macOS Command。不同键盘布局、输入法、特殊媒体键、触控板手势和游戏原始输入可能表现不同。未固定键盘时，请先松开 Ctrl、Alt、Shift、Win 等修饰键再移出主机。每台电脑视为一个矩形区域，调整显示分辨率后请重连。远端控制时，主机上可能仍有一个静止的指针。跨电脑文件拖放、视频、音频和剪贴板同步不在当前版本内。
 

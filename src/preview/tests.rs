@@ -173,10 +173,13 @@ fn frame_assembly_revocation_pause_and_hidden_viewer() {
     viewer.receive(&pic(&s)).unwrap();
     assert!(viewer.visible(true).is_none());
     assert!(viewer.info().status.contains("暂停"));
+    assert_eq!(viewer.info().problem, Some(tr!(preview_remote_paused)));
+    assert_eq!(sender.info().problem, Some(tr!(preview_local_paused)));
     sender.state.lock().checked = None;
     tick(&sender);
     viewer.receive(&pic(&s)).unwrap();
     assert_eq!(viewer.state.lock().assembly.len(), CHUNK);
+    assert_eq!(sender.info().problem, None);
     sender.allow(Mode::Static);
     viewer.receive(&pic(&s)).unwrap();
     assert!(viewer.state.lock().assembly.is_empty());
@@ -194,6 +197,18 @@ fn revoke_or_sleep_during_capture_drops_image() {
     p.allow(Mode::Live);
     p.receive(&[0, 2, 0, 0]).unwrap();
     let worker = p.state.lock().worker;
+    let unlocked = std::cell::Cell::new(true);
+    p.step(
+        worker,
+        || unlocked.get(),
+        |mode| {
+            unlocked.set(false);
+            test_frame(mode)
+        },
+    );
+    assert_eq!(pic(&out), [0, 0, 2, PAUSE]);
+    assert_eq!(p.state.lock().tx, 0);
+    p.state.lock().checked = None;
     p.step(
         worker,
         || true,

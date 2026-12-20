@@ -692,5 +692,22 @@ fn owner(held: &mut HashMap<u16, String>, code: u16, down: bool, to: &str) -> Op
     }
 }
 
+// Only the Windows capture adapter can corroborate a missed local key-up.
+#[cfg(windows)]
+impl Router {
+    pub fn clear_released_local_key(&mut self, code: u16) {
+        if self.keys.get(&code).is_some_and(|id| id == LOCAL) {
+            self.keys.remove(&code);
+        }
+    }
+}
+
+#[cfg(all(test, windows))]
+impl Outbox {
+    pub fn pending_input(&self) -> usize {
+        self.buffer.lock().events.len()
+    }
+}
+
 #[cfg(test)]
 mod tests;

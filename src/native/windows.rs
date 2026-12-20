@@ -23,6 +23,7 @@ use windows_sys::Win32::{
 
 pub const OS: &str = "Windows";
 mod cursor;
+mod keys;
 #[derive(Clone, Copy)]
 struct Win {
     x: i32,
@@ -35,6 +36,7 @@ struct Capture {
     r: Shared,
     wheel: (i32, i32),
     last_local: Option<(i32, i32)>,
+    keys: keys::Keys,
 }
 const WM_FOCUS_CHANGED: u32 = WM_APP + 37;
 
@@ -70,6 +72,9 @@ impl Capture {
                 edge_delta(y, py, ly, self.d.h),
             )
         };
+        if !remote && (x <= 0 || x >= self.d.w - 1 || y <= 0 || y >= self.d.h - 1) {
+            self.keys.before_handoff(&mut r);
+        }
         let block = r.motion(x, y, dx, dy);
         self.last_local = (!remote && !block).then_some((x, y));
         let changed = remote != (r.focus.mouse != LOCAL);
@@ -157,18 +162,12 @@ unsafe extern "system" fn key_hook(n: i32, w: usize, l: isize) -> isize {
         // SAFETY: HC_ACTION on WH_KEYBOARD_LL guarantees this payload for this call.
         let data = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
         if data.flags & LLKHF_INJECTED == 0 {
-            let key = physical_key(data);
             let block = CURRENT.with(|slot| {
-                let Ok(s) = slot.try_borrow() else {
+                let Ok(mut s) = slot.try_borrow_mut() else {
                     return false;
                 };
-                let Some(c) = s.as_ref() else { return false };
-                let mut r = c.r.lock();
-                if let Some(k) = key {
-                    r.input(Event::Key(k, data.flags & LLKHF_UP == 0))
-                } else {
-                    r.focus.keyboard != LOCAL
-                }
+                let Some(c) = s.as_mut() else { return false };
+                c.keys.input(&mut c.r.lock(), data)
             });
             if block {
                 return 1;
@@ -205,7 +204,11 @@ unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
                             WM_MBUTTONDOWN | WM_MBUTTONUP => 2,
                             _ => 3,
                         };
-                        c.r.lock().input(Event::Button(
+                        let mut r = c.r.lock();
+                        if msg == WM_LBUTTONDOWN && r.focus.mouse != r.focus.keyboard {
+                            c.keys.before_handoff(&mut r);
+                        }
+                        r.input(Event::Button(
                             b,
                             matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN),
                         ))
@@ -297,6 +300,7 @@ impl Desktop for Win {
                 r: r.clone(),
                 wheel: (0, 0),
                 last_local: None,
+                keys: keys::Keys::default(),
             })
         });
         // SAFETY: callback functions live for the process lifetime. Hooks installs

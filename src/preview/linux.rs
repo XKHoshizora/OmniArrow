@@ -2,10 +2,7 @@ use super::*;
 use std::{path::Path, process::Command};
 use x11rb::{
     connection::Connection,
-    protocol::{
-        screensaver::ConnectionExt as _,
-        xproto::{ConnectionExt as _, ImageFormat, ImageOrder},
-    },
+    protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder},
 };
 
 fn query(name: &str, args: &[&str]) -> Option<String> {
@@ -22,26 +19,9 @@ fn query(name: &str, args: &[&str]) -> Option<String> {
     )
 }
 
-pub(super) fn unlocked() -> bool {
-    // Never guess on desktops without session or screen saver information.
-    if query(
-        "loginctl",
-        &["show-session", "self", "--property=LockedHint", "--value"],
-    )
-    .as_deref()
-        != Some("no")
-    {
-        return false;
-    }
-    let Ok((conn, idx)) = x11rb::connect(None) else {
-        return false;
-    };
-    let root = conn.setup().roots[idx].root;
-    conn.screensaver_query_info(root)
-        .ok()
-        .and_then(|c| c.reply().ok())
-        .is_some_and(|r| r.state == 0)
-}
+#[path = "linux_session.rs"]
+mod session;
+pub(super) use session::unlocked;
 
 fn file_url(url: &str) -> Option<String> {
     let mut out = Vec::new();

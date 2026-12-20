@@ -49,8 +49,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth x11-utils libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libgl1-mesa-dri libegl1 fonts-wqy-microhei
+          sudo apt-get install -y xvfb xauth x11-utils x11-xserver-utils dbus-daemon python3-dbus python3-gi libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libgl1-mesa-dri libegl1 fonts-wqy-microhei
           sh scripts/test-x11.sh
+          /usr/bin/python3 scripts/check_x11_session.py
           xvfb-run -a python3 scripts/smoke.py target/release/omniarrow
           env -u WAYLAND_DISPLAY XDG_SESSION_TYPE=x11 LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a python3 scripts/test_window_x11.py target/release/omniarrow
       - name: Test embedded console

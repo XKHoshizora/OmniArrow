@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
   <a href="#install"><img src="docs/get-linux.svg" alt="Choose a Linux package for x64 or ARM" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4">v0.8.4</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.5">v0.8.5</a> ·
   <a href="#install">All downloads</a> ·
   <a href="#pair-two-computers">Quick start</a>
 </p>
@@ -75,13 +75,13 @@ With 0.8.3 or later on both computers, the receiver shows its position relative 
 
 | Platform | Downloads |
 | --- | --- |
-| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64.zip) |
-| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.zip) |
-| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-x64.tar.gz) |
-| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-arm64.tar.gz) |
-| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-armv7hf.tar.gz) |
+| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-windows-x64.zip) |
+| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-macos-universal-notarized.zip) |
+| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-x64.tar.gz) |
+| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-arm64.tar.gz) |
+| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/omniarrow_0.8.5_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/OmniArrow-0.8.5-linux-armv7hf.tar.gz) |
 
-[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
+[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.5/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
 
 <details>
 <summary><strong>Installation notes for Windows, macOS and Linux</strong></summary>
@@ -104,7 +104,7 @@ Previews are off by default. Keep the built-in artwork, request a wallpaper cove
 <details>
 <summary><strong>What happens if I lose the connection?</strong></summary>
 
-**Stop once, resume together.** With 0.8.4 on both sides, choose **Stop sharing** on the host. All connected receivers release held keys and buttons and stop exchanging previews. Leave the apps open. Choose **Start sharing** on the host to bring waiting computers back. Each verifies the saved host before accepting input. Choose **Cancel retry** to keep a receiver disconnected. Restoring at launch is optional. [Connection and trust](docs/README.en.md#connection-and-trust)
+**Stop once, resume together.** With 0.8.4 or later on both sides, choose **Stop sharing** on the host. All connected receivers release held keys and buttons and stop exchanging previews. Leave the apps open. Choose **Start sharing** on the host to bring waiting computers back. Each verifies the saved host before accepting input. Choose **Cancel retry** to keep a receiver disconnected. Restoring at launch is optional. [Connection and trust](docs/README.en.md#connection-and-trust)
 
 </details>
 
@@ -136,4 +136,4 @@ Run `target/release/omniarrow` or `target\release\omniarrow.exe`. The published 
 
 [User guide](docs/README.en.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-**Test reports** (in Chinese) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)
+**Test reports** (in Chinese) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)

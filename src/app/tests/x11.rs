@@ -20,14 +20,31 @@ fn three_virtual_desktops() {
     }
     let (obs, screen) = x11rb::connect(Some(&to)).unwrap();
     let root = obs.setup().roots[screen].root;
-    obs.change_window_attributes(
+    // A real focusable X11 window also checks printable input. Testing the
+    // pointer's modifier mask alone would miss a broken text-key path.
+    let field = obs.generate_id().unwrap();
+    obs.create_window(
+        x11rb::COPY_DEPTH_FROM_PARENT,
+        field,
         root,
-        &ChangeWindowAttributesAux::new()
-            .event_mask(EventMask::BUTTON_PRESS | EventMask::BUTTON_RELEASE),
+        0,
+        0,
+        1024,
+        800,
+        0,
+        WindowClass::INPUT_OUTPUT,
+        x11rb::COPY_FROM_PARENT,
+        &CreateWindowAux::new().event_mask(
+            EventMask::BUTTON_PRESS
+                | EventMask::BUTTON_RELEASE
+                | EventMask::KEY_PRESS
+                | EventMask::KEY_RELEASE,
+        ),
     )
     .unwrap()
     .check()
     .unwrap();
+    obs.map_window(field).unwrap().check().unwrap();
     let position = || obs.query_pointer(root).unwrap().reply().unwrap();
     let mut source = native::open_display(Some(&from)).unwrap();
     source.prepare_receiver().unwrap();
@@ -75,6 +92,24 @@ fn three_virtual_desktops() {
     assert_eq!(router(&h).lock().focus.keyboard, id);
     send(Event::Button(1, false));
     wait_for(|| !position().mask.contains(KeyButMask::BUTTON1));
+    wait_for(
+        || matches!(obs.poll_for_event().unwrap(), Some(XEvent::ButtonPress(e)) if e.detail == 1 && e.event == field),
+    );
+    obs.set_input_focus(InputFocus::PARENT, field, x11rb::CURRENT_TIME)
+        .unwrap()
+        .check()
+        .unwrap();
+    let printable = |send: &mut dyn FnMut(Event)| {
+        send(Event::Key(30, true));
+        send(Event::Key(30, false));
+        wait_for(
+            || matches!(obs.poll_for_event().unwrap(), Some(XEvent::KeyPress(e)) if e.event == field && e.detail == 38),
+        );
+        wait_for(
+            || matches!(obs.poll_for_event().unwrap(), Some(XEvent::KeyRelease(e)) if e.event == field && e.detail == 38),
+        );
+    };
+    printable(&mut send);
     send(Event::Wheel(0, 1));
     wait_for(
         || matches!(obs.poll_for_event().unwrap(),Some(XEvent::ButtonPress(e)) if e.detail==4),
@@ -102,6 +137,7 @@ fn three_virtual_desktops() {
     send(Event::Button(1, true));
     send(Event::Button(1, false));
     wait_for(|| router(&h).lock().focus.keyboard == id);
+    printable(&mut send);
     send(Event::Move(540, 360));
     wait_for(|| home().root_x == 1273);
     assert_eq!(router(&h).lock().focus.keyboard, id);
@@ -111,6 +147,7 @@ fn three_virtual_desktops() {
     do_it(&h, json!({"action":"mode","mode":"always"}));
     send(Event::Move(1279, 360));
     wait_for(|| home().root_x == 640 && position().root_x == 6);
+    printable(&mut send);
     // A confined pointer recentres between large relative moves. The middle
     // desktop must hand off directly to the far desktop, including modifiers.
     send(Event::Move(1240, 360));

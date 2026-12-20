@@ -392,8 +392,10 @@ impl Peer {
             } else {
                 tr!(remote_screen_missing)
             })
-        } else if s.issue == PAUSE || s.local_issue == PAUSE {
-            Some(tr!(preview_paused))
+        } else if s.wanted() && s.local_issue == PAUSE {
+            Some(tr!(preview_local_paused))
+        } else if s.issue == PAUSE {
+            Some(tr!(preview_remote_paused))
         } else {
             None
         };

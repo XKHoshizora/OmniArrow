@@ -1,0 +1,223 @@
+//! The low-level hook sees key-down before Windows updates async key state.
+//! Remember only in-flight strokes. Verify local holds at a later mouse
+//! handoff, never inside the keyboard hook or for suppressed remote events.
+use super::*;
+use crate::router::Router;
+use std::time::{Duration, Instant};
+
+struct Stroke {
+    code: u16,
+    vk: u32,
+    local: bool,
+    since: Instant,
+}
+
+#[derive(Default)]
+pub(super) struct Keys(Vec<Stroke>);
+
+impl Keys {
+    pub(super) fn input(&mut self, router: &mut Router, data: &KBDLLHOOKSTRUCT) -> bool {
+        if data.flags & LLKHF_INJECTED != 0 {
+            return false;
+        }
+        let vk = data.vkCode;
+        let down = data.flags & LLKHF_UP == 0;
+        let mut key = physical_key(data);
+        // Some drivers omit or change the scan on release. Prefer a known
+        // scan. Only fall back to the VK when it identifies exactly one hold
+        // (Return and keypad Enter can share the same VK).
+        if !down && !self.0.iter().any(|s| Some(s.code) == key) && trackable(vk) {
+            let mut matches = self.0.iter().filter(|s| s.vk == vk);
+            if let Some(held) = matches.next()
+                && matches.next().is_none()
+            {
+                key = Some(held.code);
+            }
+        }
+        let Some(code) = key else {
+            return router.focus.keyboard != LOCAL;
+        };
+        let blocked = router.input(Event::Key(code, down));
+        if !down {
+            self.0.retain(|s| s.code != code);
+        } else if trackable(vk) && !self.0.iter().any(|s| s.code == code) {
+            self.0.push(Stroke {
+                code,
+                vk,
+                local: !blocked,
+                since: Instant::now(),
+            });
+        }
+        blocked
+    }
+
+    pub(super) fn before_handoff(&mut self, router: &mut Router) {
+        if self.0.is_empty() {
+            return;
+        }
+        // SAFETY: only called from a physical mouse callback on the input
+        // desktop, for VKs this hook already passed through to Windows.
+        self.reconcile(router, Instant::now(), |vk| unsafe {
+            GetAsyncKeyState(vk as i32) < 0
+        });
+    }
+
+    fn reconcile(&mut self, router: &mut Router, now: Instant, held: impl Fn(u32) -> bool) {
+        self.0.retain(|s| {
+            if !s.local || now.duration_since(s.since) < Duration::from_millis(50) || held(s.vk) {
+                return true;
+            }
+            router.clear_released_local_key(s.code);
+            false
+        });
+    }
+}
+
+fn trackable(vk: u32) -> bool {
+    (1..=254).contains(&vk) && vk != u32::from(VK_PACKET) && vk != u32::from(VK_PROCESSKEY)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::router::{Device, Follow, Outbox};
+    use std::sync::Arc;
+
+    fn desk(mode: Follow) -> (Router, Arc<Outbox>, Arc<Outbox>) {
+        let mut router = Router::new(Device {
+            w: 3440,
+            h: 1440,
+            ..Default::default()
+        });
+        router.follow(mode);
+        let mut connect = |name: &str, side: &str, w, h| {
+            let out = Arc::new(Outbox::default());
+            router.connect(
+                Device {
+                    id: name.into(),
+                    os: name.into(),
+                    side: side.into(),
+                    w,
+                    h,
+                    ..Default::default()
+                },
+                out.clone(),
+            );
+            out
+        };
+        let other = connect("macOS", "left", 1440, 900);
+        let below = connect("Linux", "down", 1920, 1280);
+        (router, other, below)
+    }
+
+    fn sample(vk: u16, scan: u32, flags: u32) -> KBDLLHOOKSTRUCT {
+        KBDLLHOOKSTRUCT {
+            vkCode: vk.into(),
+            scanCode: scan,
+            flags,
+            ..Default::default()
+        }
+    }
+
+    fn click(router: &mut Router) {
+        for down in [true, false] {
+            assert!(router.input(Event::Button(1, down)));
+        }
+    }
+
+    #[test]
+    fn missed_local_release_does_not_pin_keyboard_on_three_computers() {
+        for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+            let (mut router, other, below) = desk(mode);
+            let mut keys = Keys::default();
+            assert!(!keys.input(&mut router, &sample(VK_A, 30, 0)));
+            let now = Instant::now() + Duration::from_secs(1);
+            keys.reconcile(&mut router, now, |_| false);
+            assert!(router.motion(1720, 1439, 0, 10));
+            assert_eq!(router.focus.mouse, "Linux");
+            click(&mut router);
+            assert_eq!(router.focus.keyboard, "Linux");
+            assert!(matches!(below.next(), Some(Event::Move(_, 6))));
+            for down in [true, false] {
+                assert_eq!(below.next(), Some(Event::Button(1, down)));
+            }
+            for flags in [0, LLKHF_UP] {
+                assert!(keys.input(&mut router, &sample(VK_A, 30, flags)));
+                assert_eq!(below.next(), Some(Event::Key(30, flags == 0)));
+            }
+            assert!(keys.0.is_empty() && below.pending_input() == 0 && other.pending_input() == 0);
+        }
+    }
+
+    #[test]
+    fn live_chords_remote_repeats_and_pinning_are_not_retargeted() {
+        let (mut router, _, below) = desk(Follow::Smart);
+        let mut keys = Keys::default();
+        assert!(!keys.input(&mut router, &sample(VK_A, 30, 0)));
+        assert!(router.motion(1720, 1439, 0, 2));
+        let now = keys.0[0].since;
+        keys.reconcile(&mut router, now, |_| panic!("too early"));
+        keys.reconcile(&mut router, now + Duration::from_secs(1), |_| true);
+        click(&mut router);
+        assert_eq!(router.focus.keyboard, LOCAL);
+        keys.reconcile(&mut router, now + Duration::from_secs(2), |_| false);
+        click(&mut router);
+        assert_eq!(router.focus.keyboard, "Linux");
+        for _ in 0..5 {
+            below.next().unwrap();
+        }
+        assert!(keys.input(&mut router, &sample(VK_A, 30, 0)));
+        keys.reconcile(&mut router, now + Duration::from_secs(3), |_| {
+            panic!("remote key polled")
+        });
+        assert!(keys.input(&mut router, &sample(VK_A, 30, LLKHF_UP)));
+        assert_eq!(below.next(), Some(Event::Key(30, true)));
+        assert_eq!(below.next(), Some(Event::Key(30, false)));
+        router.target("keyboard", LOCAL).unwrap();
+        assert!(!keys.input(&mut router, &sample(VK_A, 30, 0)));
+        keys.reconcile(&mut router, now + Duration::from_secs(4), |_| false);
+        click(&mut router);
+        assert!(router.focus.split && router.focus.keyboard == LOCAL);
+    }
+
+    #[test]
+    fn changed_release_scan_uses_the_held_code_and_ignores_injected_events() {
+        let (mut router, _, below) = desk(Follow::Always);
+        let mut keys = Keys::default();
+        assert!(router.motion(1720, 1439, 0, 2));
+        assert!(matches!(below.next(), Some(Event::Move(..))));
+        assert!(keys.input(&mut router, &sample(VK_RETURN, 28, LLKHF_EXTENDED)));
+        assert!(!keys.input(
+            &mut router,
+            &sample(VK_RETURN, 28, LLKHF_INJECTED | LLKHF_UP)
+        ));
+        assert_eq!(keys.0.len(), 1);
+        assert!(keys.input(&mut router, &sample(VK_RETURN, 28, LLKHF_UP)));
+        assert_eq!(below.next(), Some(Event::Key(96, true)));
+        assert_eq!(below.next(), Some(Event::Key(96, false)));
+        assert!(keys.0.is_empty() && below.pending_input() == 0);
+    }
+
+    #[test]
+    fn physical_modifier_blocks_crossing_and_two_enter_keys_stay_distinct() {
+        let (mut router, _, _) = desk(Follow::Always);
+        let mut keys = Keys::default();
+        assert!(!keys.input(&mut router, &sample(VK_LCONTROL, 29, 0)));
+        keys.reconcile(&mut router, Instant::now() + Duration::from_secs(1), |_| {
+            true
+        });
+        assert!(!router.motion(1720, 1439, 0, 1));
+        assert!(!keys.input(&mut router, &sample(VK_LCONTROL, 29, LLKHF_UP)));
+        for flags in [0, LLKHF_EXTENDED, LLKHF_UP] {
+            assert!(!keys.input(&mut router, &sample(VK_RETURN, 28, flags)));
+        }
+        assert_eq!(keys.0.len(), 1);
+        assert_eq!(keys.0[0].code, 96);
+        assert!(!keys.input(
+            &mut router,
+            &sample(VK_RETURN, 28, LLKHF_UP | LLKHF_EXTENDED)
+        ));
+        assert!(keys.0.is_empty());
+        assert!(router.motion(1720, 1439, 0, 1));
+    }
+}
