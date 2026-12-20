@@ -146,8 +146,10 @@ fn three_virtual_desktops() {
             .mask
             .intersects(KeyButMask::CONTROL | KeyButMask::BUTTON1)
     });
-    until(&c, |s| s["role"] == "idle");
-    until(&d, |s| s["role"] == "idle");
+    until(&c, |s| s["host_paused"] == true);
+    until(&d, |s| s["host_paused"] == true);
+    c.stop();
+    d.stop();
     send(Event::Key(29, false));
     send(Event::Button(1, false));
 }

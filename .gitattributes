@@ -16,6 +16,7 @@
 *.yml text eol=lf
 *.py text eol=lf
 *.png binary
+*.mp4 binary
 *.ttf binary
 *.txt text eol=lf
 # The upstream license is byte-for-byte verified by scripts/subset_fonts.py.

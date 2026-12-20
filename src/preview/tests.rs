@@ -27,6 +27,74 @@ fn tick(p: &Peer) {
     p.step(worker, || true, test_frame);
 }
 
+#[test]
+fn picked_cover_is_scoped_to_one_grant_and_never_uses_screen_capture() {
+    let (sender, out) = peer();
+    let (viewer, _) = peer();
+    let (other, _) = peer();
+    viewer.select(Mode::Wallpaper);
+    let chosen = Arc::new(pack(|_, _| [0, 255, 0]));
+    assert!(!sender.set_cover(0, Some(chosen.clone())));
+    sender.receive(&[0, 1, 0, ACK]).unwrap();
+    sender.allow(Mode::Wallpaper);
+    let (scope, manual) = sender.cover_scope().unwrap();
+    assert!(!manual && !sender.set_cover(scope, Some(Arc::new(Frame(vec![0; 3])))));
+    assert!(sender.set_cover(scope, Some(chosen.clone())));
+    assert!(sender.step(
+        scope,
+        || true,
+        |_| panic!("manual cover touched native capture")
+    ));
+    for _ in 0..BYTES.div_ceil(CHUNK) {
+        viewer.receive(&pic(&out)).unwrap();
+    }
+    assert_eq!(viewer.visible(true).unwrap().0, chosen.0);
+    other.allow(Mode::Wallpaper);
+    assert!(!other.cover_scope().unwrap().1);
+    assert!(sender.set_cover(scope, None));
+    assert!(!sender.cover_scope().unwrap().1);
+    assert!(sender.step(
+        scope,
+        || true,
+        |_| {
+            assert!(sender.set_cover(scope, Some(chosen.clone())));
+            test_frame(Mode::Wallpaper)
+        }
+    ));
+    assert!(sender.state.lock().sent.is_none());
+    assert!(sender.step(scope, || false, |_| panic!("captured while locked")));
+    assert_eq!(pic(&out)[3], PAUSE);
+    sender.allow(Mode::Static);
+    sender.allow(Mode::Wallpaper);
+    assert_ne!(sender.cover_scope().unwrap().0, scope);
+    assert!(!sender.cover_scope().unwrap().1);
+    assert!(!sender.set_cover(scope, Some(chosen.clone())));
+    assert_eq!(Arc::strong_count(&chosen), 1);
+    sender.allow(Mode::Live);
+    assert!(sender.cover_scope().is_none());
+}
+
+#[test]
+fn picker_completion_cannot_outlive_a_view_or_reconnect() {
+    let (a, sent) = peer();
+    let (b, reply) = peer();
+    assert!(a.request(Mode::Wallpaper, true));
+    assert!(a.cover_scope().is_none());
+    b.receive(&pic(&sent)).unwrap();
+    let invitation = b.info().exchange.invite().unwrap();
+    assert!(b.respond(invitation, true));
+    a.receive(&pic(&reply)).unwrap();
+    let (worker, _) = a.cover_scope().unwrap();
+    let frame = Arc::new(pack(|_, _| [80, 60, 40]));
+    assert!(a.set_cover(worker, Some(frame.clone())));
+    a.end_view(invitation);
+    assert_eq!(Arc::strong_count(&frame), 1);
+    assert!(!a.set_cover(worker, Some(frame.clone())));
+    let (worker, _) = b.cover_scope().unwrap();
+    Hub::default().disconnect(Some(b.clone()));
+    assert!(!b.set_cover(worker, Some(frame)));
+}
+
 impl Peer {
     // Drive only the synthetic capture callback from the two-window UI test.
     pub(crate) fn sample_color(&self, color: [u8; 3]) {

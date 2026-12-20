@@ -35,9 +35,18 @@ function Receiving({ s, send }: Props) {
   return (
     <div className="receiving">
       {s.receiver_offset ? <ReceiverBoard s={s} /> : <Monitor />}
-      <h1>{s.controller ? t('receiving_input') : t('connect_host')}</h1>
+      <h1>
+        {s.host_paused
+          ? t('wait_resume')
+          : s.reconnecting
+            ? t('reconnecting')
+            : s.controller
+              ? t('receiving_input')
+              : t('connect_host')}
+      </h1>
       <p>
-        {s.controller?.name} · {s.address}
+        {s.controller ? s.controller.name + ' · ' : ''}
+        {s.address}
       </p>
       {s.ready && !s.receiver_offset && <p>{t('layout_unavailable')}</p>}
       {s.receiver_offset && (
@@ -45,9 +54,9 @@ function Receiving({ s, send }: Props) {
           {t('follow')} · {s.focus.split ? t('keyboard_pinned') : t(s.mode)}
         </p>
       )}
-      <p>{t('receiver_info')}</p>
+      <p>{t(s.reconnecting ? 'wait_resume_help' : 'receiver_info')}</p>
       <button onClick={() => send({ action: 'stop' })}>
-        {s.ready ? t('disconnect') : t('stop_connect')}
+        {s.reconnecting ? t('cancel_retry') : s.ready ? t('disconnect') : t('stop_connect')}
       </button>
     </div>
   )
@@ -102,6 +111,12 @@ function App() {
     />
   ) : null
   const issue = (!dialog && error) || s.problem
+  const waiting = s.host_paused ? t('host_paused') : t('reconnecting')
+  function toggleSharing() {
+    if (!idle) return send({ action: 'stop' })
+    if (s?.recent_host) return send({ action: 'host', addr: s.recent_host })
+    open({ type: 'start' })
+  }
   return (
     <>
       <header>
@@ -113,17 +128,22 @@ function App() {
               {idle
                 ? t('idle')
                 : !s.ready
-                  ? t('connecting')
+                  ? s.reconnecting
+                    ? waiting
+                    : t('connecting')
                   : receiving
                     ? t('linked')
                     : t('sharing')}
             </span>
-            <button
-              className="power"
-              onClick={() => (idle ? open({ type: 'start' }) : send({ action: 'stop' }))}
-            >
+            <button className="power" onClick={toggleSharing}>
               {idle ? <Play /> : <Pause />}
-              {idle ? t('start') : receiving ? t('disconnect') : t('pause_share')}
+              {idle
+                ? t('start')
+                : s.reconnecting
+                  ? t('cancel_retry')
+                  : receiving
+                    ? t('disconnect')
+                    : t('pause_share')}
             </button>
             <span className="separator" />
             <button

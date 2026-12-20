@@ -139,7 +139,14 @@ impl Window {
         {
             at.y = 385;
         }
-        if scene.contains("receiver") && !s.devices.is_empty() {
+        if scene.contains("paused") || scene.contains("reconnecting") {
+            s.role = "receiver";
+            s.ready = false;
+            s.reconnecting = true;
+            s.host_paused = scene.contains("paused");
+            s.address = "192.168.1.12".into();
+            s.devices.clear();
+        } else if scene.contains("receiver") && !s.devices.is_empty() {
             s.role = "receiver";
             s.controller = Some(s.devices.remove(0));
             if !scene.contains("legacy") {

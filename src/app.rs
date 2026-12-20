@@ -53,6 +53,7 @@ pub struct Command {
     pub code: String,
     pub side: String,
     pub which: String,
+    pub retry: Option<bool>,
     pub position: Option<Position>,
     pub split: bool,
     pub mode: Option<Follow>,
@@ -81,6 +82,9 @@ pub struct Snapshot {
     pub locator: Option<String>,
     pub ready: bool,
     pub reconnecting: bool,
+    pub host_paused: bool,
+    pub retry: bool,
+    pub recent_host: Option<String>,
     pub focus: Focus,
     pub problem: String,
     pub mode: Follow,
@@ -105,11 +109,15 @@ struct Inner {
     addresses: Vec<String>,
     problem: String,
     run: Option<Run>,
+    // A stopped host may restart on the same interface with one click.
+    // Never restore this shortcut across a process or a network change.
+    recent_host: Option<String>,
 }
 struct Run {
     live: Arc<Live>,
     ready: bool,
     reconnecting: bool,
+    host_paused: bool,
     controller: Option<Device>,
     invite: Option<(String, Instant)>,
     pending: Option<Pair>,
@@ -216,6 +224,7 @@ impl App {
                 problem,
                 addresses,
                 run: None,
+                recent_host: None,
             }),
         }))
     }
@@ -271,6 +280,9 @@ impl App {
             locator: None,
             ready: false,
             reconnecting: false,
+            host_paused: false,
+            retry: !i.cfg.continuity.no_retry,
+            recent_host: i.recent_host(),
             focus: Focus::default(),
             problem: i.problem.clone(),
             mode: i.cfg.follow,
@@ -285,6 +297,7 @@ impl App {
             s.address = r.live.ip.to_string();
             s.ready = r.ready;
             s.reconnecting = r.reconnecting;
+            s.host_paused = r.host_paused;
             s.controller = r.controller.clone();
             let now = Instant::now();
             if let Some((side, until)) = &r.invite
@@ -346,6 +359,10 @@ impl App {
     fn perform(self: &Arc<Self>, c: Command, automatic: bool) -> Result<()> {
         if c.action == "stop" {
             return self.stop_by_user();
+        }
+        if c.action == "retry" {
+            let retry = c.retry.context(tr!(invalid_request))?;
+            return self.set_continuity(retry, self.continuity().on_launch);
         }
         let mut i = self.inner.lock();
         match c.action.as_str() {
@@ -468,10 +485,12 @@ impl App {
                     });
                     live.router.lock().follow(i.cfg.follow);
                     i.problem.clear();
+                    i.recent_host = None;
                     i.run = Some(Run {
                         live: live.clone(),
                         ready: false,
                         reconnecting: automatic && !host,
+                        host_paused: false,
                         controller: None,
                         invite: None,
                         pending: None,
@@ -604,10 +623,10 @@ impl App {
         let result = s.run(&out, view.as_deref(), None, |_| bail!(tr!(reverse_input)));
         self.previews.disconnect(view);
         l.router.lock().disconnect(&s.peer.id);
-        result
+        result.map(|_| ())
     }
 
-    fn receive(&self, l: &Live, d: &mut dyn Desktop) -> Result<()> {
+    fn receive(&self, l: &Live, d: &mut dyn Desktop) -> Result<SessionEnd> {
         let stream =
             TcpStream::connect_timeout(&SocketAddr::from((l.ip, PORT)), Duration::from_secs(4))
                 .map_err(|e| {
@@ -637,10 +656,13 @@ impl App {
             ensure!(!l.router.lock().online(id), tr!(already_online));
             let known = i.cfg.peers.iter().any(|p| p.id == *id);
             let invitation = i.run.as_ref().and_then(|r| r.invite.as_ref());
-            ensure!(
-                known || invitation.is_some_and(|(_, t)| *t > Instant::now()),
-                tr!(no_invite)
-            );
+            if !known && invitation.is_none_or(|(_, t)| *t <= Instant::now()) {
+                // A forgotten receiver must leave its wait state instead of
+                // treating the host's refusal as an intermittent outage.
+                drop(i);
+                let _ = s.decline();
+                bail!(tr!(no_invite));
+            }
             known
         } else if let Some(pin) = i.cfg.hosts.get(&l.ip.to_string()) {
             ensure!(pin == id, tr!(host_changed));
@@ -661,6 +683,7 @@ impl App {
                 &l.me,
                 known && signed,
                 self.measure_link.load(Ordering::Relaxed),
+                reconnecting,
             )
             .context(tr!(invite_missing))?;
         ensure!(!reconnecting || trusted, tr!(verify_again));
@@ -750,6 +773,7 @@ impl App {
             *l.received.lock() = None;
             r.controller = Some(s.peer.clone());
             r.reconnecting = false;
+            r.host_paused = false;
             r.ready = true;
         }
         Ok(out)

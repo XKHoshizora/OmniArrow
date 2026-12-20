@@ -1,6 +1,7 @@
 //! Gate protected wallpaper reads before touching the file system. macOS
 //! owns the actual permission. This in-memory state controls only when the
 //! app may ask and prevents identical requests from concurrent subscribers.
+use super::dynamic_wallpaper::Blocked;
 use sha2::{Digest, Sha256};
 use std::path::{Component, Path};
 use std::time::{Duration, Instant};
@@ -19,20 +20,25 @@ pub(crate) enum Stage {
 pub(super) struct Gate {
     current: Option<([u8; 32], Stage)>,
     request: Option<(Stage, Instant)>,
+    blocked: Option<Blocked>,
+    pub(super) container: bool,
 }
 
-fn protected(home: &Path, path: &Path) -> bool {
+fn container(home: &Path, path: &Path) -> bool {
     [
         "Library/Containers",
         "Library/Group Containers",
         "Library/Application Scripts",
         "Library/Daemon Containers",
-        "Documents",
-        "Desktop",
-        "Downloads",
     ]
     .iter()
     .any(|folder| path.starts_with(home.join(folder)))
+}
+
+fn protected_folder(home: &Path, path: &Path) -> bool {
+    ["Documents", "Desktop", "Downloads"]
+        .iter()
+        .any(|folder| path.starts_with(home.join(folder)))
         || path.starts_with("/Volumes")
         || path.starts_with("/System/Volumes/Data/Users")
 }
@@ -40,6 +46,7 @@ fn protected(home: &Path, path: &Path) -> bool {
 pub(super) struct Read {
     fingerprint: [u8; 32],
     guarded: bool,
+    pub blocked: Blocked,
 }
 
 impl Gate {
@@ -47,6 +54,8 @@ impl Gate {
         Self {
             current: None,
             request: None,
+            blocked: None,
+            container: false,
         }
     }
     pub fn stage(&mut self) -> Option<Stage> {
@@ -60,7 +69,9 @@ impl Gate {
     }
 
     pub fn request(&mut self) {
-        if let Some((_, state @ (Stage::Explain | Stage::Denied))) = &mut self.current {
+        if let Some((_, state @ (Stage::Explain | Stage::Denied | Stage::NoCover))) =
+            &mut self.current
+        {
             self.request = Some((*state, Instant::now()));
             *state = Stage::Requested;
         }
@@ -84,12 +95,18 @@ impl Gate {
         if self.current.is_some_and(|(prev, _)| prev != key) {
             *self = Self::new();
         }
-        if self.current.is_none() && protected(home, path) {
-            self.current = Some((key, Stage::Explain));
+        if self.current.is_none() {
+            self.container = container(home, path);
+            if self.container || protected_folder(home, path) {
+                self.current = Some((key, Stage::Explain));
+            }
         }
         if let Some(stage) = self.stage() {
-            if !matches!(stage, Stage::Requested | Stage::Allowed | Stage::NoCover) {
+            if !matches!(stage, Stage::Requested | Stage::Allowed) {
                 return None;
+            }
+            if stage == Stage::Requested {
+                self.blocked = None;
             }
             self.request = None;
             self.current = Some((key, Stage::Reading));
@@ -97,6 +114,7 @@ impl Gate {
         Some(Read {
             fingerprint: key,
             guarded: self.current.is_some(),
+            blocked: self.blocked.unwrap_or_default(),
         })
     }
 
@@ -110,6 +128,7 @@ impl Gate {
         }
         if status == Stage::Denied || read.guarded {
             self.current = Some((read.fingerprint, status));
+            self.blocked = Some(read.blocked);
         }
     }
 }
@@ -117,6 +136,27 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_regular_folder_does_not_inherit_the_provider_prompt_policy() {
+        let home = Path::new("/Users/sample");
+        let mut gate = Gate::new();
+        assert!(
+            gate.begin(home, &home.join("Library/Containers/Provider/wall.jpeg"))
+                .is_none()
+        );
+        assert!(gate.container);
+        assert!(
+            gate.begin(home, &home.join("Documents/photo.png"))
+                .is_none()
+        );
+        assert!(!gate.container);
+        assert_eq!(gate.stage(), Some(Stage::Explain));
+        gate.request();
+        assert!(
+            gate.begin(home, &home.join("Documents/photo.png"))
+                .is_some()
+        );
+    }
     #[test]
     fn pending_prompt_expires_or_is_cancelled_and_empty_cover_is_not_success() {
         let home = Path::new("/Users/sample");
@@ -138,6 +178,9 @@ mod tests {
         let read = gate.begin(home, &poster).unwrap();
         gate.finish(read, Stage::NoCover);
         assert_eq!(gate.stage(), Some(Stage::NoCover));
+        assert!(gate.begin(home, &poster).is_none());
+        gate.request();
+        assert!(gate.begin(home, &poster).is_some());
     }
 
     #[test]

@@ -52,9 +52,9 @@ On any supported graphical desktop, `python scripts/smoke.py target/release/omni
 
 ### Windows setup
 
-Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.8.3-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
+Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.8.4-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
 
-On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.8.3-windows-x64-setup.exe dist/OmniArrow-0.8.3-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
+On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.8.4-windows-x64-setup.exe dist/OmniArrow-0.8.4-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
 
 
 To assemble a local archive after building, use `python scripts/package.py TARGET PATH_TO_BINARY` with the Rust target triple. The script checks the embedded assets and collects notices for installed dependencies. Packaging does not sign or publish binaries.
@@ -93,5 +93,8 @@ Use two authorized test computers and a blank scratch document. Verify the follo
 - In Smart mode, type then cross immediately. Scroll, wait and type again. The second key should stay on the original desktop. A subsequent left click should transfer the keyboard.
 - Compare Click and Always. Pin the keyboard with F11, click elsewhere and change the preference. Verify the pin remains until explicitly released. Check F12 recovery.
 - Disconnect during a held modifier and mouse press. Verify release and local recovery. Check restart, saved layout, forgotten peers and denied permissions.
+
+- With two verified receivers, stop once on the host. Cancel retry on one receiver and restart the host. Only the waiting receiver should rejoin, with its saved position. Also remove a paused peer and verify that its retry cannot take a fresh invitation.
+- On macOS, test the menu bar, Dock and window focus while hiding and restoring the app. Run `cargo test --locked selected_movie_decodes_an_actual_cgimage` on a Mac. Its four-frame 64 × 36 H.264 sample is synthetic solid blue. Never use personal media for unattended tests.
 
 In a change proposal describe what you tested and identify untested platform combinations. Include an anonymized screenshot for UI changes. Do not include console URLs, pairing codes, private keys, device configuration or real user input.

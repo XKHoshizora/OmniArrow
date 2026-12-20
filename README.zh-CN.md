@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
   <a href="#linux-选包"><img src="docs/get-linux.svg" alt="选择 Linux x64 或 ARM 安装包" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3">v0.8.3</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4">v0.8.4</a> ·
   <a href="#安装与启动">全部下载</a> ·
   <a href="docs/quick-start.zh-Hans.md">快速上手</a>
 </p>
@@ -37,11 +37,11 @@ Omni Arrow 是一款开源的局域网键鼠共享工具，支持 Windows、macO
 
 | 平台 | 下载方式 |
 | --- | --- |
-| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64.zip) |
-| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.zip) |
+| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64.zip) |
+| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.zip) |
 | **Linux** x64 和 ARM | [按系统架构选择安装包](#linux-选包) |
 
-[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
+[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
 
 Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示「发布者未知」。请核对下载来源和校验值。
 
@@ -69,9 +69,9 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 | 系统架构 | 安装包 |
 | --- | --- |
-| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-x64.tar.gz) |
-| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-arm64.tar.gz) |
-| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-armv7hf.tar.gz) |
+| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-x64.tar.gz) |
+| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-arm64.tar.gz) |
+| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-armv7hf.tar.gz) |
 
 在 Debian、Ubuntu 或 Raspberry Pi OS 上，用系统软件安装器打开对应的 `.deb`，安装后从应用菜单启动。其他发行版请解压 `.tar.gz`，在图形会话中运行 `./omniarrow`。
 
@@ -100,7 +100,11 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 [创建邀请](docs/create-invite.png) · [查看连接码](docs/connection-code.png) · [手动选择网络](docs/network-options.png) · [地址列表](docs/network.png) · [设置与外观](docs/settings-dark.png)
 
-网络意外中断后，接收端默认自动重连，只连接已验证的主机。手动停止或断开会取消重试。想下次打开应用就恢复连接，在两台电脑的 **设置 → 偏好设置 → 自动连接** 中分别勾选 **启动应用时恢复上次共享**。默认关闭。手动停止后，下次启动也会保持断开。如果网络地址改变，请重新选择主机地址。
+**主机点一次，全桌一起停。** 两端都使用 0.8.4 时，在主机点 **停止共享**，所有接收端都会释放按键和鼠标按钮，停止画面传输。保持应用打开，在主机点 **启动共享**，等待中的设备会重新核验身份并自动连回。
+
+断线重连默认开启。某台电脑暂时不想加入，在那台电脑点 **断开连接** 或 **取消重连**。下次需要时手动连接。主机地址变化也要手动连接。若希望退出应用后再打开就恢复，请在各台电脑的 **设置 → 偏好设置** 中开启 **启动应用时恢复上次共享**。此项默认关闭，手动停止会清除本机的启动目标。
+
+在 Mac 上选择 **后台运行** 后，连接继续，菜单栏图标保留，应用的运行图标从 Dock 隐藏。从菜单栏打开窗口即可恢复。如果你把图标固定在了 Dock，固定的快捷方式仍会保留。
 
 首次连接时，若刚在系统弹窗中允许了本地网络访问，请再点一次 **连接主机**。如果仍不可达，检查主机选择的网卡、地址及防火墙对 Omni Arrow 的入站许可。
 
@@ -122,14 +126,14 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ## 用壁纸分辨设备
 
-**Mac 提示「数据访问被阻止」时**，请在这台 Mac 上点「权限引导 → 读取壁纸封面」。如果先前拒绝过，点「打开系统设置」，在「隐私与安全性 → 文件与文件夹」里展开 Omni Arrow，按需允许对应文件夹或「其他 App 的数据」，然后重试。可以直接保留默认图，不影响键鼠。只有实时屏幕缩略图需要录屏权限。[各项权限的用途](docs/quick-start.zh-Hans.md#mac-提示需要权限时)
+如果 Mac 提示「数据访问被阻止」或没有可用封面，在发送端打开 **权限引导**，点 **选择图片或视频…**，选择本地文件或导出的副本。先看静态缩略图，核对接收设备或「仅在本机显示」再确认。应用只在内存中保留本次封面，不发送原文件或路径。也可以保留默认图，或在 **隐私与安全性 → 文件与文件夹** 中检查原壁纸的权限。只有实时屏幕需要录屏权限。 [各项权限的用途](docs/quick-start.zh-Hans.md#mac-提示需要权限时)
 
 点 **本机屏幕** 或 **设备画面**，第一行仅设置自己的卡片。默认使用内置插画，配对不会打开画面。想看另一台电脑，直接点布局里那台电脑的屏幕。两台电脑都要使用支持互看邀请的原生应用。
 
 | 布局中显示 | 会看到什么 | 资源开销 |
 | --- | --- | --- |
 | 默认图 | 原来的内置插画 | 无画面采集和传输 |
-| 桌面壁纸 | 系统返回的壁纸静态图，不含窗口。动态壁纸可能是封面或系统底图 | 首次发送一张，约每 30 秒重新读取，期间只检查状态 |
+| 桌面壁纸 | 当前壁纸的静态封面，Mac 也可以自选图片或视频生成封面 | 首次发送一张。自动封面约每 30 秒复查一次，自选封面仅在本次有效 |
 | 实时屏幕 | Windows 和 macOS 主屏幕，Linux 的整个 X11 桌面，可能包含通知和私人内容 | 192 × 108，每秒最多一张，每路约 0.34 Mbps。采集开销因系统、分辨率和设备数量而异 |
 
 1. 在 Windows 点 **Mac 的屏幕 → 互看桌面壁纸 → 邀请互看壁纸**。
@@ -164,7 +168,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ### 应用内更新
 
-首次使用 0.8.3 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
+首次使用 0.8.4 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
 
 **已经在用 0.8.1？** 打开 **设置 → 软件更新**，点 **检查更新**。升级会保留原有偏好。如果旧版保存的是关闭状态，想收到提醒就勾选 **每天自动检查更新**。
 
@@ -177,9 +181,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 <details>
 <summary><strong>从 0.5、0.6 或 0.7 升级</strong></summary>
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.3。之后可以在应用中更新。
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.4。之后可以在应用中更新。
 
-**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/SHA256SUMS.txt)。
+**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt)。
 
 从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 
@@ -193,7 +197,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 [查看关闭选项](docs/close-window.png) · [Windows 托盘菜单](docs/tray.png)
 
-标题栏与操作区合为一行，拖动空白处即可移动窗口。在 Mac 上，点系统绿色按钮进入全屏空间，再点一次回到原窗口。窗口转入后台后，可从程序坞、菜单栏箭头或「应用程序」重新打开。Windows 可从系统托盘恢复窗口。Linux 上的窗口行为取决于窗口管理器。
+标题栏与操作区合为一行，拖动空白处即可移动窗口。在 Mac 上，点系统绿色按钮进入全屏空间，再点一次回到原窗口。后台运行时从菜单栏箭头或「应用程序」重新打开窗口。Windows 可从系统托盘恢复窗口。Linux 上的窗口行为取决于窗口管理器。
 
 默认每次点关闭按钮都会询问。选 **后台运行** 可以保留共享和连接。若系统没有可用托盘，窗口会最小化到任务栏。选 **退出应用** 会停止共享并断开设备。点 **取消**、对话框右上角的关闭按钮或按 Esc 都会返回原界面。
 

@@ -99,6 +99,15 @@ fn restore(hwnd: isize) {
     }
 }
 #[cfg(target_os = "macos")]
+pub(super) fn terminate(app: Arc<App>) {
+    dispatch2::DispatchQueue::main().exec_async(move || {
+        app.stop();
+        let mtm = objc2::MainThreadMarker::new().expect("AppKit main queue");
+        objc2_app_kit::NSApplication::sharedApplication(mtm).terminate(None);
+    });
+}
+
+#[cfg(target_os = "macos")]
 fn restore() {
     use objc2::{MainThreadMarker, rc::autoreleasepool};
     use objc2_app_kit::NSApplication;
@@ -108,6 +117,12 @@ fn restore() {
                 return;
             };
             let app = NSApplication::sharedApplication(mtm);
+            let regular = objc2_app_kit::NSApplicationActivationPolicy::Regular;
+            if app.activationPolicy() != regular {
+                // Finder, the status item and a second launch all use this
+                // path. Restore the Dock before making the window key.
+                let _ = app.setActivationPolicy(regular);
+            }
             let windows = app.windows();
             for i in 0..windows.count() {
                 let w = windows.objectAtIndex(i);
@@ -129,6 +144,25 @@ fn restore() {
 }
 
 impl Shell {
+    #[cfg(all(target_os = "macos", not(test)))]
+    pub(super) fn enter_background(&self) -> bool {
+        use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+        let Some(mtm) = objc2::MainThreadMarker::new() else {
+            return false;
+        };
+        if !self
+            .tray
+            .as_ref()
+            .and_then(TrayIcon::ns_status_item)
+            .is_some_and(|item| item.isVisible())
+        {
+            return false;
+        }
+        let app = NSApplication::sharedApplication(mtm);
+        let policy = NSApplicationActivationPolicy::Accessory;
+        app.activationPolicy() == policy || app.setActivationPolicy(policy)
+    }
+
     pub(super) fn refresh_language(&self) {
         #[cfg(any(windows, target_os = "macos"))]
         if let Some(items) = &self.items {
@@ -192,6 +226,13 @@ impl Shell {
                 rx.recv_timeout(Duration::from_millis(160))
             {
                 let post = |event| {
+                    #[cfg(target_os = "macos")]
+                    if matches!(event, Event::Quit) {
+                        // A hidden window may no longer receive frames.
+                        // Quit directly, without showing it or the Dock.
+                        terminate(_app.clone());
+                        return;
+                    }
                     let _ = tx.send(event);
                     #[cfg(windows)]
                     restore(hwnd);

@@ -92,11 +92,21 @@ impl Window {
 
     pub(super) fn end_confirmation(&mut self) {
         #[cfg(target_os = "macos")]
-        crate::preview::cancel_wallpaper_request();
+        {
+            self.cover = Default::default();
+            crate::preview::cancel_wallpaper_request();
+        }
         self.app.previews.confirming.store(false, Ordering::Release);
     }
     pub(super) fn begin_confirmation(&mut self, page: Panel) {
         debug_assert!(page.confirmation());
+        #[cfg(target_os = "macos")]
+        if let Panel::Permission(session, Mode::Wallpaper) = &page {
+            let Some((scope, _)) = self.view_peer(*session).and_then(|p| p.cover_scope()) else {
+                return;
+            };
+            self.cover = permissions::CoverDialog::new(scope);
+        }
         self.remember_view = false;
         self.app.previews.confirming.store(true, Ordering::Release);
         self.panel = page;
@@ -341,7 +351,11 @@ impl Window {
             p,
         );
         #[cfg(target_os = "macos")]
-        if let Some(mode) = me.info().permission {
+        if let Some(mode) = me
+            .info()
+            .permission
+            .or((selected == Mode::Wallpaper).then_some(Mode::Wallpaper))
+        {
             self.permission_link(ui, me.session, mode, p);
         }
         if selected != Mode::Static
@@ -459,7 +473,10 @@ impl Window {
                     note(ui, &tr!(my_preview, i.sending), p);
                 }
                 #[cfg(target_os = "macos")]
-                if let Some(mode) = i.permission {
+                if let Some(mode) = i
+                    .permission
+                    .or((i.grant == Mode::Wallpaper).then_some(Mode::Wallpaper))
+                {
                     self.permission_link(ui, session, mode, p);
                 }
                 if action(ui, tr!(end_view), Some(Glyph::Stop), Kind::Danger, true, p) {

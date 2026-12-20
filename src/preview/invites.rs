@@ -72,6 +72,7 @@ impl Peer {
         s.deadline = None;
         s.generation += 1;
         s.worker = 0;
+        s.cover = None;
         s.grant = Mode::Static;
         s.selected = Mode::Static;
         s.demand = Mode::Static;

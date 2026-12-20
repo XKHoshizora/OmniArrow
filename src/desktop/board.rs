@@ -116,6 +116,8 @@ impl Window {
             tr!(stopping)
         } else if s.role == "idle" {
             tr!(idle)
+        } else if s.host_paused {
+            tr!(host_paused)
         } else if s.reconnecting {
             tr!(reconnecting)
         } else if !s.ready {
@@ -192,6 +194,8 @@ impl Window {
             tr!(start)
         } else if is_host {
             tr!(stop)
+        } else if s.reconnecting {
+            tr!(cancel_retry)
         } else {
             tr!(disconnect)
         };
@@ -216,7 +220,22 @@ impl Window {
                 self.side.clear();
                 self.navigate(Panel::Add, s);
             } else if idle {
-                self.navigate(Panel::Host, s);
+                self.simple("refresh");
+                if let Some(addr) = self.app.recent_host() {
+                    #[cfg(target_os = "macos")]
+                    if !permissions::can_host() {
+                        self.navigate(Panel::Host, s);
+                        return;
+                    }
+                    self.address = addr.clone();
+                    self.command(Command {
+                        action: "host".into(),
+                        addr,
+                        ..Default::default()
+                    });
+                } else {
+                    self.navigate(Panel::Host, s);
+                }
             } else {
                 self.simple("stop");
             }
@@ -299,7 +318,11 @@ impl Window {
                 self.navigate(Panel::Welcome, s);
             }
         } else {
-            let sub = if recv && s.ready && s.receiver_offset.is_none() {
+            let sub = if recv && s.reconnecting {
+                tr!(waiting_locally)
+            } else if recv && !s.ready {
+                tr!(connecting)
+            } else if recv && s.receiver_offset.is_none() {
                 tr!(layout_unavailable)
             } else if recv {
                 tr!(linked_hint)
@@ -568,7 +591,13 @@ impl Window {
                     &canvas,
                     mid + vec2(0., 121.),
                     Align2::CENTER_CENTER,
-                    tr!(waiting_host),
+                    if s.host_paused {
+                        tr!(wait_resume)
+                    } else if s.reconnecting {
+                        tr!(wait_network)
+                    } else {
+                        tr!(waiting_host)
+                    },
                     15.,
                     false,
                     p.muted,

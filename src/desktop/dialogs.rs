@@ -75,7 +75,15 @@ pub(super) fn row(ui: &mut Ui, t: &str, g: Glyph, selected: bool, p: Palette) ->
     resp.clicked()
 }
 pub(super) fn toggle(ui: &mut Ui, t: &str, v: &mut bool, p: Palette) -> bool {
-    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.), Sense::hover());
+    let width = ui.available_width();
+    let title = ui.painter().layout(
+        t.into(),
+        font(15., false),
+        Color32::PLACEHOLDER,
+        (width - 31.).max(1.),
+    );
+    let (r, _) =
+        ui.allocate_exact_size(vec2(width, (title.size().y + 10.).max(34.)), Sense::hover());
     let resp = target(ui, r, ("toggle", t), t, true, Sense::click());
     if resp.clicked() {
         *v = !*v
@@ -97,13 +105,9 @@ pub(super) fn toggle(ui: &mut Ui, t: &str, v: &mut bool, p: Palette) -> bool {
     if *v {
         icon(c, Glyph::Check, b.center(), 15., p.surface)
     }
-    text(
-        c,
-        r.left_center() + vec2(31., 0.),
-        Align2::LEFT_CENTER,
-        t,
-        15.,
-        false,
+    c.galley(
+        r.left_center() + vec2(31., -0.5 * title.size().y),
+        title,
         if resp.hovered() { p.blue } else { p.ink },
     );
     resp.clicked()
@@ -181,6 +185,8 @@ impl Window {
             Panel::Grant(0, _) => tr!(confirm_local),
             Panel::Grant(..) => tr!(invite_views),
             Panel::Reply(..) => tr!(view_invite),
+            #[cfg(target_os = "macos")]
+            Panel::Permission(_, Mode::Wallpaper) => tr!(cover_title),
             #[cfg(target_os = "macos")]
             Panel::Permission(..) => tr!(permit_help),
             Panel::Peer(_) => tr!(share_views),

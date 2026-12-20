@@ -142,7 +142,7 @@ struct Buffer {
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
     merge_motion: bool,
-    goodbye: bool,
+    end: Option<SessionEnd>,
     closed: bool,
 }
 #[derive(Default)]
@@ -155,6 +155,13 @@ pub enum Packet {
     Input(Event),
     Board(Board),
     Picture(Vec<u8>),
+    End(SessionEnd),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionEnd {
+    Disconnect,
+    HostPaused,
 }
 impl Outbox {
     pub fn new(send_board: bool) -> Self {
@@ -175,10 +182,10 @@ impl Outbox {
     }
     // Send a distinct, authenticated end-of-session marker. A transport
     // failure before delivery is still an unplanned interruption.
-    fn finish(&self) {
+    fn finish(&self, reason: SessionEnd) {
         let mut b = self.buffer.lock();
         if !b.closed {
-            b.goodbye = true;
+            b.end = Some(reason);
             b.closed = true;
             self.ready.notify_all();
         }
@@ -263,6 +270,7 @@ impl Outbox {
             Packet::Input(event) => Some(event),
             Packet::Board(_) => panic!("unexpected board"),
             Packet::Picture(_) => panic!("unexpected thumbnail"),
+            Packet::End(_) => panic!("unexpected session end"),
         }
     }
     pub fn packet(&self) -> Option<Packet> {
@@ -275,8 +283,8 @@ impl Outbox {
         {
             self.ready.wait_for(&mut b, Duration::from_millis(700));
         }
-        if std::mem::take(&mut b.goodbye) {
-            Some(Packet::Picture(vec![crate::link::GOODBYE]))
+        if let Some(reason) = b.end.take() {
+            Some(Packet::End(reason))
         } else if b.closed {
             None
         } else if let Some(e) = b.events.pop_front() {
@@ -325,13 +333,13 @@ impl Router {
     pub fn finish(&mut self) -> bool {
         self.home();
         for (_, queue) in self.peers.values() {
-            queue.finish();
+            queue.finish(SessionEnd::HostPaused);
         }
         !self.peers.is_empty()
     }
     pub fn finish_peer(&mut self, id: &str) {
         if let Some((_, queue)) = self.peers.get(id) {
-            queue.finish();
+            queue.finish(SessionEnd::Disconnect);
         }
         self.disconnect(id);
     }

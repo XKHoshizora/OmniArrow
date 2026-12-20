@@ -794,6 +794,39 @@ dialog:has(.settings-pages) > :not(.settings-scroll) {
   scrollbar-width: thin;
   scrollbar-color: #a2b3d0 transparent;
 }
+.retry-switch {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85em;
+  margin: 0.9em 0 0.55em;
+  text-align: left;
+  white-space: normal;
+  padding: 0.7em 0.8em;
+  line-height: 1.45;
+  height: auto;
+}
+.retry-switch span {
+  flex: 0 0 2.25em;
+  padding: 0.16em;
+  border-radius: 1em;
+  background: var(--muted);
+}
+.retry-switch span::before {
+  content: '';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background: white;
+  border-radius: 50%;
+}
+.retry-switch[aria-checked='true'] span {
+  background: var(--blue);
+}
+.retry-switch[aria-checked='true'] span::before {
+  margin-left: auto;
+}
 .settings-pages {
   margin-bottom: 15px;
 }

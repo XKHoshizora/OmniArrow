@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
   <a href="#install"><img src="docs/get-linux.svg" alt="Choose a Linux package for x64 or ARM" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3">v0.8.3</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4">v0.8.4</a> ·
   <a href="#install">All downloads</a> ·
   <a href="#pair-two-computers">Quick start</a>
 </p>
@@ -53,7 +53,7 @@ Move through the edge you picked. If you skipped the guide, use **Add device** a
 
 Drag the screens to match your desk. You can move the host, line up several computers or place a laptop just below a monitor. The pointer crosses where two online screens share an edge.
 
-With 0.8.3 on both computers, the receiver shows its position relative to the host. Look for the mouse and keyboard icons to see which computer each one controls.
+With 0.8.3 or later on both computers, the receiver shows its position relative to the host. Look for the mouse and keyboard icons to see which computer each one controls.
 
 ![The native app with a Windows PC, a MacBook and a Linux desktop in a row. The keyboard and mouse are both controlling the Mac.](docs/screen-row.png)
 
@@ -75,13 +75,13 @@ With 0.8.3 on both computers, the receiver shows its position relative to the ho
 
 | Platform | Downloads |
 | --- | --- |
-| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64.zip) |
-| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.zip) |
-| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-x64.tar.gz) |
-| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-arm64.tar.gz) |
-| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-armv7hf.tar.gz) |
+| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64.zip) |
+| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.zip) |
+| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-x64.tar.gz) |
+| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-arm64.tar.gz) |
+| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-armv7hf.tar.gz) |
 
-[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
+[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
 
 <details>
 <summary><strong>Installation notes for Windows, macOS and Linux</strong></summary>
@@ -104,7 +104,7 @@ Previews are off by default. Keep the built-in artwork, request a wallpaper cove
 <details>
 <summary><strong>What happens if I lose the connection?</strong></summary>
 
-A dropped connection retries by default. Disconnecting manually stops retries. To reconnect after restarting, enable **Resume sharing when Omni Arrow opens** on both computers. Keep sharing on a trusted local network. Never forward the sharing port to the internet. [Connection and trust](docs/README.en.md#connection-and-trust)
+**Stop once, resume together.** With 0.8.4 on both sides, choose **Stop sharing** on the host. All connected receivers release held keys and buttons and stop exchanging previews. Leave the apps open. Choose **Start sharing** on the host to bring waiting computers back. Each verifies the saved host before accepting input. Choose **Cancel retry** to keep a receiver disconnected. Restoring at launch is optional. [Connection and trust](docs/README.en.md#connection-and-trust)
 
 </details>
 

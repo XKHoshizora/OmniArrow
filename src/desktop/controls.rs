@@ -20,10 +20,13 @@ impl Window {
             p.ink,
         );
         if receiver {
-            let name = s
-                .controller
-                .as_ref()
-                .map_or(tr!(host_confirmation), |v| v.name.as_str());
+            let name = if s.reconnecting {
+                tr!(saved_host)
+            } else {
+                s.controller
+                    .as_ref()
+                    .map_or(tr!(host_confirmation), |v| v.name.as_str())
+            };
             text(
                 &canvas,
                 pos2(left, y + 48.),
@@ -110,6 +113,8 @@ impl Window {
             }
             let msg = if s.ready {
                 tr!(receiver_info)
+            } else if s.reconnecting {
+                tr!(wait_resume_help)
             } else {
                 tr!(receiver_check)
             };

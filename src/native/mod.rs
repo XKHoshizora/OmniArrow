@@ -26,6 +26,7 @@ pub trait Desktop: Send {
     // Only while this computer is sharing and the pointer belongs elsewhere.
     // Implementations must yield to physical input and restore on teardown.
     fn park_cursor(&mut self) {}
+    fn restore_cursor(&mut self) {}
     fn inject(&mut self, e: Event) -> Result<()>;
 }
 
@@ -101,6 +102,9 @@ impl Drop for Receiver<'_> {
         // Disconnecting releases held inputs without parking the local cursor.
         let _ = self.release(true);
         let _ = self.release(false);
+        // The same desktop can live across several sessions while waiting
+        // for a trusted host. Hand the pointer back before that wait begins.
+        self.desktop.restore_cursor();
     }
 }
 
@@ -112,6 +116,7 @@ mod tests {
     enum Action {
         Input(Event),
         Park,
+        Restore,
     }
     #[derive(Default)]
     struct Screen(Vec<Action>);
@@ -124,6 +129,9 @@ mod tests {
         }
         fn park_cursor(&mut self) {
             self.0.push(Action::Park)
+        }
+        fn restore_cursor(&mut self) {
+            self.0.push(Action::Restore)
         }
         fn inject(&mut self, event: Event) -> Result<()> {
             self.0.push(Action::Input(event));
@@ -172,6 +180,7 @@ mod tests {
                 Input(Key(18, true)),
                 Input(Button(1, false)),
                 Input(Key(18, false)),
+                Restore,
             ]
         );
     }

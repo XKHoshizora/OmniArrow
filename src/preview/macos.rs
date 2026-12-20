@@ -53,7 +53,10 @@ unsafe extern "C" {
 #[link(name = "ImageIO", kind = "framework")]
 unsafe extern "C" {
     fn CGImageSourceCreateWithURL(url: Ref, options: Ref) -> Ref;
-    fn CGImageSourceCreateImageAtIndex(source: Ref, index: usize, options: Ref) -> Ref;
+    fn CGImageSourceCreateThumbnailAtIndex(source: Ref, index: usize, options: Ref) -> Ref;
+    static kCGImageSourceCreateThumbnailFromImageAlways: Ref;
+    static kCGImageSourceThumbnailMaxPixelSize: Ref;
+    static kCGImageSourceCreateThumbnailWithTransform: Ref;
 }
 unsafe extern "C" {
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -136,6 +139,18 @@ unsafe impl Encode for MediaTime {
 unsafe impl RefEncode for MediaTime {
     const ENCODING_REF: Encoding = Encoding::Pointer(&Self::ENCODING);
 }
+
+// AVAssetImageGenerator returns CGImageRef. A void pointer has the same
+// ABI but a different Objective-C type encoding and fails objc2 validation.
+#[repr(C)]
+struct OpaqueCGImage {
+    _private: [u8; 0],
+}
+// SAFETY: this type is only used behind an opaque CGImage pointer.
+unsafe impl RefEncode for OpaqueCGImage {
+    const ENCODING_REF: Encoding = Encoding::Pointer(&Encoding::Struct("CGImage", &[]));
+}
+
 fn movie_poster(path: &Path) -> Option<Frame> {
     // Load only on demand. Reject external references, even from a local movie.
     static LOAD: Once = Once::new();
@@ -187,12 +202,12 @@ fn movie_poster(path: &Path) -> Option<Frame> {
                 flags: 1,
                 epoch: 0,
             };
-            let image: Ref = msg_send![&*generator, copyCGImageAtTime:time, actualTime:std::ptr::null_mut::<MediaTime>(), error:std::ptr::null_mut::<*mut AnyObject>()];
+            let image: *mut OpaqueCGImage = msg_send![&*generator, copyCGImageAtTime:time, actualTime:std::ptr::null_mut::<MediaTime>(), error:std::ptr::null_mut::<*mut AnyObject>()];
             if image.is_null() {
                 continue;
             }
-            let candidate = rgba(image).and_then(dynamic_wallpaper::Poster::sample);
-            CFRelease(image);
+            let candidate = rgba(image.cast()).and_then(dynamic_wallpaper::Poster::sample);
+            CFRelease(image.cast());
             if let Some(candidate) = candidate {
                 if candidate.clear_enough() {
                     return Some(candidate.into_frame());
@@ -226,6 +241,11 @@ static ACCESS: Mutex<wall_access::Gate> = Mutex::new(wall_access::Gate::new());
 pub(crate) fn wall_stage() -> Option<wall_access::Stage> {
     ACCESS.lock().stage()
 }
+pub(crate) fn wall_can_prompt() -> bool {
+    // Other apps' containers can be denied without a system prompt.
+    // Do not hide the normal request for Documents, Desktop or Downloads.
+    !objc2::available!(macos = 27.0) || !ACCESS.lock().container
+}
 
 pub(crate) fn request_wallpaper() {
     ACCESS.lock().request();
@@ -242,10 +262,10 @@ fn background() -> Option<Frame> {
     let path = desktop_path()?;
     let home = std::env::home_dir()?;
     let poster = Path::new(&path);
-    let read = ACCESS.lock().begin(&home, poster)?;
-    // Opening exactly this file lets macOS display its usual prompt. The
-    // access gate above runs before even metadata queries on app containers.
-    let result = read_wallpaper(&home, poster, &path);
+    let mut read = ACCESS.lock().begin(&home, poster)?;
+    // macOS 27 can refuse container access without a prompt. The gate
+    // runs before any metadata lookup and stops polling a denied source.
+    let result = read_wallpaper(&home, poster, &path, &mut read.blocked);
     use wall_access::Stage;
     let status = match &result {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => Stage::Denied,
@@ -257,30 +277,24 @@ fn background() -> Option<Frame> {
     (desktop_path()? == path).then_some(frame)
 }
 
-fn read_wallpaper(home: &Path, poster: &Path, path: &str) -> std::io::Result<Option<Frame>> {
+fn read_wallpaper(
+    home: &Path,
+    poster: &Path,
+    path: &str,
+    blocked: &mut dynamic_wallpaper::Blocked,
+) -> std::io::Result<Option<Frame>> {
     if dynamic_wallpaper::managed(home, poster) {
-        if !dynamic_wallpaper::regular_under(home, poster)? {
-            return Ok(None);
-        }
-        std::fs::File::open(poster)?;
         let bundle = NSString::from_str(dynamic_wallpaper::BUNDLE);
         let running =
             !NSRunningApplication::runningApplicationsWithBundleIdentifier(&bundle).is_empty();
-        let frame = if running {
-            match dynamic_wallpaper::movie(home, poster) {
-                Ok(Some(movie)) => {
-                    std::fs::File::open(&movie)?;
-                    movie_poster(&movie)
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => return Err(e),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        // Never fall back to a screenshot or to an unrelated item in the library.
-        let from_movie = frame.is_some();
-        let frame = frame.or_else(|| still(path).filter(dynamic_wallpaper::has_content));
+        let (frame, from_movie) = dynamic_wallpaper::read_pair(
+            home,
+            poster,
+            running,
+            blocked,
+            || still(path),
+            movie_poster,
+        )?;
         VIDEO_POSTER.store(from_movie, Ordering::Relaxed);
         return Ok(frame);
     }
@@ -289,6 +303,46 @@ fn read_wallpaper(home: &Path, poster: &Path, path: &str) -> std::io::Result<Opt
     }
     std::fs::File::open(poster)?;
     Ok(still(path))
+}
+
+// Selected through NSOpenPanel. Never infer a sibling from a manually
+// chosen file. Only the downsampled result reaches the approval screen.
+pub(crate) fn selected_cover(path: &Path) -> Option<Frame> {
+    autoreleasepool(|_| {
+        if !path.is_absolute() {
+            return None;
+        }
+        let meta = path.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() == 0 {
+            return None;
+        }
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "mp4" | "mov" | "m4v" if meta.len() <= 1024 * 1024 * 1024 => movie_poster(path),
+            "jpg" | "jpeg" | "png" | "heic" | "heif" | "tiff" | "tif" | "bmp" => {
+                still(path.to_str()?)
+            }
+            _ => None,
+        }
+    })
+}
+
+#[test]
+fn selected_movie_decodes_an_actual_cgimage() {
+    // Four synthetic 64x36 blue frames, no audio or user media. Exercise
+    // objc2's runtime signature check as well as the AVFoundation call.
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("sample.MP4");
+    std::fs::write(&file, include_bytes!("tests/blue.mp4")).unwrap();
+    let thumb = selected_cover(&file).expect("synthetic MP4");
+    let rgb = thumb.rgb();
+    assert_eq!(rgb.len(), W * H * 3);
+    let [r, g, b] = rgb.as_chunks::<3>().0[W * H / 2 + W / 2];
+    assert!(b > 150 && g < 140 && r < 110);
+    let link = dir.path().join("alias.mp4");
+    std::os::unix::fs::symlink(&file, &link).unwrap();
+    assert!(selected_cover(&link).is_none());
+    std::fs::write(&file, b"").unwrap();
+    assert!(selected_cover(&file).is_none());
 }
 
 fn still(path: &str) -> Option<Frame> {
@@ -302,8 +356,19 @@ fn still(path: &str) -> Option<Frame> {
         if source.is_null() {
             return None;
         }
-        // The first HEIC still is a poster, never a capture of the user's windows.
-        let image = CGImageSourceCreateImageAtIndex(source, 0, null());
+        // Downsample at the decoder, including EXIF orientation. Avoid a
+        // full-resolution RGBA allocation for a 192 x 108 thumbnail.
+        let options: Retained<AnyObject> = msg_send![class!(NSMutableDictionary), dictionary];
+        let size: Retained<AnyObject> =
+            msg_send![class!(NSNumber), numberWithUnsignedInteger:W * 2];
+        // These ImageIO keys and the Core Foundation boolean are toll-free
+        // bridged to immutable NSString and NSNumber objects.
+        let yes = &*kCFBooleanTrue.cast::<AnyObject>();
+        let _: () = msg_send![&*options, setObject:yes, forKey:&*kCGImageSourceCreateThumbnailFromImageAlways.cast::<NSString>()];
+        let _: () = msg_send![&*options, setObject:yes, forKey:&*kCGImageSourceCreateThumbnailWithTransform.cast::<NSString>()];
+        let _: () = msg_send![&*options, setObject:&*size, forKey:&*kCGImageSourceThumbnailMaxPixelSize.cast::<NSString>()];
+        let image =
+            CGImageSourceCreateThumbnailAtIndex(source, 0, Retained::as_ptr(&options).cast());
         CFRelease(source);
         let result = convert(image);
         if !image.is_null() {

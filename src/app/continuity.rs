@@ -1,7 +1,21 @@
-//! Native-only reconnection. The console cannot create or reuse a picture grant.
+//! Verified reconnection. The console cannot create or reuse a picture grant.
 use super::*;
 use crate::config::{Continuity, LastConnection, ViewChoice};
 use crate::preview::{Exchange, Mode, Peer};
+
+impl Inner {
+    pub(super) fn recent_host(&self) -> Option<String> {
+        let addr = self.recent_host.as_ref()?;
+        (self.run.is_none()
+            && self.addresses.contains(addr)
+            && self
+                .cfg
+                .peers
+                .iter()
+                .any(|d| self.cfg.signatures.contains_key(&d.id)))
+        .then(|| addr.clone())
+    }
+}
 
 pub(super) fn allowed(cfg: &Config, id: &str, pin: &str) -> Option<Mode> {
     let choice = cfg.continuity.views.get(id)?;
@@ -64,8 +78,16 @@ impl App {
     // Quitting keeps the last successfully authenticated destination. An
     // explicit Stop must also suppress restoration on the next app launch.
     pub fn stop_by_user(&self) -> Result<()> {
+        let recent_host = self
+            .inner
+            .lock()
+            .run
+            .as_ref()
+            .filter(|r| r.live.host && r.ready)
+            .map(|r| r.live.ip.to_string());
         self.stop();
         let mut i = self.inner.lock();
+        i.recent_host = recent_host;
         if i.cfg.continuity.last.is_some() {
             let mut cfg = i.cfg.clone();
             cfg.continuity.last = None;
@@ -74,10 +96,30 @@ impl App {
         Ok(())
     }
 
+    pub fn recent_host(&self) -> Option<String> {
+        self.inner.lock().recent_host()
+    }
+
+    // An inactive receiver must not block an update indefinitely. Check
+    // and cancel under the same lock so a fresh connection cannot be cut.
+    pub fn idle_for_install(&self) -> bool {
+        let i = self.inner.lock();
+        let Some(r) = &i.run else {
+            return true;
+        };
+        if !r.reconnecting || r.ready || r.live.host {
+            return false;
+        }
+        r.live.stop();
+        self.finished.notify_all();
+        true
+    }
+
     pub(super) fn receive_with_retry(&self, live: &Live, desk: &mut dyn Desktop) -> Result<()> {
         let mut delay = 1;
         loop {
             let result = self.receive(live, desk);
+            let paused = matches!(result, Ok(SessionEnd::HostPaused));
             let mut i = self.inner.lock();
             let r = i.run.as_ref().context(tr!(disconnected))?;
             // Retry only a verified receiver's transport. Do not turn a failed
@@ -103,21 +145,27 @@ impl App {
                     )
                 });
             if live.stopped()
-                || !live.me.preview
                 || i.cfg.continuity.no_retry
-                || !network
+                || !(network || paused)
                 || (!r.ready && !r.reconnecting)
-                || !i.cfg.hosts.contains_key(&live.ip.to_string())
+                || !i
+                    .cfg
+                    .hosts
+                    .get(&live.ip.to_string())
+                    .is_some_and(|id| i.cfg.signatures.contains_key(id))
             {
-                return result;
+                return result.map(|_| ());
             }
             let r = i.run.as_mut().unwrap();
             if r.ready {
                 delay = 1;
+                r.host_paused = paused;
             }
             r.ready = false;
             r.controller = None;
             r.reconnecting = true;
+            *live.received.lock() = None;
+            let waiting = r.host_paused;
             let until = Instant::now() + Duration::from_secs(delay);
             while !live.stopped() && Instant::now() < until {
                 self.finished.wait_until(&mut i, until);
@@ -125,7 +173,11 @@ impl App {
             if live.stopped() {
                 return Ok(());
             }
-            delay = (delay * 2).min(20);
+            // A stopped host may resume at any moment. Only contact its
+            // saved address. Back off further during an actual outage.
+            delay = (delay * 2).min(if waiting { 4 } else { 20 });
+            drop(i);
+            desk.prepare_receiver()?;
         }
     }
 

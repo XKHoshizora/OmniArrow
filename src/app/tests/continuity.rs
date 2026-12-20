@@ -90,7 +90,7 @@ impl Drop for Desk {
 }
 
 #[test]
-fn default_retry_recovers_transport_but_manual_stop_stays_idle() {
+fn default_retry_handles_transport_loss_and_a_host_restart() {
     let _guard = SERIAL.lock();
     let d = Desk::paired();
     let prev = peer(&d.remote).session;
@@ -99,8 +99,142 @@ fn default_retry_recovers_transport_but_manual_stop_stays_idle() {
     assert_ne!(peer(&d.remote).session, prev);
     assert!(!d.host.previews.sharing() && !d.remote.previews.sharing());
     d.host.stop_by_user().unwrap();
-    wait_for(|| d.remote.snapshot().role == "idle");
+    wait_for(|| d.remote.snapshot().host_paused);
+    let paused = d.remote.snapshot();
+    assert!(paused.reconnecting && !paused.ready && paused.controller.is_none());
+    assert!(paused.receiver_offset.is_none() && paused.problem.is_empty());
+    assert!(d.remote.previews.all().iter().all(|p| p.session == 0));
     assert!(d.host.continuity().last.is_none());
+    assert_eq!(d.host.recent_host().as_deref(), Some(IP));
+    do_it(&d.host, json!({"action":"host","addr":IP}));
+    d.ready();
+    assert!(!d.remote.snapshot().host_paused && !d.remote.snapshot().reconnecting);
+    assert!(!d.remote.idle_for_install());
+    assert!(d.remote.snapshot().ready);
+}
+
+#[test]
+fn two_receivers_follow_one_host_and_can_cancel_independently() {
+    let _guard = SERIAL.lock();
+    let d = Desk::paired();
+    let (second, _) = make(d.folder.path(), "Other", "Linux", 1280, 720);
+    second.enable_previews();
+    let other_id = pair(&d.host, &second, "left");
+    let layout = d.host.snapshot().positions;
+    d.host.stop_by_user().unwrap();
+    wait_for(|| {
+        [d.remote.as_ref(), second.as_ref()].iter().all(|a| {
+            let s = a.snapshot();
+            s.host_paused && !s.ready && s.pair.is_none()
+        })
+    });
+    do_it(&d.host, json!({"action":"host","addr":IP}));
+    wait_for(|| {
+        d.host
+            .snapshot()
+            .devices
+            .iter()
+            .filter(|p| p.online)
+            .count()
+            == 2
+            && d.remote.snapshot().ready
+            && second.snapshot().ready
+    });
+    assert_eq!(layout, d.host.snapshot().positions);
+    d.host.stop_by_user().unwrap();
+    wait_for(|| second.snapshot().host_paused && d.remote.snapshot().host_paused);
+    d.remote.stop_by_user().unwrap();
+    do_it(&d.host, json!({"action":"host","addr":IP}));
+    wait_for(|| second.snapshot().ready && d.host.snapshot().devices.iter().any(|p| p.online));
+    assert_eq!(d.remote.snapshot().role, "idle");
+    assert!(d.remote.continuity().last.is_none());
+    assert_eq!(
+        d.host
+            .snapshot()
+            .devices
+            .iter()
+            .filter(|p| p.online)
+            .count(),
+        1
+    );
+    do_it(&d.host, json!({"action":"forget","id":other_id}));
+    wait_for(|| second.snapshot().role == "idle");
+    assert!(!second.snapshot().reconnecting);
+    second.stop();
+}
+
+#[test]
+fn forgotten_while_paused_releases_receiver_and_does_not_take_an_invite() {
+    let _guard = SERIAL.lock();
+    for invitation in [false, true] {
+        let d = Desk::paired();
+        let other = d.host.snapshot().devices[0].id.clone();
+        d.host.stop_by_user().unwrap();
+        wait_for(|| d.remote.snapshot().host_paused);
+        do_it(&d.host, json!({"action":"forget","id":other}));
+        assert!(d.host.snapshot().recent_host.is_none());
+        if invitation {
+            do_it(&d.host, json!({"action":"invite","addr":IP,"side":"left"}));
+        } else {
+            do_it(&d.host, json!({"action":"host","addr":IP}));
+        }
+        wait_for(|| d.remote.snapshot().role == "idle");
+        let s = d.host.snapshot();
+        assert_eq!(s.invite == "left", invitation);
+        assert!(s.pair.is_none() && s.devices.is_empty());
+        let remote = d.remote.snapshot();
+        assert!(!remote.ready && !remote.reconnecting && remote.pair.is_none());
+        assert!(!remote.problem.is_empty());
+    }
+}
+
+#[test]
+fn console_can_pause_and_resume_without_enabling_images_or_startup() {
+    let _guard = SERIAL.lock();
+    let folder = tempdir().unwrap();
+    let (host, _) = make(folder.path(), "Host", "Windows", 1920, 1080);
+    let (remote, _) = make(folder.path(), "Peer", "macOS", 1440, 900);
+    let d = Desk {
+        host,
+        remote,
+        folder,
+    };
+    pair(&d.host, &d.remote, "right");
+    do_it(&d.host, json!({"action":"stop"}));
+    wait_for(|| d.remote.snapshot().host_paused);
+    let last = d.host.snapshot().recent_host.unwrap();
+    do_it(&d.host, json!({"action":"host","addr":last}));
+    wait_for(|| d.remote.snapshot().ready);
+    for app in [&d.host, &d.remote] {
+        let s = app.snapshot();
+        assert!(s.pair.is_none() && !s.local.preview && s.retry);
+        assert!(app.previews.all().is_empty() && app.continuity().last.is_none());
+    }
+    do_it(&d.host, json!({"action":"stop"}));
+    wait_for(|| d.remote.snapshot().host_paused);
+    do_it(&d.remote, json!({"action":"retry","retry":false}));
+    wait_for(|| d.remote.snapshot().role == "idle");
+    assert!(!d.remote.snapshot().retry && !d.remote.continuity().on_launch);
+}
+
+#[test]
+fn opting_out_or_installing_cancels_host_wait() {
+    let _guard = SERIAL.lock();
+    let d = Desk::paired();
+    d.remote.set_continuity(false, false).unwrap();
+    d.host.stop_by_user().unwrap();
+    wait_for(|| d.remote.snapshot().role == "idle");
+    assert!(d.remote.snapshot().problem.is_empty());
+    d.remote.set_continuity(true, false).unwrap();
+    do_it(&d.host, json!({"action":"host","addr":IP}));
+    wait_for(|| d.host.snapshot().ready);
+    join(&d.remote);
+    d.ready();
+    d.host.stop_by_user().unwrap();
+    wait_for(|| d.remote.snapshot().host_paused);
+    assert!(d.remote.idle_for_install());
+    wait_for(|| d.remote.snapshot().role == "idle");
+    assert!(d.remote.continuity().last.is_some());
 }
 
 #[test]

@@ -151,7 +151,7 @@ impl Window {
             }
             State::Ready(release) => {
                 label(ui, &tr!(update_ready, release.version), p);
-                let idle = s.role == "idle" && self.busy.is_none();
+                let idle = (s.role == "idle" || s.reconnecting) && self.busy.is_none();
                 if !idle {
                     note(ui, tr!(update_idle), p);
                 }
@@ -161,8 +161,8 @@ impl Window {
                     tr!(update_restart)
                 };
                 if action(ui, confirm, Some(Glyph::Refresh), Kind::Solid, idle, p)
-                    && self.app.snapshot().role == "idle"
                     && let Some(dir) = self.path.parent()
+                    && self.app.idle_for_install()
                 {
                     self.updater.install(dir.to_owned());
                     ui.ctx().request_repaint();

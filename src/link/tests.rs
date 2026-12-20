@@ -32,8 +32,9 @@ fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
         // The previous peer sends its actual device fields without a board
         // capability and ignores fields it does not understand.
         legacy.send(&(&display, true)).unwrap();
-        assert!(current.introduce(&display, true, false).unwrap());
+        assert!(current.introduce(&display, true, false, false).unwrap());
         assert!(!current.sync_board);
+        assert!(!current.wait_for_host);
         let (seen, known): (Device, bool) = legacy.read().unwrap();
         assert!(known && seen.valid());
         assert_eq!(seen.name, display.name);
@@ -44,6 +45,24 @@ fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
         };
         host.send(&Event::Move(30, 40)).unwrap();
         assert_eq!(receiver.read::<Event>().unwrap(), Event::Move(30, 40));
+    }
+}
+
+#[test]
+fn a_pause_requires_a_capable_host_and_a_receiver() {
+    for (host, capable) in [(true, true), (false, false), (false, true)] {
+        let (a, b) = connect(&identity().unwrap(), &identity().unwrap());
+        let (mut reader, writer) = if host { (a, b) } else { (b, a) };
+        reader.wait_for_host = capable;
+        writer.send_raw(&[HOST_PAUSED]).unwrap();
+        let result = reader.run(&Outbox::default(), None, None, |_| {
+            panic!("unexpected input")
+        });
+        if !host && capable {
+            assert_eq!(result.unwrap(), SessionEnd::HostPaused);
+        } else {
+            assert_eq!(result.unwrap_err().to_string(), "unexpected host pause");
+        }
     }
 }
 

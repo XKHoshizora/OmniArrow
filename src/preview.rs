@@ -17,7 +17,9 @@ mod dynamic_wallpaper;
 #[cfg(any(target_os = "macos", all(unix, test)))]
 mod wall_access;
 #[cfg(target_os = "macos")]
-pub(crate) use platform::{cancel_wallpaper_request, request_wallpaper, wall_stage};
+pub(crate) use platform::{
+    cancel_wallpaper_request, request_wallpaper, selected_cover, wall_can_prompt, wall_stage,
+};
 #[cfg(target_os = "macos")]
 pub(crate) use wall_access::Stage;
 mod invites;
@@ -203,6 +205,9 @@ pub struct Peer {
 
 #[derive(Default)]
 struct State {
+    // Only a downscaled image, scoped to this particular wallpaper grant.
+    // Never put the chosen file, path or pixels in preferences or the hub.
+    cover: Option<Arc<Frame>>,
     exchange: Exchange,
     deadline: Option<std::time::Instant>,
     message: Option<&'static str>,
@@ -364,7 +369,9 @@ impl Peer {
             sending
         };
         #[cfg(target_os = "macos")]
-        let sending = if s.grant == Mode::Wallpaper
+        let sending = if s.cover.is_some() && s.wanted() && matches!(s.local_issue, UNCHANGED | 1) {
+            tr!(cover_in_use)
+        } else if s.grant == Mode::Wallpaper
             && s.wanted()
             && matches!(s.local_issue, UNCHANGED | 1)
             && platform::using_cover()
@@ -393,9 +400,7 @@ impl Peer {
         #[cfg(target_os = "macos")]
         let permission = if s.wanted() && s.local_issue == UNAVAILABLE {
             match s.grant {
-                Mode::Wallpaper if matches!(wall_stage(), Some(Stage::Explain | Stage::Denied)) => {
-                    Some(s.grant)
-                }
+                Mode::Wallpaper if s.cover.is_none() => Some(s.grant),
                 Mode::Live if !platform::recording_allowed() => Some(s.grant),
                 _ => None,
             }
@@ -404,7 +409,11 @@ impl Peer {
         };
         #[cfg(target_os = "macos")]
         let problem = match permission {
-            Some(Mode::Wallpaper) => Some(tr!(permit_wall_hint)),
+            Some(Mode::Wallpaper)
+                if matches!(wall_stage(), Some(Stage::Explain | Stage::Denied)) =>
+            {
+                Some(tr!(permit_wall_hint))
+            }
             Some(Mode::Live) => Some(tr!(check_capture)),
             _ => problem,
         };
@@ -585,11 +594,47 @@ impl Peer {
         }
         self.permit(&mut s, mode);
     }
+
+    // A file panel can outlive the invitation. Bind the user's confirmation
+    // to the exact grant, not just the name of the device or the picture mode.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn cover_scope(&self) -> Option<(u64, bool)> {
+        let s = self.state.lock();
+        (!s.closed && s.grant == Mode::Wallpaper && !s.exchange.pending())
+            .then_some((s.worker, s.cover.is_some()))
+    }
+
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn set_cover(&self, worker: u64, image: Option<Arc<Frame>>) -> bool {
+        let mut s = self.state.lock();
+        if s.closed
+            || s.worker != worker
+            || s.grant != Mode::Wallpaper
+            || s.exchange.pending()
+            || image.as_ref().is_some_and(|frame| frame.0.len() != BYTES)
+        {
+            return false;
+        }
+        s.cover = image;
+        s.generation += 1;
+        s.sent = None;
+        s.checked = None;
+        s.sent_preview = None;
+        s.local_issue = ACK;
+        if self.session == 0 {
+            s.clear();
+        } else if let Some(out) = self.out.upgrade() {
+            // Discard unsent chunks from the previous source, not input.
+            out.pictures(VecDeque::new(), false);
+        }
+        true
+    }
     fn permit(self: &Arc<Self>, s: &mut State, mode: Mode) {
         if s.closed || s.grant == mode {
             return;
         }
         s.grant = mode;
+        s.cover = None;
         s.sent_preview = None;
         s.generation += 1;
         s.sent = None;
@@ -630,7 +675,7 @@ impl Peer {
         unlocked: impl Fn() -> bool,
         capture: impl FnOnce(Mode) -> Option<Frame>,
     ) -> bool {
-        let (mode, generation, refresh) = {
+        let (mode, generation, refresh, cover) = {
             let mut s = self.state.lock();
             self.expire(&mut s);
             if s.closed || worker != s.worker || s.grant == Mode::Static {
@@ -649,12 +694,17 @@ impl Peer {
                 s.grant,
                 s.generation,
                 s.grant == Mode::Live || !recent(s.sent, Duration::from_secs(30)),
+                s.cover.clone(),
             )
         };
         let start = std::time::Instant::now();
         let active = unlocked();
         let frame = if active && refresh {
-            capture(mode)
+            if let Some(chosen) = cover {
+                Some(Frame(chosen.0.clone()))
+            } else {
+                capture(mode)
+            }
         } else {
             None
         };

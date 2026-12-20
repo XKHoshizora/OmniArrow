@@ -2,13 +2,13 @@
 
 ## For users
 
-Install 0.8.3 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.8.4 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 ![The Updates panel with daily checks enabled](updates.png)
 
 1. From 0.8.2, a new desktop profile checks GitHub on first launch and every 24 hours. Hiding the window defers a due check until you reopen it. A blue dot on **Settings** takes you to **Updates**. Upgrades preserve the saved switch, including an off value from earlier versions. Turn off **Check automatically each day** for manual checks only. Selecting **Check for updates** also resets the interval.
 2. If a newer stable release is available, review the version and size. Confirm the download. The in-memory copy can be cancelled or discarded. Closing the app discards any uninstalled portable download.
-3. Stop sharing and disconnect. Confirm installation separately. Desktop replacements restart the app. They leave your personal settings, device identities and pairings in the same profile. Check for updates on each computer separately.
+3. Stop sharing on the host. A receiver that is already waiting can install directly. Confirm installation separately on each computer. Desktop replacements restart the app and retain your settings, device identities and pairings. Check for updates on each computer separately.
 
 | Installation | File used by the updater | What happens |
 | --- | --- | --- |

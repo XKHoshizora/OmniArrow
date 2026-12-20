@@ -34,11 +34,66 @@ fn movie_path(home: &Path, poster: &Path) -> Option<PathBuf> {
     Some(documents(home).join("Videos").join(name))
 }
 
-pub(super) fn movie(home: &Path, poster: &Path) -> std::io::Result<Option<PathBuf>> {
+// Bound to the active wallpaper by the access gate. A partial success
+// must not keep reopening a protected sibling at every refresh.
+#[derive(Default, Clone, Copy)]
+pub(super) struct Blocked {
+    poster: bool,
+    video: bool,
+}
+
+// The provider may have separate grants for its Wallpaper and Videos
+// folders. A blocked movie must not discard an accessible poster, or vice
+// versa. A known link or non-file is never a hint to search elsewhere.
+pub(super) fn read_pair(
+    home: &Path,
+    poster: &Path,
+    running: bool,
+    blocked: &mut Blocked,
+    still: impl FnOnce() -> Option<Frame>,
+    video: impl FnOnce(&Path) -> Option<Frame>,
+) -> std::io::Result<(Option<Frame>, bool)> {
     let Some(movie) = movie_path(home, poster) else {
-        return Ok(None);
+        return Ok((None, false));
     };
-    Ok((regular_under(home, poster)? && regular_under(home, &movie)?).then_some(movie))
+    let mut denied = None;
+    let mut readable = |path: &Path, skip: &mut bool| {
+        if *skip {
+            denied = Some(std::io::ErrorKind::PermissionDenied.into());
+            return Some(false);
+        }
+        let result = regular_under(home, path).and_then(|regular| {
+            if regular {
+                std::fs::File::open(path)?;
+            }
+            Ok(regular)
+        });
+        match result {
+            Ok(true) => Some(true),
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                *skip = true;
+                denied = Some(e);
+                Some(false)
+            }
+            _ => None,
+        }
+    };
+    let Some(has_poster) = readable(poster, &mut blocked.poster) else {
+        return Ok((None, false));
+    };
+    if running
+        && readable(&movie, &mut blocked.video) == Some(true)
+        && let Some(frame) = video(&movie)
+    {
+        return Ok((Some(frame), true));
+    }
+    if has_poster && let Some(frame) = still().filter(has_content) {
+        return Ok((Some(frame), false));
+    }
+    match denied {
+        Some(e) => Err(e),
+        None => Ok((None, false)),
+    }
 }
 
 pub(super) fn regular_under(home: &Path, path: &Path) -> std::io::Result<bool> {
@@ -181,10 +236,22 @@ mod tests {
         let clip = root.join("Videos/a.b.mp4");
         fs::write(&still, "synthetic").unwrap();
         fs::write(root.join("Videos/z.mp4"), "other").unwrap();
-        assert_eq!(
-            movie(home, &still).unwrap_err().kind(),
-            std::io::ErrorKind::NotFound
-        );
+        let movie = |home: &Path, still: &Path| {
+            let mut seen = None;
+            read_pair(
+                home,
+                still,
+                true,
+                &mut Blocked::default(),
+                || None,
+                |p| {
+                    seen = Some(p.to_path_buf());
+                    None
+                },
+            )?;
+            Ok::<_, std::io::Error>(seen)
+        };
+        assert!(movie(home, &still).unwrap().is_none());
         fs::write(&clip, "").unwrap();
         assert_eq!(movie(home, &still).unwrap(), None);
         fs::write(&clip, "matched").unwrap();
@@ -202,6 +269,87 @@ mod tests {
             std::os::unix::fs::symlink(root.join("Other"), root.join("Videos")).unwrap();
             assert_eq!(movie(home, &still).unwrap(), None);
         }
+    }
+    #[test]
+    fn active_still_survives_missing_movie_and_never_opens_other_movies() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = documents(dir.path());
+        fs::create_dir_all(root.join("Wallpaper")).unwrap();
+        fs::create_dir_all(root.join("Videos")).unwrap();
+        let poster = root.join("Wallpaper/current.jpeg");
+        fs::write(&poster, "synthetic").unwrap();
+        fs::write(root.join("Videos/not-current.mp4"), "other").unwrap();
+        let picture = || Some(pack(|_, _| [60, 72, 210]));
+        let mut blocked = Blocked::default();
+        let (frame, movie) = read_pair(
+            dir.path(),
+            &poster,
+            true,
+            &mut blocked,
+            picture,
+            |_| panic!(),
+        )
+        .unwrap();
+        assert!(frame.is_some() && !movie);
+        fs::write(root.join("Videos/current.mp4"), "matching").unwrap();
+        let (frame, movie) =
+            read_pair(dir.path(), &poster, true, &mut blocked, picture, |_| None).unwrap();
+        assert!(frame.is_some() && !movie);
+        let (frame, movie) = read_pair(
+            dir.path(),
+            &poster,
+            true,
+            &mut blocked,
+            || panic!(),
+            |_| picture(),
+        )
+        .unwrap();
+        assert!(frame.is_some() && movie);
+        let (frame, movie) = read_pair(
+            dir.path(),
+            &poster,
+            false,
+            &mut blocked,
+            picture,
+            |_| panic!(),
+        )
+        .unwrap();
+        assert!(frame.is_some() && !movie);
+        blocked.video = true;
+        let (frame, movie) = read_pair(
+            dir.path(),
+            &poster,
+            true,
+            &mut blocked,
+            picture,
+            |_| panic!(),
+        )
+        .unwrap();
+        assert!(frame.is_some() && !movie);
+        blocked = Blocked {
+            poster: true,
+            video: false,
+        };
+        let (frame, movie) = read_pair(
+            dir.path(),
+            &poster,
+            true,
+            &mut blocked,
+            || panic!(),
+            |_| picture(),
+        )
+        .unwrap();
+        assert!(frame.is_some() && movie);
+        blocked.video = true;
+        let result = read_pair(
+            dir.path(),
+            &poster,
+            true,
+            &mut blocked,
+            || panic!(),
+            |_| panic!(),
+        );
+        assert!(matches!(result, Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied));
     }
     #[test]
     fn black_placeholder_and_dark_art_are_distinct() {

@@ -238,7 +238,8 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     assert!(router(&host.app).lock().motion(1919, 540, 10, 0));
     wait_for(|| input.lock().contains(&Move(6, 450)));
     host.app.stop();
-    wait_for(|| guest.app.snapshot().role == "idle");
+    wait_for(|| guest.app.snapshot().host_paused);
+    guest.app.stop();
 }
 
 #[test]
@@ -735,7 +736,41 @@ fn background_preserves_a_paired_session_across_reopen() {
         from = to;
     }
     click_label(&mut h, &hc, "停止共享");
-    wait_for(|| h.app.snapshot().role == "idle" && peer.app.snapshot().role == "idle");
+    h.auto_attempted = true;
+    wait_for(|| {
+        h.tick(&hc);
+        h.busy.is_none() && h.app.snapshot().role == "idle" && peer.app.snapshot().host_paused
+    });
+    click_label(&mut h, &hc, "启动共享");
+    assert_eq!(h.panel, Panel::Main);
+    wait_for(|| peer.app.snapshot().ready && h.app.snapshot().devices[0].online);
+    h.app.stop_by_user().unwrap();
+    wait_for(|| peer.app.snapshot().host_paused);
+    let output = pc.run(
+        RawInput {
+            screen_rect: Some(rect(0., 0., 1100., 722.)),
+            ..Default::default()
+        },
+        |ctx| peer.draw(ctx, &peer.app.snapshot()),
+    );
+    let has = |t: &str| {
+        output.shapes.iter().any(|s| {
+            matches!(
+                &s.shape, epaint::Shape::Text(label) if label.galley.text() == t
+            )
+        })
+    };
+    assert!(has(tr!(waiting_locally)) && has(tr!(wait_resume)));
+    assert!(has(tr!(saved_host)) && !has(tr!(linked_hint)));
+    click_label(&mut peer, &pc, "取消重连");
+    // The network loop exits before the stop command clears the saved destination.
+    peer.auto_attempted = true;
+    wait_for(|| {
+        peer.tick(&pc);
+        peer.busy.is_none() && peer.app.snapshot().role == "idle"
+    });
+    assert!(peer.error.is_empty());
+    assert!(peer.app.continuity().last.is_none());
 }
 
 #[test]
@@ -798,7 +833,8 @@ fn hidden_receiver_delivers_motion_click_and_keys_in_all_modes() {
         assert!(peer.background.get() && peer.app.snapshot().ready);
     }
     host.app.stop();
-    wait_for(|| peer.app.snapshot().role == "idle");
+    wait_for(|| peer.app.snapshot().host_paused);
+    peer.app.stop();
 }
 
 #[test]

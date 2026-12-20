@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe"><img src="get-windows.svg" alt="Windows x64 インストーラーをダウンロード" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg"><img src="get-macos.svg" alt="macOS ユニバーサル DMG をダウンロード" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe"><img src="get-windows.svg" alt="Windows x64 インストーラーをダウンロード" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg"><img src="get-macos.svg" alt="macOS ユニバーサル DMG をダウンロード" width="196"></a>
   <a href="#インストール"><img src="get-linux.svg" alt="Linux x64 または ARM 用のパッケージを選ぶ" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3">v0.8.3</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4">v0.8.4</a> ·
   <a href="#インストール">全ファイル</a> ·
   <a href="quick-start.ja.md">使い方</a>
 </p>
@@ -37,13 +37,13 @@ Omni Arrow は、同じ LAN にあるパソコン間でキーボードとマウ�
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/omniarrow_0.8.3_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/OmniArrow-0.8.3-linux-armv7hf.tar.gz) |
+| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/omniarrow_0.8.4_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/OmniArrow-0.8.4-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.3)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.3/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.4)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.4/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
 
 <details>
 <summary><strong>Windows のインストール先と自動起動</strong></summary>
@@ -68,7 +68,7 @@ Debian 系では `dpkg --print-architecture` でアーキテクチャを確認�
 
 ## アプリから更新する
 
-0.8.3 を初めて使う場合は、毎日自動で更新を確認します。「設定」に青い点が付いたら、新しいバージョンを確認できます。ダウンロードとインストールには、それぞれ確認が必要です。
+0.8.4 を初めて使う場合は、毎日自動で更新を確認します。「設定」に青い点が付いたら、新しいバージョンを確認できます。ダウンロードとインストールには、それぞれ確認が必要です。
 
 **0.8.1 をお使いの場合**は、「設定」→「アップデート」→「更新を確認」を選びます。更新前の設定は引き継がれます。自動確認がオフになっている場合は、「毎日自動で更新を確認」をオンにすると更新の通知を受け取れます。
 
@@ -81,7 +81,7 @@ Debian 系では `dpkg --print-architecture` でアーキテクチャを確認�
 <details>
 <summary><strong>0.6.1 以前から移行するとき</strong></summary>
 
-古いアプリを終了し、一度だけ 0.8.3 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
+古いアプリを終了し、一度だけ 0.8.4 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
 
 **すべての端末を一緒に更新してください。** 0.8 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
@@ -97,11 +97,15 @@ Debian 系では `dpkg --print-architecture` でアーキテクチャを確認�
 4. 両方の画面で相手の端末名と **3 組のペアリングコード** を確認します。相手が自分の端末で、すべての組が一致した場合のみ、両方で「一致を確認してペアリング」を押してください。異なる場合はキャンセルします。招待と照合の制限時間はそれぞれ 90 秒です。6 文字の接続コードはホストの場所を示すためのもので、同じアドレスなら同じコードになります。
 5. キーとマウスボタンを離し、画面の端からポインタを外へ動かします。ノートパソコンが右にあれば、右端から出るとノートパソコンの左端に現れます。左に戻すか、ホストで **F12** を押すと手元に戻ります。
 
-使い方をスキップした場合は、ホストの「端末を追加」と、もう一台の「ホストに接続」から始めます。「設定」→「使い方をもう一度見る」で最初の説明に戻れます。次回からはホストで「共有を開始」を押し、もう一台で登録済みのホストを選びます。登録した両方の鍵を確認できれば、再度コードを照合する必要はありません。
+使い方をスキップした場合は、ホストの「端末を追加」と、もう一台の「ホストに接続」から始めます。「設定」→「使い方をもう一度見る」で最初の説明に戻れます。切断した端末は「ホストに接続」から登録済みのホストを選びます。
 
-通信が途切れたときは、確認済みの端末に自動で再接続します。手動で切断すると再試行は止まります。次にアプリを開いたときも共有を再開するには、両方の端末で「設定」→「一般設定」→「起動時に前回の共有を再開」をオンにします。初期設定はオフです。ホストのアドレスが変わった場合は手動で接続してください。
+**ホストだけで停止・再開できます。** 両方が 0.8.4 の場合、ホストで「共有を停止」を押すと、接続中の全端末で押下中のキーとマウスボタンが解放され、プレビューの送受信も止まります。アプリを開いたままホストで「共有を開始」を押すと、待機中の端末はホストの識別情報を確かめて自動で再接続します。
+
+自動再接続は初期設定でオンです。参加しない端末では「接続を解除」または「再接続を中止」を選びます。その端末を再び使うときやホストのアドレスが変わったときは、手動で接続してください。アプリの起動時にも再開するには、各端末の「設定」で「起動時に前回の共有を再開」をオンにします。手動で停止すると、その端末の起動時の接続先は解除されます。
 
 ウインドウを閉じると、初期設定では毎回、動作を確認します。「バックグラウンド」なら接続が続きます。Windows の通知領域、Mac のメニューバー、またはタスクバーから再表示できます。「終了」では接続も終了します。「次回から確認しない」にチェックを入れて動作を選ぶと設定が保存されます。「設定」で「毎回確認」に戻せます。
+
+Mac で「バックグラウンド」を選ぶと、接続を保ったままメニューバーに常駐し、Dock の実行中アイコンが隠れます。メニューバーから開くとウインドウとアイコンが戻ります。Dock に固定したショートカットは残ります。
 
 ## 3 台を横一列に配置する
 
@@ -129,7 +133,7 @@ Debian 系では `dpkg --print-architecture` でアーキテクチャを確認�
 
 ## 壁紙と画面のプレビュー
 
-Mac の壁紙が他のアプリや保護されたフォルダにある場合は、その Mac で「権限の設定 → 壁紙を読み込む」を選びます。以前拒否した場合は「システム設定 → プライバシーとセキュリティ → ファイルとフォルダ」で Omni Arrow を展開し、必要な項目を確認してください。標準の画像を選んでもキーボードとマウスは共有できます。[Mac でアクセス許可を求められたら](quick-start.ja.md#mac-でアクセス許可を求められたら)
+Mac で壁紙を読み込めない場合は、送信側の「権限の設定」で「画像または動画を選択…」を押します。ローカルのファイルか書き出したコピーを選び、静止画と送信先、または「この Mac にのみ表示」を確認してから決定します。サムネイルは今回の表示中のみメモリに保持し、ファイルやパスは送信しません。標準画像のままでも使えます。元の壁紙の権限は「プライバシーとセキュリティ → ファイルとフォルダ」で確認できます。画面収録の許可が必要なのはライブプレビューだけです。 [Mac でアクセス許可を求められたら](quick-start.ja.md#mac-でアクセス許可を求められたら)
 
 自分の端末の表示は「プレビュー」で変更します。相手の端末を見るには、配置図でその画面をクリックします。ペアリングしただけでは画面は送信されません。
 

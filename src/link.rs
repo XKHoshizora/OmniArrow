@@ -2,7 +2,7 @@
 //! reverse input. A completed Noise handshake alone does not authorize input.
 use crate::{
     preview::Peer,
-    router::{Board, Device, Event, Outbox, Packet},
+    router::{Board, Device, Event, Outbox, Packet, SessionEnd},
 };
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -72,7 +72,8 @@ fn receive<'a>(mut s: &TcpStream, buf: &'a mut [u8; MAX], timeout: Duration) -> 
     }
 }
 
-pub(crate) const GOODBYE: u8 = 3;
+const GOODBYE: u8 = 3;
+const HOST_PAUSED: u8 = 5;
 
 pub struct Session {
     stream: Arc<TcpStream>,
@@ -84,6 +85,7 @@ pub struct Session {
     pub signature_pin: String,
     pub resume_view: Option<crate::preview::Mode>,
     pub sync_board: bool,
+    wait_for_host: bool,
     pub code: String,
 }
 
@@ -98,6 +100,10 @@ struct Introduction {
     resume_view: Option<crate::preview::Mode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     board: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wait_for_host: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resume_only: Option<bool>,
 }
 
 impl Session {
@@ -162,6 +168,7 @@ impl Session {
             measure: false,
             resume_view: None,
             sync_board: false,
+            wait_for_host: false,
             handshake: started.elapsed(),
             peer: Device {
                 id,
@@ -187,20 +194,41 @@ impl Session {
         self.channel.receive(&self.stream, output)
     }
 
+    // An authenticated refusal is terminal. A failed transport is retryable.
+    // No local display details are shared with an uninvited peer.
+    pub fn decline(&self) -> Result<()> {
+        self.send(&())
+    }
+
     // If either side lost its pin both users must see and compare the code.
-    pub fn introduce(&mut self, me: &Device, known: bool, measure: bool) -> Result<bool> {
+    pub fn introduce(
+        &mut self,
+        me: &Device,
+        known: bool,
+        measure: bool,
+        resume_only: bool,
+    ) -> Result<bool> {
         self.send(&(
             Introduction {
                 device: me.clone(),
                 timing: measure.then_some(true),
                 resume_view: self.resume_view.filter(|_| known && me.view_invites),
                 board: Some(1),
+                wait_for_host: Some(1),
+                resume_only: resume_only.then_some(true),
             },
             known,
         ))?;
-        let (intro, peer_knows): (Introduction, bool) = self.read()?;
+        let (intro, peer_knows) = self
+            .read::<Option<(Introduction, bool)>>()?
+            .context("connection declined")?;
+        ensure!(
+            intro.resume_only != Some(true) || known && peer_knows,
+            "verification required"
+        );
         self.measure = measure && intro.timing == Some(true);
         self.sync_board = intro.board == Some(1);
+        self.wait_for_host = intro.wait_for_host == Some(1);
         // A missing field on an older peer always keeps the new session private.
         self.resume_view = self.resume_view.filter(|m| {
             known
@@ -270,7 +298,7 @@ impl Session {
         view: Option<&Peer>,
         incoming: Option<&Mutex<Option<Board>>>,
         mut apply: impl FnMut(Event) -> Result<()>,
-    ) -> Result<()> {
+    ) -> Result<SessionEnd> {
         if self.measure
             && let Some(peer) = view
             && let Some((group, suite)) = self.channel.negotiated()
@@ -306,6 +334,10 @@ impl Session {
                         Packet::Input(e) => self.send(&e),
                         Packet::Board(state) => self.send_board(state),
                         Packet::Picture(bytes) => self.send_raw(&bytes),
+                        Packet::End(SessionEnd::HostPaused) if self.host && self.wait_for_host => {
+                            self.send_raw(&[HOST_PAUSED])
+                        }
+                        Packet::End(_) => self.send_raw(&[GOODBYE]),
                     };
                     if result.is_err() {
                         break;
@@ -317,7 +349,11 @@ impl Session {
             let result = (|| loop {
                 let n = self.read_payload(&mut buf)?;
                 if !self.host && n == 1 && buf[0] == GOODBYE {
-                    return Ok(());
+                    return Ok(SessionEnd::Disconnect);
+                }
+                if n == 1 && buf[0] == HOST_PAUSED {
+                    ensure!(!self.host && self.wait_for_host, "unexpected host pause");
+                    return Ok(SessionEnd::HostPaused);
                 }
                 if n > 0 && buf[0] == BOARD {
                     ensure!(!self.host && self.sync_board, "unexpected layout");

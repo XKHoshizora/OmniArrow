@@ -61,7 +61,7 @@ fn setup(host: bool) -> link::Session {
         h: if host { 1440 } else { 900 },
         ..Default::default()
     };
-    assert!(!session.introduce(&me, false, false).unwrap());
+    assert!(!session.introduce(&me, false, false, false).unwrap());
     assert_eq!(
         session.peer.name,
         if host { "Fixture B" } else { "Fixture A" }
@@ -77,6 +77,44 @@ fn send_entry(r: &mut Router) {
     assert!(r.motion(3439, 720, 100, 0));
     assert!(r.motion(0, 0, -40, 0));
     assert!(r.poll().2.is_some());
+}
+
+// Each endpoint has a different known colour order, so a local echo cannot
+// pass. On macOS the source also goes through the real file decoder.
+fn colour(host: bool, x: usize, y: usize) -> [u8; 3] {
+    let i = usize::from(x >= W / 2) + 2 * usize::from(y >= H / 2);
+    [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]][i ^ usize::from(host)]
+}
+
+fn synthetic_cover(host: bool) -> Frame {
+    #[cfg(target_os = "macos")]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("colours.png");
+        image::RgbImage::from_fn(W as u32, H as u32, |x, y| {
+            image::Rgb(colour(host, x as usize, y as usize))
+        })
+        .save(&png)
+        .unwrap();
+        selected_cover(&png).unwrap()
+    }
+    #[cfg(not(target_os = "macos"))]
+    pack(|x, y| colour(host, x, y))
+}
+
+fn check_colour(frame: &Frame, host: bool) {
+    let rgb = frame.rgb();
+    for y in [H / 4, H * 3 / 4] {
+        for x in [W / 4, W * 3 / 4] {
+            let at = 3 * (W * y + x);
+            assert!(
+                rgb[at..at + 3]
+                    .iter()
+                    .zip(colour(host, x, y))
+                    .all(|(v, expected)| v.abs_diff(expected) < 16)
+            );
+        }
+    }
 }
 
 #[test]
@@ -125,24 +163,41 @@ fn two_computer_latency() {
     d.side = "right".into();
     local.connect(d, out.clone());
     let wait = Duration::from_secs(4);
+    let cover = Arc::new(synthetic_cover(host));
+    check_colour(&cover, host);
+    let mut verified = false;
+    let mut draw = || {
+        let visible = peer.visible(true);
+        if let Some((worker, chosen)) = peer.cover_scope() {
+            if !chosen {
+                assert!(peer.set_cover(worker, Some(cover.clone())));
+            }
+            peer.step(worker, || true, |_| panic!("unexpected capture"));
+            if let Some(frame) = visible {
+                check_colour(&frame, !host);
+                verified = true;
+            }
+        } else {
+            tick(&peer);
+        }
+    };
     if host {
         for mode in [Mode::Static, Mode::Wallpaper, Mode::Live, Mode::Static] {
             if mode != Mode::Static {
                 let before = peer.state.lock().rx;
                 assert!(peer.request(mode, true));
                 crate::app::tests::wait_for(|| {
-                    peer.visible(true);
-                    tick(&peer);
+                    draw();
                     let s = peer.state.lock();
                     s.rx > before && s.selected == mode && s.grant == mode && s.sent.is_some()
                 });
             } else if let Some(invite) = peer.info().exchange.invite() {
                 peer.end_view(invite);
             }
+            let before = peer.state.lock().tx;
             let mut us = Vec::new();
             for _ in 0..100 {
-                peer.visible(true);
-                tick(&peer);
+                draw();
                 let sent = Instant::now();
                 send_entry(&mut local);
                 rx.recv_timeout(wait).unwrap();
@@ -152,6 +207,9 @@ fn two_computer_latency() {
             }
             us.sort_unstable();
             let s = peer.state.lock();
+            if mode == Mode::Static {
+                assert!(s.cover.is_none() && s.tx == before);
+            }
             eprintln!(
                 "OA_RTT {mode:?} count=100 p50_us={} p95_us={} max_us={} tx={} rx={}",
                 us[49], us[94], us[99], s.tx, s.rx
@@ -166,8 +224,7 @@ fn two_computer_latency() {
                 assert!(v.mutual);
                 assert!(peer.respond(v, true));
             }
-            peer.visible(true);
-            tick(&peer);
+            draw();
             match rx.recv_timeout(Duration::from_millis(4)) {
                 Ok(()) => count += 1,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
@@ -178,6 +235,9 @@ fn two_computer_latency() {
     }
     out.close();
     reader.join().unwrap();
+    assert!(verified && peer.cover_scope().is_none());
+    assert_eq!(Arc::strong_count(&cover), 1);
+    eprintln!("OA_COVER verified=4 released=true");
     let s = peer.state.lock();
     assert!(s.tx >= 4 && s.rx >= 4);
     eprintln!("OA_FIXTURE_DONE entries={count} tx={} rx={}", s.tx, s.rx);

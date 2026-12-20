@@ -239,7 +239,8 @@ fn three_devices_pin_rejoin_forget_and_disconnect() {
     join(&m);
     until(&m, |s| s["role"] == "idle" && s["problem"] != "");
     h.stop();
-    until(&l, |s| s["role"] == "idle");
+    until(&l, |s| s["host_paused"] == true);
+    l.stop();
     let cfg = Config::load(&h.path).unwrap();
     assert_eq!(cfg.peers.len(), 1);
     assert_eq!(cfg.peers[0].id, lid);
@@ -376,7 +377,8 @@ fn consent_denial_and_changed_identity() {
     assert_eq!(h.state()["devices"], json!([]));
     pair(&h, &c, "down");
     h.stop();
-    until(&c, |s| s["role"] == "idle");
+    until(&c, |s| s["host_paused"] == true);
+    c.stop();
     let (other, _) = make(d, "Other", "Linux", 1024, 768);
     do_it(&other, json!({"action":"invite","addr":IP,"side":"right"}));
     until(&other, |s| s["ready"] == true);

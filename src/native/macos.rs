@@ -214,14 +214,7 @@ fn cursor_position() -> Option<Point> {
 
 impl Drop for Mac {
     fn drop(&mut self) {
-        if let Some((park, prior)) = self.parked.take()
-            && let Some(now) = cursor_position()
-            && (now.x - park.x).abs() < 1.
-            && (now.y - park.y).abs() < 1.
-        {
-            // SAFETY: restore only our own parked pointer. Local motion wins.
-            unsafe { CGWarpMouseCursorPosition(prior) };
-        }
+        self.restore_cursor();
     }
 }
 pub fn open() -> Result<Box<dyn Desktop>> {
@@ -286,6 +279,16 @@ unsafe extern "C" fn callback(_: Ref, kind: u32, event: Ref, ptr: Ref) -> Ref {
 }
 
 impl Desktop for Mac {
+    fn restore_cursor(&mut self) {
+        if let Some((park, prior)) = self.parked.take()
+            && let Some(now) = cursor_position()
+            && (now.x - park.x).abs() < 1.
+            && (now.y - park.y).abs() < 1.
+        {
+            // SAFETY: restore only our own parked pointer. Local motion wins.
+            unsafe { CGWarpMouseCursorPosition(prior) };
+        }
+    }
     fn size(&self) -> (i32, i32) {
         (self.size.x as i32, self.size.y as i32)
     }

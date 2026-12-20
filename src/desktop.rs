@@ -152,6 +152,8 @@ struct Window {
     guiding_connection: bool,
     receive_only: bool,
     remember_view: bool,
+    #[cfg(target_os = "macos")]
+    cover: permissions::CoverDialog,
     #[cfg(windows)]
     launch_at_login: Option<bool>,
     requested_views: std::collections::BTreeMap<u64, (Invite, bool)>,
@@ -256,6 +258,8 @@ impl Window {
             guiding_connection: false,
             receive_only: false,
             remember_view: false,
+            #[cfg(target_os = "macos")]
+            cover: Default::default(),
             #[cfg(windows)]
             launch_at_login: setup::login_enabled(),
             requested_views: Default::default(),
@@ -391,6 +395,18 @@ impl Window {
             CloseChoice::Background => {
                 self.pause_views();
                 self.panel = self.previous.clone();
+                #[cfg(all(target_os = "macos", not(test)))]
+                if self.tray_available
+                    && !self
+                        ._shell
+                        .as_ref()
+                        .is_some_and(shell::Shell::enter_background)
+                {
+                    // Keep a reachable Dock window when the status item is
+                    // unavailable or AppKit declines the policy change.
+                    ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
+                    return;
+                }
                 self.background.set(self.tray_available);
                 ctx.send_viewport_cmd(if self.tray_available {
                     ViewportCommand::Visible(false)
@@ -412,12 +428,7 @@ impl Window {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             #[cfg(not(test))]
             {
-                let app = self.app.clone();
-                dispatch2::DispatchQueue::main().exec_async(move || {
-                    app.stop();
-                    let mtm = objc2::MainThreadMarker::new().expect("AppKit main queue");
-                    objc2_app_kit::NSApplication::sharedApplication(mtm).terminate(None);
-                });
+                shell::terminate(self.app.clone());
             }
         }
         #[cfg(not(target_os = "macos"))]
@@ -542,7 +553,13 @@ impl eframe::App for Window {
         #[cfg(feature = "ui-preview")]
         let state = self.preview(ctx, state);
         if state.role != "idle" {
-            ctx.request_repaint_after(Duration::from_millis(if state.ready { 300 } else { 120 }));
+            ctx.request_repaint_after(Duration::from_millis(if state.reconnecting {
+                500
+            } else if state.ready {
+                300
+            } else {
+                120
+            }));
         }
         self.draw(ctx, &state);
         if ctx.input(|i| {

@@ -28,6 +28,10 @@ export type Status = {
   address: string
   locator?: string | null
   ready: boolean
+  reconnecting: boolean
+  host_paused: boolean
+  retry: boolean
+  recent_host: string | null
   focus: { mouse: string; keyboard: string; split: boolean }
   problem: string
   invite: Side | ''
@@ -38,6 +42,7 @@ export type Status = {
 }
 export type Command = {
   action: string
+  retry?: boolean
   position?: Point
   language?: Language
   mode?: Mode

@@ -415,6 +415,16 @@ export function Settings({ s, send, close, guide }: Closeable & { guide: () => v
         {!network && (
           <>
             <LanguagePicker s={s} send={send} />
+            <button
+              type="button"
+              className="retry-switch"
+              role="switch"
+              aria-checked={s.retry}
+              onClick={() => send({ action: 'retry', retry: !s.retry })}
+            >
+              {t('retry_connection')}
+              <span aria-hidden="true" />
+            </button>
             {idle && (
               <button className="guide-link" onClick={guide}>
                 <CircleHelp />
