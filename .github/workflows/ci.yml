@@ -25,7 +25,8 @@ jobs:
           python-version: '3.12'
       - name: Prepare the pinned Finder layout tools
         if: runner.os == 'macOS'
-        run: python3 -m pip install --only-binary=:all: --require-hashes -r scripts/requirements-dmg.txt
+        run: |
+          python3 -m pip install --only-binary=:all: --require-hashes -r scripts/requirements-dmg.txt
       - name: Test release tooling without credentials
         run: python -m unittest discover -s scripts -p "test_*.py"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
