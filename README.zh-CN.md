@@ -12,18 +12,18 @@ Omni Arrow 是一款用 Rust 编写的局域网键鼠共享工具。每台电脑
 
 ## 安装与启动
 
-**0.8.0** 新增 Windows 安装版，保留便携版。网络意外中断时默认重连。你也可以选择启动时恢复上次共享，并逐台决定重连后是否自动互看。
+**0.8.1** 的 Mac 安装窗口新增两步图解，告诉你把应用拖到哪里、复制后从哪里打开。
 
 可以自由拖动本机和其他设备，把三台电脑排成一行，或按桌面实际情况错开摆放。蓝色连线表示相邻的在线设备，亮点沿着键鼠切换的方向移动。虚线表示空位或离线设备。屏幕上的键盘图标指示下一次输入的去向。[查看 5 秒切换动图](docs/board-demo.gif)（示例设备）。
 
-**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/SHA256SUMS.txt)。
+**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/SHA256SUMS.txt)。
 
 从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 
 | 系统 | 首次安装 | 以后从哪里打开控制台 |
 | --- | --- | --- |
-| Windows x64 | 运行 [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64-setup.exe)，或解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64.zip)，双击 `omniarrow.exe`。两种版本均未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
-| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.dmg)，把 `Omni Arrow.app` 拖到「应用程序」。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
+| Windows x64 | 运行 [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64-setup.exe)，或解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64.zip)，双击 `omniarrow.exe`。两种版本均未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
+| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.dmg)，将左侧的 Omni Arrow 拖到右侧文件夹。复制完成后，从「应用程序」打开 Omni Arrow。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
 | Debian、Ubuntu、Raspberry Pi OS 等 | 用系统软件安装器打开对应架构的 `.deb` 文件 | 从应用菜单启动 Omni Arrow |
 | 其他 Linux 发行版 | 解压对应架构的 `.tar.gz`，在图形会话中运行 `./omniarrow` | 再次运行同一程序 |
 
@@ -33,7 +33,7 @@ Omni Arrow 是一款用 Rust 编写的局域网键鼠共享工具。每台电脑
 
 ### 应用内更新
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.0。保留同一台电脑上的设置和配对数据。以后可以直接在原生应用中更新。
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.1。保留同一台电脑上的设置和配对数据。以后可以直接在原生应用中更新。
 
 1. 打开 **设置 → 软件更新 → 检查更新**。这一步会连接 GitHub。「每天自动检查更新」默认关闭。
 2. 确认下载。应用会核对发布者的签名和适合本机的文件。
@@ -61,9 +61,9 @@ Omni Arrow 是一款用 Rust 编写的局域网键鼠共享工具。每台电脑
 
 | Debian 安装包 | 常见机器类型 | 便携包 |
 | --- | --- | --- |
-| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-x64.tar.gz) |
-| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-arm64.tar.gz) |
-| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-armv7hf.tar.gz) |
+| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-x64.tar.gz) |
+| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-arm64.tar.gz) |
+| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-armv7hf.tar.gz) |
 
 **需要 X11 桌面。** 在图形桌面的终端里运行 `echo "$XDG_SESSION_TYPE"`，结果应为 `x11`。若为 `wayland`，此版不支持全局键鼠共享。新版 [Raspberry Pi OS 默认使用 Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11)。仅有 XWayland、无图形桌面的 Lite 系统、ARMv6 均不适用。桌面窗口需要 glibc 2.28 或更高版本、X11 和 OpenGL 图形库。程序已内置中日文界面所需的备用字形。要显示更多自定义设备名，建议安装 Noto Sans CJK。推荐使用系统安装器安装 `.deb` 以获取依赖。
 

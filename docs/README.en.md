@@ -10,17 +10,17 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**New in 0.8.0** · Choose setup or a portable ZIP on Windows. Reconnect after interruptions, optionally resume a session at launch, and choose which devices may resume a preview.
+**New in 0.8.1** · The Mac disk image shows where to drag the app and how to open it after copying.
 
 You can move every screen, including your own. A blue link shows a shared edge between connected screens. Its bright dot moves in the direction of a focus change. A dashed line marks an empty position or an offline neighbour. [See the animation](board-demo.gif).
 
-## Download 0.8.0
+## Download 0.8.1
 
 **Update all computers together.** Versions 0.5 and earlier cannot connect to 0.8. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
 ## Updating in the app
 
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.0 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.1 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
 
 1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
 2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
@@ -30,13 +30,13 @@ If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.0 manually once. Ex
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
 

@@ -5,20 +5,23 @@ from io import BytesIO
 from pathlib import Path
 import zipfile
 
+from dmg_layout import brand_file
 from release_macos import HERE, default_archive, inspect_archive, require
 
 
 def make_kit(archive, destination):
     version, raw = inspect_archive(archive)
-    filename = f"OmniArrow-{version}-mac-signing-kit-v2"
+    filename = f"OmniArrow-{version}-mac-signing-kit-v3"
     destination.mkdir(parents=True, exist_ok=True)
     output = destination / (filename + ".zip")
     files = {
         archive.name: raw,
         "SHA256SUMS.txt": f"{hashlib.sha256(raw).hexdigest()}  {archive.name}\n".encode(),
         "README.zh-CN.md": (HERE.parent / "docs/macos-release.zh-CN.md").read_bytes(),
+        "brand.rgba": brand_file().read_bytes(),
     }
-    for name in ("release_macos.py", "package_dmg.py", "Setup-OmniArrow.command", "smoke.py"):
+    for name in ("release_macos.py", "package_dmg.py", "Setup-OmniArrow.command", "smoke.py",
+                 "dmg_layout.py", "dmg_background.swift", "requirements-dmg.txt"):
         files[name] = (HERE / name).read_bytes()
     bundle = BytesIO()
     with zipfile.ZipFile(bundle, "w") as z:

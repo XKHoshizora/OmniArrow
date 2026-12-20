@@ -2,7 +2,7 @@
 
 ## For users
 
-Install 0.8.0 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.8.1 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 ![The Updates panel with automatic checks off](updates.png)
 

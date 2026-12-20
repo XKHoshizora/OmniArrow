@@ -1,6 +1,6 @@
 [package]
 name = "omniarrow"
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 license = "MIT"
 description = "Share a keyboard and mouse across LAN desktops, together or independently."

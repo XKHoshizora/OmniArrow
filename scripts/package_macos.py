@@ -100,15 +100,15 @@ def build(arm, intel, signer):
             # eligible for native full screen. NSStatusItem remains independent.
             "LSUIElement": False,
             "NSHighResolutionCapable": True,
-            "NSLocalNetworkUsageDescription": "Connect nearby computers to share a keyboard and mouse. Screen or wallpaper previews need separate approval for each connection.",
+            "NSLocalNetworkUsageDescription": "Connect to computers on the same network to share a keyboard and mouse. Previews are off by default and require separate approval.",
         }
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         # This prompt belongs to macOS, which selects it before app preferences
         # are available. Include localized resources before sealing the bundle.
         for locale, description in {
             "en": info["NSLocalNetworkUsageDescription"],
-            "zh-Hans": "在同一局域网内连接电脑，共享键盘和鼠标。每次连接时，发送壁纸或屏幕预览都需要单独同意。",
-            "ja": "同じ LAN 内の端末を接続し、キーボードとマウスを共有します。壁紙や画面のプレビューの送信には、接続ごとに個別の許可が必要です。",
+            "zh-Hans": "连接同一局域网内的电脑，共享键盘和鼠标。壁纸和屏幕预览默认关闭，需要单独授权。",
+            "ja": "同じネットワーク内のパソコンとキーボードやマウスを共有します。プレビューは初期状態ではオフで、別途許可が必要です。",
         }.items():
             folder = res / (locale + ".lproj")
             folder.mkdir()

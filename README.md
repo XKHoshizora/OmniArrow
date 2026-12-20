@@ -4,13 +4,13 @@
 
 Use one keyboard and mouse across **Windows, macOS and Linux** computers on the same LAN. Move the pointer past a screen edge to switch computers. Keep typing in your editor on Windows while you scroll through documentation on a Mac, or let the keyboard follow the pointer.
 
-[Download 0.8.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0) · [Quick start](docs/quick-start.en.md) · [User guide](docs/README.en.md) · [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md)
+[Download 0.8.1](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1) · [Quick start](docs/quick-start.en.md) · [User guide](docs/README.en.md) · [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md)
 
 ![Omni Arrow with a Windows host between a Linux desktop and a Mac. The mouse and keyboard are on the host.](docs/console.en.png)
 
 Install the same native Rust app on each computer. Each one keeps its own desktop and apps. You can use it without an account, cloud service or browser. The screenshot shows sample devices. Sharing and previews are off until you turn them on.
 
-**New in 0.8.0** · Choose setup or a portable ZIP on Windows. Reconnect after interruptions, optionally resume a session at launch, and choose which devices may resume a preview.
+**New in 0.8.1** · The Mac disk image shows where to drag the app and how to open it after copying.
 
 You can drag the host as well as the other screens. Snap them into a row, stagger them or swap two positions. The blue line shows where the pointer can cross. A moving dot follows a change in focus and a dashed line marks an empty position or an offline neighbour. [Watch a five-second demo](docs/board-demo.gif) with sample devices.
 
@@ -18,13 +18,13 @@ You can drag the host as well as the other screens. Snap them into a row, stagge
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-armv7hf.tar.gz) |
 
-Compare your download with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/SHA256SUMS.txt). See the [platform commands](docs/troubleshooting.md#checksums) for Windows, macOS and Linux.
+Compare your download with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/SHA256SUMS.txt). See the [platform commands](docs/troubleshooting.md#checksums) for Windows, macOS and Linux.
 
 **Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
 
@@ -35,13 +35,13 @@ The ZIP skips installation and startup registration. Both editions use the same 
 
 ## Updating in the app
 
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.0 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.1 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
 
 1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
 2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
 3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
 
-**Upgrading from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0)?** Update every computer to 0.8.0 before connecting. Quit the old app first. Your device name, screen layout, keyboard preference and original identity stay in place. Verify the pairing code again on the first connection to register the new signing keys.
+**Upgrading from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0)?** Update every computer to 0.8.1 before connecting. Quit the old app first. Your device name, screen layout, keyboard preference and original identity stay in place. Verify the pairing code again on the first connection to register the new signing keys.
 
 ## Pair two computers
 

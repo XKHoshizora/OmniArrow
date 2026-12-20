@@ -4,6 +4,7 @@
 *.sh text eol=lf
 *.command text eol=lf
 *.rs text eol=lf
+*.swift text eol=lf
 *.toml text eol=lf
 *.lock text eol=lf
 *.ts text eol=lf

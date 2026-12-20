@@ -2,7 +2,9 @@
 
 Run the same version on both computers and connect them to the same trusted local network. Wallpaper and screen previews are off by default. Input sharing works with both off.
 
-On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.0/docs/windows.md).
+On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.1/docs/windows.md).
+
+**On a Mac**, open the DMG and drag Omni Arrow from the left onto the folder on the right. After copying, eject the disk image in Finder. Press **⇧⌘A** in Finder to open Applications, then double-click Omni Arrow.
 
 ## Where are your keyboard and mouse?
 
@@ -26,10 +28,10 @@ Mutual previews ask again unless both devices opt in to the same mode. Revoke sa
 
 ## Get updates
 
-Install 0.8.0 manually once if you use 0.6.1 or earlier. From then on, open **Settings → Updates → Check for updates**. Daily checks are optional. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
+Install 0.8.1 manually once if you use 0.6.1 or earlier. From then on, open **Settings → Updates → Check for updates**. Daily checks are optional. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
 
 **Coming from 0.5?** Update both computers. Compare the pairing codes again to recognize the new device identities. Your saved layout is kept. The short connection code only locates the host.
 
 **Can’t connect?** Stop sharing and check both computers are on the same network. Recreate the invite, using the network options if needed. Check the host firewall on the trusted network and Wi-Fi client isolation. On macOS, allow Accessibility and, when hosting, Input Monitoring if prompted. On Linux use X11.
 
-[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.0/docs/README.en.md)
+[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.1/docs/README.en.md)

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import zipfile
 
+import dmg_layout
 from release_macos import (APP, BUNDLE_ID, EXE, PROFILE, default_archive, inspect_archive,
                            require, run, signing_identity, verify)
 
@@ -43,7 +44,30 @@ def verify_signer(path, identifier, identity):
     run(SIGN, "--verify", "--strict", "--all-architectures", "-R=" + requirement, path)
 
 
-def verify_image(image, mount, version, identity, expected):
+def volume_name(version, release):
+    return f"Omni Arrow {version}" + ("" if release else " Preview")
+
+
+def create_image(stage, work, version, release):
+    label = volume_name(version, release)
+    dmg_layout.artwork(stage, work, version)
+    writable, image = work / "writable.dmg", work / "image.dmg"
+    run(HDI, "create", "-volname", label, "-fs", "HFS+", "-format", "UDRW",
+        "-srcfolder", stage, writable)
+    # Resolve the alias on the actual file system. A second HFS+ volume
+    # created from a folder would invalidate the background's file ID.
+    mount = work / label
+    mount.mkdir()
+    run(HDI, "attach", "-readwrite", "-nobrowse", "-noautoopen", "-mountpoint", mount, writable)
+    try:
+        dmg_layout.arrange(mount, label)
+    finally:
+        run(HDI, "detach", mount)
+    run(HDI, "convert", writable, "-format", "UDZO", "-o", image)
+    return image
+
+
+def verify_image(image, mount, version, identity, expected, expected_art=None):
     run(HDI, "verify", image)
     mount.mkdir()
     run(HDI, "attach", "-readonly", "-nobrowse", "-noautoopen", "-mountpoint", mount, image)
@@ -53,6 +77,7 @@ def verify_image(image, mount, version, identity, expected):
         app = mount / APP
         require(app.is_dir() and not app.is_symlink(), "App is missing or a link")
         require(verify_app(app, version, identity) == expected, "Mounted application changed")
+        dmg_layout.verify(mount, volume_name(version, bool(identity)), expected_art)
     finally:
         run(HDI, "detach", mount)
 
@@ -101,14 +126,13 @@ def build(archive, action, selected=None, profile=PROFILE, resume=None):
                 "Unexpected ZIP contents")
         expected = verify_app(stage / APP, version, identity)
         (stage / "Applications").symlink_to("/Applications", target_is_directory=True)
-        image = work / "image.dmg"
+        expected_art = None
         if not resume:
-            label = "Omni Arrow" if release else "Omni Arrow Preview"
-            run(HDI, "create", "-volname", label, "-fs", "HFS+", "-format", "UDZO",
-                "-srcfolder", stage, image)
+            image = create_image(stage, work, version, release)
+            expected_art = (stage / dmg_layout.BACKGROUND).read_bytes()
             if release:
                 run(SIGN, "--sign", identity, "--timestamp", "--identifier", IMAGE_ID, image)
-                verify_image(image, work / "before", version, identity, expected)
+                verify_image(image, work / "before", version, identity, expected, expected_art)
                 os.link(image, pending)
                 image.unlink()
         if release:
@@ -116,7 +140,7 @@ def build(archive, action, selected=None, profile=PROFILE, resume=None):
                   flush=True)
             notarize(pending, identity, profile, resume)
             image = pending
-        verify_image(image, work / "after", version, identity, expected)
+        verify_image(image, work / "after", version, identity, expected, expected_art)
         os.link(image, output)
         if release:
             pending.unlink()

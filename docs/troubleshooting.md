@@ -4,16 +4,16 @@
 
 ## Checksums
 
-在 [0.8.0 发布页](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0) 下载发行包和同版本的 `SHA256SUMS.txt`。在下载目录打开终端。
+在 [0.8.1 发布页](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1) 下载发行包和同版本的 `SHA256SUMS.txt`。在下载目录打开终端。
 
-Download your package and `SHA256SUMS.txt` from the [same release](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0). Open a terminal in the download folder.
+Download your package and `SHA256SUMS.txt` from the [same release](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1). Open a terminal in the download folder.
 
-[同じリリース](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0) からパッケージと `SHA256SUMS.txt` を取得し、ダウンロード先で実行します。
+[同じリリース](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1) からパッケージと `SHA256SUMS.txt` を取得し、ダウンロード先で実行します。
 
 **Windows PowerShell**
 
 ```powershell
-$file = 'OmniArrow-0.8.0-windows-x64.zip'
+$file = 'OmniArrow-0.8.1-windows-x64.zip'
 $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 (Get-Content -LiteralPath SHA256SUMS.txt) -contains "$hash  $file"
 ```
@@ -21,15 +21,15 @@ $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash
 **macOS**
 
 ```sh
-shasum -a 256 OmniArrow-0.8.0-macos-universal-notarized.dmg
-grep -F '  OmniArrow-0.8.0-macos-universal-notarized.dmg' SHA256SUMS.txt
+shasum -a 256 OmniArrow-0.8.1-macos-universal-notarized.dmg
+grep -F '  OmniArrow-0.8.1-macos-universal-notarized.dmg' SHA256SUMS.txt
 ```
 
 **Linux · arm64 example**
 
 ```sh
-sha256sum omniarrow_0.8.0_arm64.deb
-grep -F '  omniarrow_0.8.0_arm64.deb' SHA256SUMS.txt
+sha256sum omniarrow_0.8.1_arm64.deb
+grep -F '  omniarrow_0.8.1_arm64.deb' SHA256SUMS.txt
 ```
 
 Windows 应输出 `True`，Mac 和 Linux 两行摘要应完全相同。文件名不同请替换为实际下载的文件名。校验失败时请停止安装，重新核实下载来源。完整性校验无法代替发布者签名。
@@ -46,7 +46,7 @@ Windows では `True`、macOS と Linux では 2 行のハッシュ値が一致�
 | --- | --- |
 | 不知道哪台是主机 | 键鼠接在哪台，哪台就是主机。主机创建邀请，另一台输入六位连接码。引导可从设置重新打开。 |
 | 跨不过去 | 在主机上把屏幕拖到边缘吸附。错开摆放时沿相接部分跨屏。检查中间电脑是否在线，松开按住的键和鼠标按钮。按 F12 收回键鼠。 |
-| Windows 显示「发布者未知」 | 0.8.0 的 EXE 没有 Windows 代码签名。应用内的签名用于核验更新包。首次安装时请核对发布页、文件路径和上方校验值。作为主机时，仅在可信的专用网络上允许正式程序。若不确定来源，请取消。 |
+| Windows 显示「发布者未知」 | 0.8.1 的 EXE 没有 Windows 代码签名。应用内的签名用于核验更新包。首次安装时请核对发布页、文件路径和上方校验值。作为主机时，仅在可信的专用网络上允许正式程序。若不确定来源，请取消。 |
 | 找不到更新选项 | 0.6.1 及更早版本需要手动安装一次。之后在原生应用的「设置 → 软件更新」检查。安装前停止共享，检查应用目录的写入权限。 |
 | 输入连接码后超时 | 两台都更新至 0.7。确认主机仍在等连接。停止共享后重新创建邀请，展开网络选项，选两台都能访问的网络。检查访客 Wi-Fi、VPN、客户端隔离和主机入站 TCP 44171。不要把端口转发到公网。 |
 | 一台出现配对码，另一台没有 | 在另一台打开 Omni Arrow。若已超时，两台都取消后重新连接。两边的设备和三组码都能核实时才确认。 |
@@ -64,8 +64,8 @@ Windows では `True`、macOS と Linux では 2 行のハッシュ値が一致�
 | --- | --- |
 | Unsure where to start | The computer with the keyboard and mouse creates the invite. The other computer enters the six-character connection code. Reopen Quick start from Settings. |
 | Pointer stops at an edge | Snap the screens together on the host. Cross where the edges meet, check the middle computer is online and release held keys and buttons. Press F12 to return home. |
-| Windows shows “Unknown publisher” | The 0.8.0 EXE has no Windows code signature. The in-app signature verifies update packages. Check the release, executable path and checksum above. For hosting, allow the intended app only on a trusted private network. Cancel if unsure. |
-| Missing updater | Install 0.8.0 manually once if you use 0.6.1 or earlier. Use Settings → Updates in the native window. Stop sharing before installing. Check write access to the app folder. |
+| Windows shows “Unknown publisher” | The 0.8.1 EXE has no Windows code signature. The in-app signature verifies update packages. Check the release, executable path and checksum above. For hosting, allow the intended app only on a trusted private network. Cancel if unsure. |
+| Missing updater | Install 0.8.1 manually once if you use 0.6.1 or earlier. Use Settings → Updates in the native window. Stop sharing before installing. Check write access to the app folder. |
 | Connection timeout | Update both to 0.8 and create a fresh invite. Under Network choose a reachable adapter. Check guest Wi-Fi, client isolation, VPN routing and inbound TCP 44171 on the trusted host network. Keep this port off the internet. |
 | Only one pairing prompt | Bring both apps to the foreground. Cancel a stale invite and retry. Confirm only after checking both devices and all three groups. |
 | Upgrade or signing-key warning | Upgrading from 0.5 requires another code comparison. An unexpected change after that deserves investigation. Disconnect and verify whether the computer was replaced or reinstalled before removing trust at both ends. |
@@ -82,8 +82,8 @@ Windows では `True`、macOS と Linux では 2 行のハッシュ値が一致�
 | --- | --- |
 | どちらがホストかわからない | キーボードとマウスがある端末で招待を作り、もう一台で 6 文字の接続コードを入力します。「設定」から使い方を再表示できます。 |
 | 画面の端で止まる | ホストで画面の辺をそろえ、接する部分から移動します。間にある端末がオンラインか確認し、押しているキーやボタンを離します。F12 でホストに戻れます。 |
-| Windows で「発行元不明」と表示される | 0.8.0 の EXE には Windows のコード署名がありません。アプリ内の署名は更新ファイルの検証に使います。配布元とファイルの場所、上記のハッシュ値を確認してください。ホストでの受信は信頼できるプライベートネットワークでのみ許可し、不明な場合はキャンセルしてください。 |
-| 更新項目がない | 0.6.1 以前からは一度だけ 0.8.0 を手動でインストールしてください。次からはアプリの「設定 → アップデート」で確認できます。共有を停止してから更新してください。 |
+| Windows で「発行元不明」と表示される | 0.8.1 の EXE には Windows のコード署名がありません。アプリ内の署名は更新ファイルの検証に使います。配布元とファイルの場所、上記のハッシュ値を確認してください。ホストでの受信は信頼できるプライベートネットワークでのみ許可し、不明な場合はキャンセルしてください。 |
+| 更新項目がない | 0.6.1 以前からは一度だけ 0.8.1 を手動でインストールしてください。次からはアプリの「設定 → アップデート」で確認できます。共有を停止してから更新してください。 |
 | 接続がタイムアウトする | 両方を 0.8 に更新し、招待を作り直します。共通のネットワーク、ゲスト Wi-Fi、端末間通信の制限、VPN、ホスト側の TCP 44171 の受信設定を確認します。インターネットには公開しないでください。 |
 | 片方だけペアリング画面が出る | 両方のアプリを手前に表示します。期限切れならキャンセルして再接続します。端末名と 3 組のコードを確認できた場合のみ承認します。 |
 | 更新時の照合と署名鍵の変更 | 0.5 からの更新では再度照合します。その後に鍵が変わった場合は接続を止め、再インストールや端末の交換があったか実機を確認してから両端の登録を削除します。 |

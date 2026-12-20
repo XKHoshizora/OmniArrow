@@ -4,7 +4,7 @@
 
 ## 1. 先检查 Mac 上的签名身份
 
-确认你的 Apple Developer Program 会员有效。使用已安装近期版本 Xcode 的 Mac，首次打开 Xcode 完成必要组件安装，并确认能运行 `python3`。本工具仅使用 Python 标准库，不需要重新编译 Rust 项目。
+确认你的 Apple Developer Program 会员有效。使用已安装近期版本 Xcode 的 Mac，首次打开 Xcode 完成必要组件安装，并确认能运行 Python 3.11 或更高版本。应用签名和 ZIP 公证只使用 Python 标准库。第 5 步制作磁盘映像时会在独立环境中安装两个构建依赖。整个过程都无需重新编译 Rust 项目。
 
 解压签名工具包，保留里面的应用 ZIP、校验清单和脚本。只使用自己构建或从可信渠道获取的程序。随包的校验清单用于核对文件一致性。签名前，请在 Mac 的终端进入工具包目录，运行以下命令。
 
@@ -56,7 +56,17 @@ python3 release_macos.py notarize
 
 ## 5. 生成拖放安装的 DMG
 
-工具包提供两种独立的打包方式。
+使用 v3 工具包，保留包内的品牌图、Swift 绘图脚本和布局脚本。进入解压目录，在同一个终端中为本次构建准备环境。
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install --require-hashes --only-binary=:all: -r requirements-dmg.txt
+```
+
+构建时，Swift 使用系统字体绘制普通屏和 Retina 两种分辨率的引导图。`ds-store` 和 `mac-alias` 直接在临时可写映像上记录 Finder 图标位置和背景引用。映像转为只读后，脚本重新挂载并核对布局、文件标识、卷图标及应用内容。构建无需控制 Finder，安装者无需安装这些工具。
+
+接着选择对应的打包方式。
 
 - 运行 `python3 package_dmg.py preview` 可在无开发者证书时检查磁盘映像结构。生成的 `-preview.dmg` 只用于内部检查，Gatekeeper 可能阻止应用启动。请勿发布此文件。
 - 第 4 步的公证 ZIP 通过验证后，保留它和原始 ZIP，在同一目录运行 `python3 package_dmg.py notarize`。如已指定证书或配置名，两次调用请保持一致。
@@ -67,6 +77,8 @@ python3 release_macos.py notarize
 
 ## 6. 发布前验收
 
-先从最终 DMG 安装并核对版本。在没有旧版进程干扰的环境下，可运行 `python3 smoke.py "/Applications/Omni Arrow.app/Contents/MacOS/omniarrow"`，使用临时设置验证控制台、三种模式、退出和重启。该检查不会开启共享。
+双击最终 DMG，核对标题中的版本、从左指向右的蓝色箭头和底部的两步说明。正常图标视图下应只看到左侧的 Omni Arrow 和右侧的「应用程序」快捷方式，图标与名称不应遮住引导文字。用测试账户把应用拖入「应用程序」，等拷贝完成后推出映像，再从「应用程序」打开并核对版本。不要覆盖用户正在使用的安装。
+
+在没有旧版进程干扰的环境下，可运行 `python3 smoke.py "/Applications/Omni Arrow.app/Contents/MacOS/omniarrow"`，使用临时设置验证控制台、三种模式、退出和重启。该检查不会开启共享。
 
 还应在另一台 Mac 或未运行过预览版的用户账户中验收两个成品。确认可从「应用程序」启动、无终端窗口、可从菜单栏退出，并在用户同意后用两台设备验证键鼠配对、跨屏与断线恢复。接收端需要「辅助功能」，主机还需要「输入监控」。Apple 公证不会代替用户授权。
