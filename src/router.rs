@@ -60,6 +60,14 @@ impl Board {
 // transfer: a pause in typing cannot move a subsequent key to another screen.
 const TYPING_WINDOW: Duration = Duration::from_millis(900);
 
+// A Wi-Fi peer can defer the first packet after a pause. Allow a longer
+// pause while typing on that peer, but never keep an idle device awake
+// just because it has focus or a running preview.
+const ACTIVE_AFTER_INPUT: Duration = Duration::from_secs(5);
+const ACTIVE_AFTER_KEY: Duration = Duration::from_secs(30);
+const ACTIVE_PING_INTERVAL: Duration = Duration::from_millis(80);
+const IDLE_PING_INTERVAL: Duration = Duration::from_millis(700);
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Device {
@@ -142,8 +150,23 @@ struct Buffer {
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
     merge_motion: bool,
+    last_activity: Option<Instant>,
+    last_key: Option<Instant>,
     end: Option<SessionEnd>,
     closed: bool,
+}
+impl Buffer {
+    fn idle_wait(&self, now: Instant) -> Duration {
+        let recent = |at: Option<Instant>, window| {
+            at.is_some_and(|at| now.saturating_duration_since(at) < window)
+        };
+        if recent(self.last_activity, ACTIVE_AFTER_INPUT) || recent(self.last_key, ACTIVE_AFTER_KEY)
+        {
+            ACTIVE_PING_INTERVAL
+        } else {
+            IDLE_PING_INTERVAL
+        }
+    }
 }
 #[derive(Default)]
 pub struct Outbox {
@@ -281,13 +304,28 @@ impl Outbox {
             && b.view_commands.is_empty()
             && !b.closed
         {
-            self.ready.wait_for(&mut b, Duration::from_millis(700));
+            let delay = b.idle_wait(Instant::now());
+            self.ready.wait_for(&mut b, delay);
         }
         if let Some(reason) = b.end.take() {
             Some(Packet::End(reason))
         } else if b.closed {
             None
         } else if let Some(e) = b.events.pop_front() {
+            // Set this on the writer, outside the input hook. Heartbeats,
+            // layout changes and preview traffic must never extend the tail.
+            match e {
+                Event::Key(..) => {
+                    let now = Instant::now();
+                    b.last_activity = Some(now);
+                    b.last_key = Some(now);
+                }
+                Event::Move(..) | Event::Button(..) | Event::Wheel(..) => {
+                    b.last_activity = Some(Instant::now());
+                }
+                Event::ReleaseKeys => b.last_key = None,
+                Event::ReleaseMouse | Event::Ping => {}
+            }
             Some(Packet::Input(e))
         } else if let Some(board) = b.board.take() {
             Some(Packet::Board(board))
@@ -363,6 +401,10 @@ impl Router {
         self.positions
             .entry(d.id.clone())
             .or_insert_with(|| home.step(&d.side));
+        // Only the host adds an authenticated peer to the router. Cover
+        // its first handoff too, including a reconnect with no input yet.
+        out.buffer.lock().last_activity = Some(Instant::now());
+        out.ready.notify_one();
         self.peers.insert(d.id.clone(), (d, out));
         self.publish_board();
     }
@@ -470,10 +512,22 @@ impl Router {
         }
     }
     pub fn primary_click(&mut self) {
-        if !self.focus.split && self.keys.is_empty() && self.buttons.is_empty() {
+        // A click back on the host is an explicit reclaim, even if the
+        // receiver still owns a stroke. Its physical up may arrive late or
+        // never arrive. set_keys releases it remotely and quarantines repeats.
+        let reclaim = self.focus.mouse == LOCAL && self.focus.keyboard != LOCAL;
+        if !self.focus.split && self.buttons.is_empty() && (reclaim || !self.holding_keys()) {
             self.set_keys(&self.focus.mouse.clone());
             self.last_typing = None;
         }
+    }
+    fn holding_keys(&self) -> bool {
+        // Empty owners absorb repeats/up after a forced release. They no
+        // longer represent a chord. The two local shortcuts are reserved
+        // while held and also use an empty owner.
+        self.keys
+            .iter()
+            .any(|(&code, owner)| !owner.is_empty() || matches!(code, 87 | 88))
     }
     pub fn split(&mut self, on: bool) {
         self.focus.split = on;
@@ -533,7 +587,7 @@ impl Router {
                 Follow::Click => false,
                 Follow::Smart => {
                     together
-                        && self.keys.is_empty()
+                        && !self.holding_keys()
                         && self
                             .last_typing
                             .is_none_or(|t| t.elapsed() >= TYPING_WINDOW)
@@ -563,11 +617,9 @@ impl Router {
             && (self.warp.is_some()
                 || !self.buttons.is_empty()
                 || (!self.focus.split
-                    && (self
-                        .keys
-                        .keys()
-                        .any(|k| matches!(k, 29 | 42 | 54 | 56 | 97 | 100 | 125 | 126))
-                        || self.policy == Follow::Always && !self.keys.is_empty())))
+                    && (self.keys.iter().any(|(k, owner)| {
+                        !owner.is_empty() && matches!(k, 29 | 42 | 54 | 56 | 97 | 100 | 125 | 126)
+                    }) || self.policy == Follow::Always && self.holding_keys())))
         {
             return false;
         }
@@ -663,7 +715,9 @@ impl Router {
             return true;
         }
         match event {
-            Event::Key(k, true) => self.note_typing(k),
+            Event::Key(k, true) if !self.keys.get(&k).is_some_and(String::is_empty) => {
+                self.note_typing(k)
+            }
             Event::Button(1, true) => self.primary_click(),
             _ => {}
         }

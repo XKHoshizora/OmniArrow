@@ -30,6 +30,96 @@ fn layout_uses_one_slot_yields_to_input_and_excludes_other_peers() {
 }
 
 use super::*;
+
+#[test]
+fn reconnect_starts_one_short_interval_without_refreshing_other_peers() {
+    let mut r = desk();
+    let other = connect(&mut r, "left");
+    let first = other.buffer.lock().last_activity.unwrap();
+    for _ in 0..2 {
+        let peer = connect(&mut r, "down");
+        {
+            let b = peer.buffer.lock();
+            let at = b.last_activity.unwrap();
+            assert!(b.last_key.is_none());
+            assert_eq!(b.idle_wait(at), ACTIVE_PING_INTERVAL);
+            assert_eq!(b.idle_wait(at + ACTIVE_AFTER_INPUT), IDLE_PING_INTERVAL);
+        }
+        r.disconnect("down");
+        assert!(peer.packet().is_none());
+        assert_eq!(other.buffer.lock().last_activity, Some(first));
+    }
+}
+
+#[test]
+fn only_input_restarts_the_sending_peers_heartbeat() {
+    let other = Outbox::default();
+    for input in [
+        Event::Move(4, 9),
+        Event::Button(1, false),
+        Event::Key(30, true),
+        Event::Wheel(0, 1),
+    ] {
+        let out = Outbox::default();
+        assert!(out.push(input));
+        assert!(out.buffer.lock().last_activity.is_none());
+        assert_eq!(out.next(), Some(input));
+        let at = out.buffer.lock().last_activity.unwrap();
+        assert_eq!(out.buffer.lock().idle_wait(at), ACTIVE_PING_INTERVAL);
+        assert_eq!(other.buffer.lock().idle_wait(at), IDLE_PING_INTERVAL);
+
+        for control in [Event::ReleaseMouse, Event::ReleaseKeys, Event::Ping] {
+            assert!(out.push(control));
+            assert_eq!(out.next(), Some(control));
+        }
+        out.pictures(VecDeque::from([vec![1]]), false);
+        assert!(matches!(out.packet(), Some(Packet::Picture(_))));
+        let b = out.buffer.lock();
+        assert_eq!(b.last_activity, Some(at));
+        assert_eq!(
+            b.idle_wait(at + ACTIVE_AFTER_INPUT - Duration::from_millis(1)),
+            ACTIVE_PING_INTERVAL
+        );
+        assert_eq!(b.idle_wait(at + ACTIVE_AFTER_INPUT), IDLE_PING_INTERVAL);
+    }
+}
+
+#[test]
+fn the_longer_typing_interval_ends_when_the_keyboard_leaves() {
+    let out = Outbox::default();
+    for e in [
+        Event::Key(30, true),
+        Event::Key(30, false),
+        Event::ReleaseMouse,
+    ] {
+        assert!(out.push(e));
+        assert_eq!(out.next(), Some(e));
+    }
+    let at = out.buffer.lock().last_key.unwrap();
+    assert_eq!(
+        out.buffer.lock().idle_wait(at + ACTIVE_AFTER_INPUT),
+        ACTIVE_PING_INTERVAL
+    );
+    assert_eq!(
+        out.buffer.lock().idle_wait(at + ACTIVE_AFTER_KEY),
+        IDLE_PING_INTERVAL
+    );
+
+    // Pointer activity can keep its own short interval, but it doesn't
+    // restart the longer one. Losing keyboard focus cancels the latter.
+    assert!(out.push(Event::Move(6, 91)));
+    assert_eq!(out.next(), Some(Event::Move(6, 91)));
+    assert_eq!(out.buffer.lock().last_key, Some(at));
+    assert!(out.push(Event::ReleaseKeys));
+    assert_eq!(out.next(), Some(Event::ReleaseKeys));
+    let b = out.buffer.lock();
+    assert!(b.last_key.is_none());
+    assert_eq!(
+        b.idle_wait(b.last_activity.unwrap() + ACTIVE_AFTER_INPUT),
+        IDLE_PING_INTERVAL
+    );
+}
+
 #[test]
 fn preview_chunks_yield_to_keyboard_and_mouse() {
     let out = Outbox::default();
@@ -164,6 +254,98 @@ fn smart_defers_until_click_even_after_a_pause() {
     assert_eq!(r.focus.keyboard, "right");
     assert!(!r.input(Event::Button(1, true)));
     assert_eq!(r.focus.keyboard, LOCAL);
+}
+
+#[test]
+fn host_click_reclaims_an_unpinned_keyboard_with_an_outstanding_remote_press() {
+    for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+        let mut r = desk();
+        r.follow(mode);
+        let other = connect(&mut r, "left");
+        let peer = connect(&mut r, "down");
+        assert!(r.motion(960, 1079, 0, 5));
+        for down in [true, false] {
+            assert!(r.input(Event::Button(1, down)));
+        }
+        assert!(r.input(Event::Key(30, true)));
+        assert!(r.motion(0, 0, 0, -20));
+        assert!(r.poll().2.is_some());
+        assert_eq!(r.focus.mouse, LOCAL);
+        if mode != Follow::Always {
+            assert_eq!(r.focus.keyboard, "down");
+        }
+        // Simulate a delayed or lost up. No network reader drains the output
+        // before the user clicks a local text field.
+        for down in [true, false] {
+            assert!(!r.input(Event::Button(1, down)));
+        }
+        assert_eq!(r.focus, Focus::default());
+        assert!(!r.input(Event::Key(31, true)));
+        assert!(!r.input(Event::Key(31, false)));
+        // Never turn a typematic repeat into a fresh stroke on another desk.
+        assert!(r.input(Event::Key(30, true)));
+        let queued: Vec<_> = peer.buffer.lock().events.drain(..).collect();
+        assert!(matches!(
+            queued.as_slice(),
+            [
+                Event::Move(..),
+                Event::Button(1, true),
+                Event::Button(1, false),
+                Event::Key(30, true),
+                Event::ReleaseMouse,
+                Event::ReleaseKeys
+            ]
+        ));
+        // A cancelled stroke awaiting its physical up must not lock out the
+        // next handoff or let the old repeat through to a third computer.
+        r.last_typing = None;
+        assert!(r.motion(0, 540, -5, 0));
+        for down in [true, false] {
+            assert!(r.input(Event::Button(1, down)));
+        }
+        assert_eq!(r.focus.keyboard, "left");
+        assert!(r.input(Event::Key(30, true)));
+        assert!(r.input(Event::Key(30, false)));
+        for down in [true, false] {
+            assert!(r.input(Event::Key(30, down)));
+        }
+        assert_eq!(
+            other
+                .buffer
+                .lock()
+                .events
+                .iter()
+                .filter(|e| matches!(e, Event::Key(..)))
+                .count(),
+            2
+        );
+    }
+}
+
+#[test]
+fn local_reclaim_respects_pins_chords_and_pointer_intent() {
+    let mut r = desk();
+    let peer = connect(&mut r, "down");
+    assert!(r.motion(960, 1079, 0, 4));
+    assert!(r.input(Event::Key(29, true)));
+    assert!(r.motion(0, 0, 0, -20));
+    assert!(r.poll().2.is_some());
+    assert!(!r.input(Event::Wheel(0, 1)));
+    for down in [true, false] {
+        assert!(!r.input(Event::Button(3, down)));
+    }
+    assert_eq!(r.focus.keyboard, "down");
+    r.split(true);
+    for down in [true, false] {
+        assert!(!r.input(Event::Button(1, down)));
+    }
+    assert_eq!(r.focus.keyboard, "down");
+    assert!(r.input(Event::Key(29, false)));
+    assert!(!peer.buffer.lock().events.contains(&Event::ReleaseKeys));
+    r.split(false);
+    assert!(!r.input(Event::Key(29, true)));
+    assert!(!r.motion(960, 1079, 0, 4));
+    assert!(!r.input(Event::Key(29, false)));
 }
 
 #[test]

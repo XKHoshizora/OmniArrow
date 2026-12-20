@@ -150,6 +150,44 @@ mod tests {
     }
 
     #[test]
+    fn return_click_resolves_a_missing_remote_up_without_polling_suppressed_keys() {
+        for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+            let (mut r, other, below) = desk(mode);
+            let mut keys = Keys::default();
+            assert!(r.motion(1720, 1439, 0, 6));
+            click(&mut r);
+            let down = sample(VK_A, 30, 0);
+            assert!(keys.input(&mut r, &down));
+            assert!(r.motion(0, 0, 0, -20));
+            assert!(r.poll().2.is_some());
+            keys.reconcile(&mut r, Instant::now() + Duration::from_secs(1), |_| {
+                panic!("a suppressed press has no reliable Windows key state")
+            });
+            for d in [true, false] {
+                assert!(!r.input(Event::Button(1, d)));
+            }
+            assert_eq!(r.focus.keyboard, LOCAL);
+            assert!(keys.input(&mut r, &down));
+            for flags in [0, LLKHF_UP] {
+                assert!(!keys.input(&mut r, &sample(VK_B, 48, flags)));
+            }
+            assert!(keys.input(&mut r, &sample(VK_A, 30, LLKHF_UP)));
+            assert!(keys.0.is_empty());
+            assert!(matches!(below.next(), Some(Event::Move(..))));
+            for event in [
+                Event::Button(1, true),
+                Event::Button(1, false),
+                Event::Key(30, true),
+                Event::ReleaseMouse,
+                Event::ReleaseKeys,
+            ] {
+                assert_eq!(below.next(), Some(event));
+            }
+            assert_eq!(below.pending_input() + other.pending_input(), 0);
+        }
+    }
+
+    #[test]
     fn live_chords_remote_repeats_and_pinning_are_not_retargeted() {
         let (mut router, _, below) = desk(Follow::Smart);
         let mut keys = Keys::default();

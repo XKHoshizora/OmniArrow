@@ -164,6 +164,77 @@ fn two_receivers_follow_one_host_and_can_cancel_independently() {
 }
 
 #[test]
+fn local_click_after_two_receivers_resume_releases_only_the_remote_keyboard() {
+    let _guard = SERIAL.lock();
+    let d = Desk::paired();
+    let (linux, events) = make(d.folder.path(), "Arm", "Linux", 1920, 1280);
+    let id = pair(&d.host, &linux, "down");
+    d.host.stop_by_user().unwrap();
+    wait_for(|| linux.snapshot().host_paused && d.remote.snapshot().host_paused);
+    do_it(&d.host, json!({"action":"host","addr":IP}));
+    wait_for(|| {
+        linux.snapshot().ready
+            && d.remote.snapshot().ready
+            && d.host
+                .snapshot()
+                .devices
+                .iter()
+                .filter(|p| p.online)
+                .count()
+                == 2
+    });
+    let host = linux.snapshot().controller.unwrap().id;
+    let shared = router(&d.host);
+    for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+        do_it(&d.host, json!({"action":"mode","mode":mode}));
+        wait_for(|| linux.snapshot().mode == mode);
+        events.lock().clear();
+        {
+            let mut r = shared.lock();
+            assert!(r.motion(960, 1079, 0, 10));
+            for down in [true, false] {
+                assert!(r.input(Event::Button(1, down)));
+            }
+            assert!(r.input(Event::Key(30, true)));
+            assert_eq!(r.focus.keyboard, id);
+        }
+        wait_for(|| {
+            linux.snapshot().focus.keyboard == LOCAL
+                && events.lock().last() == Some(&Event::Key(30, true))
+        });
+        {
+            let mut r = shared.lock();
+            assert!(r.motion(0, 0, 0, -16));
+            assert!(r.poll().2.is_some());
+            for down in [true, false] {
+                assert!(!r.input(Event::Button(1, down)));
+            }
+            assert_eq!(r.focus.keyboard, LOCAL);
+            assert!(r.input(Event::Key(30, false)));
+            for down in [true, false] {
+                assert!(!r.input(Event::Key(31, down)));
+            }
+        }
+        wait_for(|| {
+            linux.snapshot().focus.keyboard == host
+                && d.remote.snapshot().focus.keyboard == host
+                && events.lock().last() == Some(&Event::Key(30, false))
+        });
+        assert!(matches!(
+            events.lock().as_slice(),
+            [
+                Event::Move(..),
+                Event::Button(1, true),
+                Event::Button(1, false),
+                Event::Key(30, true),
+                Event::Key(30, false)
+            ]
+        ));
+    }
+    linux.stop();
+}
+
+#[test]
 fn forgotten_while_paused_releases_receiver_and_does_not_take_an_invite() {
     let _guard = SERIAL.lock();
     for invitation in [false, true] {

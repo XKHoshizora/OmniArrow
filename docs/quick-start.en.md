@@ -2,7 +2,7 @@
 
 Run the same version on both computers and connect them to the same trusted local network. Wallpaper and screen previews are off by default. Input sharing works with both off.
 
-On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.5/docs/windows.md).
+On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.6/docs/windows.md).
 
 **On a Mac**, open the DMG and drag Omni Arrow from the left onto the folder on the right. After copying, eject the disk image in Finder. Press **⇧⌘A** in Finder to open Applications, then double-click Omni Arrow.
 
@@ -16,7 +16,7 @@ Release any held buttons or keys. Move the pointer past the right edge of the fi
 
 ## Arrange three or more computers
 
-With 0.8.5 on both computers, move a screen on the host to update the pair’s relative positions on the receiver. The mouse and keyboard icons show where the next input will go. Press **F11** on the host to release a pinned keyboard.
+With 0.8.6 on both computers, move a screen on the host to update the pair’s relative positions on the receiver. The mouse and keyboard icons show where the next input will go. Press **F11** on the host to release a pinned keyboard.
 
 On the host, drag any screen, including your own. Move it near a neighbour to snap their edges together. Drop on a screen’s centre to swap places. You can put two computers to the right of the host and move through them in order. With staggered screens, cross along the part where the edges meet. A gap, a corner or an offline computer breaks the route. Press **F12** to return home.
 
@@ -40,10 +40,10 @@ Mutual previews ask again unless both devices opt in to the same mode. Revoke sa
 
 ## Get updates
 
-Install 0.8.5 manually once if you use 0.6.1 or earlier. New profiles check GitHub daily. A blue dot on **Settings** points to a new version. Manage daily checks or check manually under **Settings → Updates**. Upgrades preserve your preference. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
+Install 0.8.6 manually once if you use 0.6.1 or earlier. New profiles check GitHub daily. A blue dot on **Settings** points to a new version. Manage daily checks or check manually under **Settings → Updates**. Upgrades preserve your preference. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
 
 **Coming from 0.5?** Update both computers. Compare the pairing codes again to recognize the new device identities. Your saved layout is kept. The short connection code only locates the host.
 
 **Can’t connect?** Stop sharing and check both computers are on the same network. Recreate the invite, using the network options if needed. Check the host firewall on the trusted network and Wi-Fi client isolation. On macOS, allow Accessibility and, when hosting, Input Monitoring if prompted. On Linux use X11.
 
-[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.5/docs/README.en.md)
+[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.8.6/docs/README.en.md)
