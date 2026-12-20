@@ -51,17 +51,28 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn(b"/blob/v1.2.3/src/update/public-key.hex", files["docs/updates.md"])
 
     def test_homepage_download_buttons_match_text_links(self):
-        page = (package.ROOT / "README.md").read_text(encoding="utf-8")
-        html = ReadmeLinks()
-        html.feed(page)
-        for platform in ("windows", "macos", "linux"):
-            self.assertIn(f"docs/get-{platform}.svg", html.targets)
-        self.assertIn("#install", html.targets)
-        self.assertIn("## Install\n", page)
-        buttons = [url for url in html.targets if "/releases/download/" in url]
-        self.assertEqual(len(buttons), 2)
-        for url in buttons:
-            self.assertIn(f"]({url})", page)
+        downloads = set()
+        for name, linux_heading in [
+            ("README.md", "## Install"),
+            ("README.zh-CN.md", "### Linux 选包"),
+            ("docs/README.ja.md", "## インストール"),
+        ]:
+            with self.subTest(name=name):
+                page = (package.ROOT / name).read_text(encoding="utf-8")
+                html = ReadmeLinks()
+                html.feed(page)
+                for platform in ("windows", "macos", "linux"):
+                    icon = posixpath.relpath(f"docs/get-{platform}.svg", posixpath.dirname(name) or ".")
+                    self.assertIn(icon, html.targets)
+                self.assertIn(linux_heading, page.splitlines())
+                slug = linux_heading.split(" ", 1)[1].lower().replace(" ", "-")
+                self.assertIn(f"#{slug}", html.targets)
+                buttons = {url for url in html.targets if "/releases/download/" in url}
+                self.assertEqual(len(buttons), 2)
+                for url in buttons:
+                    self.assertIn(f"]({url})", page)
+                downloads.update(buttons)
+        self.assertEqual(len(downloads), 2, "All languages should offer the same two direct downloads")
 
     def test_checksum_examples_match_the_download_names(self):
         page = (package.ROOT / "docs/troubleshooting.md").read_text(encoding="utf-8")

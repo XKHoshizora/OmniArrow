@@ -2,76 +2,84 @@
   <img src="web/public/cursor.svg" width="40" height="40" align="top" alt=""> Omni Arrow
 </h1>
 
-<p align="center"><strong>一套键鼠，跨屏控制 Windows、macOS 和 Linux。</strong></p>
+<p align="center"><strong>一套键鼠，跨屏控制多台电脑。</strong></p>
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/README.ja.md">日本語</a></p>
 
 ![键盘固定在 Windows 上，鼠标在三台电脑之间移动](docs/desk.svg)
 
-<p align="center"><a href="#安装与启动"><strong>下载安装</strong></a> · <a href="docs/quick-start.zh-Hans.md">快速上手</a> · <a href="docs/troubleshooting.md#中文">常见问题</a></p>
+<p align="center">
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
+  <a href="#linux-选包"><img src="docs/get-linux.svg" alt="选择 Linux x64 或 ARM 安装包" width="196"></a>
+</p>
 
-**在 Windows 上打字，在 Mac 上翻文档。** 鼠标移过屏幕边缘就能操作另一台电脑。按 <kbd>F11</kbd> 可以固定键盘，按 <kbd>F12</kbd> 随时收回键鼠。
+<p align="center">
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2">v0.8.2</a> ·
+  <a href="#安装与启动">全部下载</a> ·
+  <a href="docs/quick-start.zh-Hans.md">快速上手</a>
+</p>
 
-Omni Arrow 是一款用 Rust 编写的开源局域网键鼠共享工具。每台电脑都运行同一款程序，保留自己的桌面和应用。设备直接加密连接，无需账号、云服务或外接切换器。
+**在 Windows 上打字，在 Mac 上滚动文档。** 鼠标移过屏幕边缘就能操作另一台电脑。按 <kbd>F11</kbd> 可以固定键盘，按 <kbd>F12</kbd> 随时收回键鼠。
 
-[查看原生窗口](docs/console.png) · [深色外观](docs/desktop-dark.png) · [关闭窗口选项](docs/close-window.png) · [架构与协议](docs/architecture.md) · [测试与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
+Omni Arrow 是一款开源的局域网键鼠共享工具，支持 Windows、macOS 和 Linux。每台电脑都保留自己的桌面和应用。设备直接加密连接，无需账号、云服务或外接切换器。
+
+[界面预览](docs/console.png) · [深色外观](docs/desktop-dark.png) · [常见问题](docs/troubleshooting.md#中文) · [构建](#从源码构建)
 
 ## 安装与启动
 
-**0.8.2 新功能**　首次使用时默认每天检查更新。有新版时，「设置」图标会出现蓝点。下载和安装都要等你确认。
+在每台电脑上安装相同版本。Linux 需要 X11 桌面。
 
-可以自由拖动本机和其他设备，把三台电脑排成一行，或按桌面实际情况错开摆放。蓝色连线表示相邻的在线设备，亮点沿着键鼠切换的方向移动。虚线表示空位或离线设备。屏幕上的键盘图标指示下一次输入的去向。[查看 5 秒切换动图](docs/board-demo.gif)（示例设备）。
+| 平台 | 下载方式 |
+| --- | --- |
+| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64.zip) |
+| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.zip) |
+| **Linux** x64 和 ARM | [按系统架构选择安装包](#linux-选包) |
 
-**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt)。
+[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
 
-从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
+Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示「发布者未知」。请核对下载来源和校验值。
 
-| 系统 | 首次安装 | 以后从哪里打开控制台 |
-| --- | --- | --- |
-| Windows x64 | 运行 [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe)，或解压 [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64.zip)，双击 `omniarrow.exe`。两种版本均未做 Authenticode 签名，请核对来源和校验值 | 点击任务栏通知区域的蓝色箭头，或再次双击程序 |
-| macOS 12+ | 打开 [已公证 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg)，将左侧的 Omni Arrow 拖到右侧文件夹。复制完成后，从「应用程序」打开 Omni Arrow。也可使用 [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.zip)。Intel 和 Apple Silicon 共用一个包 | 点击屏幕顶部菜单栏的箭头 |
-| Debian、Ubuntu、Raspberry Pi OS 等 | 用系统软件安装器打开对应架构的 `.deb` 文件 | 从应用菜单启动 Omni Arrow |
-| 其他 Linux 发行版 | 解压对应架构的 `.tar.gz`，在图形会话中运行 `./omniarrow` | 再次运行同一程序 |
+<details>
+<summary><strong>Windows 安装位置、便携版与卸载</strong></summary>
 
-[Windows 托盘右键菜单](docs/tray.png)跟随应用的深浅外观。在系统高对比度模式下，应用会保留系统菜单。Windows 托盘和 macOS 菜单栏都能打开窗口、收回键鼠、停止发送画面、停止共享和退出。下载后可按[校验说明](docs/troubleshooting.md#checksums)验证安装包。
+运行安装程序，或解压便携 ZIP 后双击 `omniarrow.exe`。托盘里的蓝色箭头和桌面快捷方式都能重新打开窗口。
 
 **Windows 安装版** 会显示完整路径。点 **更改** 选择本地文件夹，应用会放在其中的 `Omni Arrow` 子目录。默认加入开始菜单，可选桌面快捷方式和登录后后台启动。更新沿用当前目录。便携版直接解压即可。两版共用当前账户的配置，请先退出旧程序再切换。卸载保留配对与偏好，移交电脑前请先撤销授权并移除配对。[安装和迁移说明](docs/windows.md)
 
-### 应用内更新
+</details>
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.2。保留同一台电脑上的设置和配对数据。以后可以直接在原生应用中更新。
+<details>
+<summary><strong>Mac 安装与系统权限</strong></summary>
 
-1. 打开 **设置 → 软件更新**。新用户默认每隔 24 小时检查一次 GitHub，窗口隐藏时会等到下次打开再检查。升级会保留已保存的偏好。关闭「每天自动检查更新」后，仍可点击「检查更新」。
-2. 确认下载。应用会核对发布者的签名和适合本机的文件。
-3. 停止共享后，点 **重启并更新**。应用所在目录需要可写。Debian 版会打开系统安装程序，由你确认安装。
+打开 DMG，把左侧的 Omni Arrow 拖到右侧的文件夹。复制完成后，从「应用程序」启动。以后可点击屏幕顶部菜单栏的箭头重新打开。Intel 和 Apple 芯片的 Mac 共用一个安装包。[查看拖放示意图](docs/mac-install.png)
 
-[查看更新页面](docs/updates.zh-Hans.png) · [更新与校验机制](docs/updates.md)
+**Mac 权限**　在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Omni Arrow。列表里找不到时，点击「＋」并选择「应用程序」里的正式版。只有 Mac 做主机时还需要「输入监控」。如果系统询问是否允许本地网络，请按需授权。授权后从菜单栏退出应用再重新打开。正式 DMG 和 ZIP 已经 Developer ID 签名和 Apple 公证。自行构建的临时签名包可能被 [Apple 的安全检查](https://support.apple.com/zh-cn/102445) 阻止，请保留系统安全设置。
 
-### 选择语言
-
-首次启动会跟随系统语言。中文系统使用简体中文，日文系统使用日语，其余默认英文。可以直接在引导顶部选择，也可通过 **设置 → 偏好设置 → 语言** 随时切换。选择立即生效，不会中断共享。系统授权弹窗由操作系统决定语言。
-
-### 关闭窗口
-
-标题栏与操作区合为一行，拖动空白处即可移动窗口。在 Mac 上，点系统绿色按钮进入全屏空间，再点一次回到原窗口。窗口转入后台后，可从程序坞、菜单栏箭头或「应用程序」重新打开。Windows 可从系统托盘恢复窗口。Linux 上的窗口行为取决于窗口管理器。
-
-默认每次点关闭按钮都会询问。选 **后台运行** 可以保留共享和连接。若系统没有可用托盘，窗口会最小化到任务栏。选 **退出应用** 会停止共享并断开设备。点 **取消**、对话框右上角的关闭按钮或按 Esc 都会返回原界面。
-
-勾选 **不再询问** 后，只有选择后台运行或退出才会保存偏好。想重新选择时，打开右上角 **设置 → 关闭窗口时 → 每次询问**。关闭偏好和深色外观保存在设备配置目录的 `window-v1.json`，与配对记录分开。
-
-**Mac 权限** · 在「系统设置 → 隐私与安全性 → 辅助功能」中允许 Omni Arrow。列表里找不到时，点击「＋」并选择「应用程序」里的正式版。只有 Mac 做主机时还需要「输入监控」。如果系统询问是否允许本地网络，请按需授权。授权后从菜单栏退出应用再重新打开。正式 DMG 和 ZIP 已经 Developer ID 签名和 Apple 公证。自行构建的临时签名包可能被 [Apple 的安全检查](https://support.apple.com/zh-cn/102445) 阻止，请保留系统安全设置。
+</details>
 
 ### Linux 选包
 
-按运行的系统选择架构。同一块开发板安装不同系统可能需要不同的包。Debian 系可用 `dpkg --print-architecture` 查询。其他系统可参考 `uname -m`。
+按正在使用的系统选择架构。同一块开发板安装不同系统可能需要不同的包。Debian 系可用 `dpkg --print-architecture` 查询。其他系统可参考 `uname -m`。
 
-| Debian 安装包 | 常见机器类型 | 便携包 |
-| --- | --- | --- |
-| [amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_amd64.deb) | `x86_64`，常见 Intel 或 AMD 电脑 | [linux-x64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-x64.tar.gz) |
-| [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_arm64.deb) | `aarch64`，例如 64 位树莓派、ARM 笔记本、香橙派、Jetson | [linux-arm64.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-arm64.tar.gz) |
-| [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_armhf.deb) | `armv7l`、`armv8l`，ARMv7-A 及以上的 32 位硬浮点系统 | [linux-armv7hf.tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-armv7hf.tar.gz) |
+| 系统架构 | 安装包 |
+| --- | --- |
+| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-x64.tar.gz) |
+| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-arm64.tar.gz) |
+| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-armv7hf.tar.gz) |
+
+在 Debian、Ubuntu 或 Raspberry Pi OS 上，用系统软件安装器打开对应的 `.deb`，安装后从应用菜单启动。其他发行版请解压 `.tar.gz`，在图形会话中运行 `./omniarrow`。
+
+<details>
+<summary><strong>查看常见机型和系统要求</strong></summary>
+
+- **x64** 适合常见的 Intel 和 AMD 电脑，系统架构为 `x86_64`。
+- **ARM64** 对应 `aarch64`，例如运行 64 位系统的树莓派、ARM 笔记本、香橙派或 Jetson。
+- **ARMv7 硬浮点** 适合 ARMv7-A 及以上的 32 位硬浮点系统，例如 `armv7l`、`armv8l`。
 
 **需要 X11 桌面。** 在图形桌面的终端里运行 `echo "$XDG_SESSION_TYPE"`，结果应为 `x11`。若为 `wayland`，此版不支持全局键鼠共享。新版 [Raspberry Pi OS 默认使用 Wayland](https://www.raspberrypi.com/documentation/computers/configuration.html#switch-between-wayland-and-x11)。仅有 XWayland、无图形桌面的 Lite 系统、ARMv6 均不适用。桌面窗口需要 glibc 2.28 或更高版本、X11 和 OpenGL 图形库。程序已内置中日文界面所需的备用字形。要显示更多自定义设备名，建议安装 Noto Sans CJK。推荐使用系统安装器安装 `.deb` 以获取依赖。
+
+</details>
 
 ## 第一次连接
 
@@ -92,6 +100,8 @@ Omni Arrow 是一款用 Rust 编写的开源局域网键鼠共享工具。每台
 首次连接时，若刚在系统弹窗中允许了本地网络访问，请再点一次 **连接主机**。如果仍不可达，检查主机选择的网卡、地址及防火墙对 Omni Arrow 的入站许可。
 
 ### 把三台电脑排成一行
+
+可以自由拖动本机和其他设备，把三台电脑排成一行，或按桌面实际情况错开摆放。蓝色连线表示相邻的在线设备，亮点沿着键鼠切换的方向移动。虚线表示空位或离线设备。屏幕上的键盘图标指示下一次输入的去向。[查看 5 秒切换动图](docs/board-demo.gif)（示例设备）。
 
 ![两台接收端排在主机右侧，键鼠可以沿连线依次跨屏](docs/screen-row.png)
 
@@ -141,6 +151,47 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 - 切换设备时释放远端按键。断连时，如果断开的设备正接收任一种输入，键鼠一起返回本机。发生网络中断时请给心跳检测约 3 秒。
 - 使用密码、命令行或生产系统前，先确认键盘图标所在设备。需要确定的切换时机时使用点击跟随或固定键盘。
 
+## 使用偏好与更新
+
+### 应用内更新
+
+首次使用 0.8.2 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
+
+**已经在用 0.8.1？** 打开 **设置 → 软件更新**，点 **检查更新**。升级会保留原有偏好。如果旧版保存的是关闭状态，想收到提醒就勾选 **每天自动检查更新**。
+
+1. **查看版本**。应用从 GitHub 获取版本信息。自动检查间隔为 24 小时，窗口隐藏时会等到下次打开再检查。随时可以手动检查。
+2. **下载更新**。应用会核对更新签名和适合本机的文件。
+3. **重启并更新**。先停止共享或断开连接，再确认安装。应用所在目录需要可写。Debian 版会打开系统安装程序，由你确认安装。
+
+[查看更新页面](docs/updates.zh-Hans.png) · [更新与校验机制](docs/updates.md)
+
+<details>
+<summary><strong>从 0.5、0.6 或 0.7 升级</strong></summary>
+
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.8.2。之后可以在应用中更新。
+
+**从 0.6 或 0.7 系列升级时可以保留原配对。** 0.8 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt)。
+
+从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
+
+</details>
+
+### 选择语言
+
+首次启动会跟随系统语言。中文系统使用简体中文，日文系统使用日语，其余默认英文。可以直接在引导顶部选择，也可通过 **设置 → 偏好设置 → 语言** 随时切换。选择立即生效，不会中断共享。系统授权弹窗由操作系统决定语言。
+
+### 关闭窗口
+
+[查看关闭选项](docs/close-window.png) · [Windows 托盘菜单](docs/tray.png)
+
+标题栏与操作区合为一行，拖动空白处即可移动窗口。在 Mac 上，点系统绿色按钮进入全屏空间，再点一次回到原窗口。窗口转入后台后，可从程序坞、菜单栏箭头或「应用程序」重新打开。Windows 可从系统托盘恢复窗口。Linux 上的窗口行为取决于窗口管理器。
+
+默认每次点关闭按钮都会询问。选 **后台运行** 可以保留共享和连接。若系统没有可用托盘，窗口会最小化到任务栏。选 **退出应用** 会停止共享并断开设备。点 **取消**、对话框右上角的关闭按钮或按 Esc 都会返回原界面。
+
+勾选 **不再询问** 后，只有选择后台运行或退出才会保存偏好。想重新选择时，打开右上角 **设置 → 关闭窗口时 → 每次询问**。关闭偏好和深色外观保存在设备配置目录的 `window-v1.json`，与配对记录分开。
+
+[Windows 托盘右键菜单](docs/tray.png)跟随应用的深浅外观。在系统高对比度模式下，应用会保留系统菜单。Windows 托盘和 macOS 菜单栏都能打开窗口、收回键鼠、停止发送画面、停止共享和退出。
+
 ## 系统支持与限制
 
 | 系统 | 接口 | 使用前检查 |
@@ -161,11 +212,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 设备设置保存在用户目录。新旧身份文件均含私钥，不能外发或跨设备同步。旧版的 `device-v1.json` 会原样保留，`device-v2.json` 存在时以它为准。语言单独保存在 `language-v1.json`。
 
-| 系统 | 文件 |
-| --- | --- |
-| Windows | `%LOCALAPPDATA%\OmniArrow\device-v2.json` |
-| macOS | `~/Library/Application Support/OmniArrow/device-v2.json` |
-| Linux | `$XDG_CONFIG_HOME/OmniArrow/device-v2.json`，未设置时使用 `~/.config/OmniArrow/device-v2.json` |
+- **Windows**　`%LOCALAPPDATA%\OmniArrow\device-v2.json`
+- **macOS**　`~/Library/Application Support/OmniArrow/device-v2.json`
+- **Linux**　`$XDG_CONFIG_HOME/OmniArrow/device-v2.json`，未设置时使用 `~/.config/OmniArrow/device-v2.json`。
 
 主机点开设备选择 **移除设备**。接收端断开后可在 **设置 → 网络与信任** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
 
@@ -183,4 +232,4 @@ cargo build --release --locked
 
 运行 `target/release/omniarrow`，Windows 使用同名 `.exe`。用 `--config-dir PATH` 指定独立配置目录，用 `--version` 查询版本。仅在显式传入 `--no-open` 时，程序才会启动旧版回环控制台并在终端输出私有链接，请勿分享该链接。发布包已内置界面资源，无需安装 Node.js 或 Rust。
 
-[MIT License](LICENSE)
+[架构与协议](docs/architecture.md) · [测试与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [MIT 许可证](LICENSE)
