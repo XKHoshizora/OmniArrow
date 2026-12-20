@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1080" height="322" viewBox="0 0 1080 322" role="img" aria-labelledby="title detail">
+  <title id="title">One keyboard, three computers</title>
+  <desc id="detail">The keyboard stays pinned to Windows while the mouse moves from macOS through Windows to Linux and back.</desc>
+  <style>
+    .paper { fill: #f4f7fd }
+    .grid { fill: #ced9ed }
+    .link { stroke: #7da3ff; stroke-width: 3 }
+    .signal { fill: #2a62ff }
+    .edge { fill: #151e32; stroke: #46536b; stroke-width: 2 }
+    .name { font: 600 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; letter-spacing: -.8px; fill: white; text-anchor: middle }
+    .mouse { transform: translate(941px, 188px) }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #10192b }
+      .grid { fill: #2c3a54 }
+      .link { stroke: #628cff }
+      .edge { fill: #070d19; stroke: #64708c }
+      .signal { fill: #a5c6ff }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .mouse { animation: cross 8s infinite cubic-bezier(.5,0,.25,1) }
+      .left { animation: hop-left 8s infinite linear }
+      .right { animation: hop-right 8s infinite linear }
+    }
+    @keyframes cross {
+      0%, 13%, 95%, 100% { transform: translate(938px,171px) }
+      30%, 36% { transform: translate(606px,199px) }
+      54%, 64% { transform: translate(125px,173px) }
+      81%, 82% { transform: translate(606px,199px) }
+    }
+    @keyframes hop-left {
+      0%, 42%, 75%, 100% { transform: translateX(0) }
+      44%, 71% { transform: translateX(16px) }
+      48%, 67% { transform: translateX(-16px) }
+    }
+    @keyframes hop-right {
+      0%, 15%, 91%, 100% { transform: translateX(0) }
+      17%, 89% { transform: translateX(16px) }
+      21%, 85% { transform: translateX(-16px) }
+    }
+  </style>
+  <defs>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="6" r="1.25" class="grid"/>
+    </pattern>
+    <linearGradient id="blue" x1="0" y1=".7" x2=".85" y2="0">
+      <stop stop-color="#132d91"/><stop offset=".65" stop-color="#2156c2"/><stop offset="1" stop-color="#388afb"/>
+    </linearGradient>
+    <linearGradient id="indigo" x1=".2" y1="1" x2=".65" y2="0">
+      <stop stop-color="#12248c"/><stop offset=".6" stop-color="#1733c9"/><stop offset="1" stop-color="#2151f5"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1=".8" x2="1" y2="0">
+      <stop stop-color="#34256f"/><stop offset=".62" stop-color="#6044ad"/><stop offset="1" stop-color="#9973df"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1=".85" x2="1" y2="0">
+      <stop stop-color="#0e3c61"/><stop offset=".65" stop-color="#126d82"/><stop offset="1" stop-color="#259fae"/>
+    </linearGradient>
+    <linearGradient id="stand" x2="0" y2="1">
+      <stop stop-color="#70809e"/><stop offset="1" stop-color="#c0cadd"/>
+    </linearGradient>
+    <linearGradient id="glow" x1=".3" y1="1" x2=".56" y2=".05">
+      <stop stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="white" stop-opacity=".4"/>
+    </linearGradient>
+    <clipPath id="small"><rect width="250" height="154" rx="9"/></clipPath>
+    <clipPath id="large"><rect width="364" height="210" rx="12"/></clipPath>
+    <g id="online"><circle r="6" fill="#7cffcf"/><circle r="10" fill="#7cffcf" opacity=".16"/></g>
+    <g id="feet">
+      <path d="M-20 0h40l2 16 28 5c4 1 4 5 0 5H-50c-4 0-4-4 0-5l28-5z" fill="url(#stand)"/>
+      <path d="M-49 25h98" stroke="#8191ad" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <filter id="shadow" x="-30%" y="-40%" width="160%" height="190%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#122340" flood-opacity=".18"/>
+    </filter>
+  </defs>
+  <rect width="1080" height="322" rx="24" class="paper"/>
+  <rect width="1080" height="322" rx="24" fill="url(#dots)"/>
+  <path d="M280 149h520" class="link"/>
+  <circle cx="320" cy="149" r="5" class="signal left"/>
+  <circle cx="760" cy="149" r="5" class="signal right"/>
+
+  <!-- The labels are platform names, so one illustration works in all three guides. -->
+  <g transform="translate(38 72)">
+    <use xlink:href="#feet" transform="translate(125 160)"/>
+    <rect class="edge" x="-7" y="-7" width="264" height="168" rx="15" filter="url(#shadow)"/>
+    <g clip-path="url(#small)">
+      <rect width="250" height="154" fill="url(#sea)"/>
+      <path d="M-5 116C102 169 151 43 260 101V158H-5Z" fill="url(#glow)"/>
+      <path d="M-5 119C103 178 158 59 260 112V158H-5Z" fill="#006080"/>
+      <path d="M-5 126C112 184 138 76 260 123V158H-5Z" fill="#02a0b0"/>
+      <path d="M63 156Q137 105 198 133T274 135V157Z" fill="#6bd9d2"/>
+    </g>
+    <use xlink:href="#online" x="21" y="21"/>
+    <text class="name" x="125" y="77">Linux</text>
+  </g>
+
+  <g transform="translate(358 44)">
+    <use xlink:href="#feet" transform="translate(182 218) scale(1.22)"/>
+    <rect class="edge" x="-8" y="-8" width="380" height="226" rx="19" filter="url(#shadow)"/>
+    <g clip-path="url(#large)">
+      <rect width="364" height="210" fill="url(#blue)"/>
+      <path d="M-20 142C121 218 221 62 387 142V225H-20Z" fill="url(#glow)"/>
+      <path d="M-20 146C139 226 213 83 387 156V225H-20Z" fill="url(#indigo)"/>
+      <path d="M-20 158C107 219 174 145 247 164S320 218 395 173V225H-20Z" fill="#3268f8"/>
+      <path d="M91 216C234 114 249 217 387 191V225Z" fill="#60bbff"/>
+    </g>
+    <use xlink:href="#online" x="23" y="23"/>
+    <text class="name" x="182" y="104">Windows</text>
+    <g transform="translate(141 125)">
+      <rect width="82" height="43" rx="13" fill="#071f61" opacity=".64"/>
+      <g stroke="white" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="12" y="12" width="30" height="19" rx="3"/>
+        <path d="M17 17h.2m4.8 0h.2m4.8 0h.2m4.8 0h.2m4.8 0h.2M17 21.5h.2m4.8 0h.2m4.8 0h.2m4.8 0h.2m4.8 0h.2M21 26h12"/>
+        <path d="M56 12h10m-8 0v7l-4 4v1h14v-1l-4-4v-7m-3 12v7"/>
+      </g>
+    </g>
+  </g>
+
+  <g transform="translate(792 72)">
+    <rect class="edge" x="-7" y="-7" width="264" height="168" rx="15" filter="url(#shadow)"/>
+    <g clip-path="url(#small)">
+      <rect width="250" height="154" fill="url(#violet)"/>
+      <path d="M-7 102C90 168 163 37 257 100V154H-7Z" fill="url(#glow)"/>
+      <path d="M-7 110C110 177 139 56 257 111V158H-7Z" fill="#5730a9"/>
+      <path d="M-7 117C95 185 160 78 257 121V158H-7Z" fill="#9261de"/>
+      <path d="M72 158C163 91 208 154 269 140V160Z" fill="#f09cb5"/>
+    </g>
+    <use xlink:href="#online" x="21" y="21"/>
+    <text class="name" x="125" y="77">macOS</text>
+    <path d="M-20 159H270Q270 170 249 170H1Q-20 170-20 159" fill="url(#stand)"/>
+    <path d="M101 159h48q-1 5-9 5h-30q-8 0-9-5" fill="#70819d"/>
+  </g>
+
+  <!-- Only the pointer travels. The pin stays on the machine receiving keystrokes. -->
+  <g class="mouse" filter="url(#shadow)">
+    <path d="M0 2Q-1-1 2 0L37 14Q41 16 36 18L23 22 17 36Q15 40 13 36Z"
+          fill="white" stroke="#102b68" stroke-width="2.3" stroke-linejoin="round"/>
+  </g>
+</svg>

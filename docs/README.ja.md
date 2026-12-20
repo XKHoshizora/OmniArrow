@@ -1,30 +1,36 @@
-# Omni Arrow
+<h1 align="center">
+  <img src="../web/public/cursor.svg" width="40" height="40" align="top" alt=""> Omni Arrow
+</h1>
 
-[简体中文](../README.zh-CN.md) · [English](../README.md) · **日本語** · [クイックスタート](quick-start.ja.md) · [セキュリティ](../SECURITY.md) · [開発に参加する](../CONTRIBUTING.md)
+<p align="center"><strong>ひと組のキーボードとマウスで Windows、macOS、Linux を操作。</strong></p>
+
+<p align="center"><a href="../README.md">English</a> · <a href="../README.zh-CN.md">简体中文</a> · <strong>日本語</strong></p>
+
+![キーボードを Windows に固定したまま、マウスを 3 台の間で移動する例](desk.svg)
+
+<p align="center"><a href="#インストール"><strong>ダウンロード</strong></a> · <a href="quick-start.ja.md">クイックスタート</a></p>
 
 キーボードとマウスを一組だけ使い、画面の端を越えて別のパソコンを操作できます。Windows でコードを書きながら、マウスで Mac 上の資料をスクロールすることもできます。各端末にはそれぞれのデスクトップが表示されます。すべての端末で同じ Rust 製のアプリを使います。アカウントやクラウドサービスは不要です。
 
-![Windows の左に Linux、右に Mac を配置し、スマートを選択した例](console.ja.png)
+初期設定では、入力の共有もプレビューもオフです。[操作画面の例](console.ja.png) · [セキュリティ](../SECURITY.md) · [開発に参加する](../CONTRIBUTING.md)
 
-画像はサンプル端末を使って撮影したアプリの画面です。初期設定では、入力の共有もプレビューもオフです。
-
-**0.8.1** では、Mac のディスクイメージにドラッグ先とコピー後の起動方法を示すガイドを追加しました。
+**0.8.2** から、初めて使う場合は毎日自動で更新を確認します。新しいバージョンがあると「設定」に青い点が付きます。ダウンロードとインストールには、それぞれ確認が必要です。
 
 ホストを含むすべての画面をドラッグして配置できます。青い線は接続中の画面を結び、操作先が変わると光る点がその方向へ移動します。空き位置やオフラインのパソコンは破線で表示します。[デモを見る](board-demo.gif)。
 
-## 0.8.1 のインストール
+## インストール
 
 **すべての端末を一緒に更新してください。** 0.8 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-armv7hf.tar.gz) |
+| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
 
 **Windows**　「変更」で親フォルダーを選ぶと、その中の Omni Arrow フォルダーにインストールします。デスクトップのショートカットとサインイン時の起動は任意です。更新後も場所は変わりません。ポータブル版と同じ設定を使用します。アンインストールしてもペアリングと設定は残ります。[インストール手順](windows.md)
 
@@ -34,11 +40,13 @@
 
 ## アプリから更新する
 
-0.6.1 以前のアプリを終了し、一度だけ 0.8.1 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
+0.6.1 以前のアプリを終了し、一度だけ 0.8.2 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
 
-1. 「設定 → アップデート → 更新を確認」を選ぶと GitHub に接続します。毎日の自動確認は初期状態でオフです。
+1. 「設定 → アップデート」を開きます。初期設定では 24 時間ごとに GitHub で更新を確認します。ウインドウが非表示の間は次に開くまで待ちます。アップグレード後も以前の設定は維持されます。「毎日自動で更新を確認」をオフにしても「更新を確認」で手動確認できます。
 2. ダウンロードを承認します。アプリが配布元の署名とファイルを検証します。
 3. 共有を停止し、「再起動して更新」を選びます。アプリのフォルダへの書き込み権限が必要です。Debian パッケージの場合はシステムのインストーラで続けます。
+
+[アップデート画面を見る](updates.ja.png) · [更新と検証の仕組み（英語）](updates.md)
 
 ## 初めて接続する
 
@@ -94,7 +102,7 @@
 
 接続は暗号化され、ペアリングした端末の識別情報は接続のたびに確認されます。登録した鍵と異なる場合は接続を停止します。端末を交換したときは相手を確認してから古い登録を削除し、再度ペアリングします。`device-v1.json` と `device-v2.json` には秘密鍵が含まれます。共有したり他の端末にコピーしたりしないでください。
 
-詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.8.0.zh-CN.md)をご覧ください。
+詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[更新の検証記録（中国語）](verification-0.8.2.zh-CN.md)をご覧ください。
 
 ## ソースからビルドする
 

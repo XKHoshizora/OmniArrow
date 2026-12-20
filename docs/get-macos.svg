@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="62" viewBox="0 0 196 62" role="img" aria-label="Download for macOS">
+  <title>Download for macOS</title>
+  <rect x="1" y="1" width="194" height="60" rx="13" fill="#1956e4"/>
+  <g stroke="white" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(15 17)"><path d="M4 20V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v14M2 20h24v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM12 20h4"/></g>
+    <path d="M174 22v12m-5-5 5 5 5-5m-12 10h14"/>
+  </g>
+  <g fill="white" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+    <text x="56" y="29" font-size="18" font-weight="600">macOS</text>
+    <text x="56" y="46" font-size="13">Universal DMG</text>
+  </g>
+</svg>

@@ -1,5 +1,7 @@
 """Build-time documentation checks. No user configuration or network access."""
+from html.parser import HTMLParser
 from pathlib import Path
+import posixpath
 import shlex
 import tempfile
 import unittest
@@ -8,24 +10,58 @@ from unittest.mock import patch
 import package
 
 
+class ReadmeLinks(HTMLParser):
+    """Collect the HTML links that Markdown link checks cannot see."""
+
+    def __init__(self):
+        super().__init__()
+        self.targets = set()
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key in ("href", "src") and value:
+                self.targets.add(value)
+
+
 class DocumentationTests(unittest.TestCase):
     def test_all_readme_languages_work_offline(self):
         files = package.documentation("1.2.3")
         for name, links in {
-            "README.md": ["README.zh-CN.md", "docs/README.ja.md", "docs/README.en.md", "docs/console.en.png", "docs/board-demo.gif"],
+            "README.md": ["README.zh-CN.md", "docs/README.ja.md", "docs/README.en.md",
+                          "docs/console.en.png", "docs/board-demo.gif", "docs/desk.svg", "docs/pairing.svg"],
             "README.zh-CN.md": ["README.md", "docs/README.ja.md", "docs/console.png"],
             "docs/README.ja.md": ["../README.md", "../README.zh-CN.md", "console.ja.png"],
             "docs/README.en.md": ["../README.md", "../README.zh-CN.md", "console.en.png"],
         }.items():
             page = files[name].decode()
+            html = ReadmeLinks()
+            html.feed(page)
+            for target in html.targets:
+                if target.startswith(("https://", "#")):
+                    continue
+                dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split("#")[0]))
+                self.assertIn(dest, files, name)
             for link in links:
                 with self.subTest(name=name, link=link):
-                    self.assertIn(f"]({link})", page)
+                    self.assertTrue(link in html.targets or f"]({link})" in page)
         self.assertIn(b"/blob/v1.2.3/docs/verification-", files["README.md"])
         self.assertIn(b"](docs/screen-row.png)", files["README.md"])
         self.assertIn(b"](docs/updates.md)", files["README.md"])
         self.assertIn(b"](updates.png)", files["docs/updates.md"])
         self.assertIn(b"/blob/v1.2.3/src/update/public-key.hex", files["docs/updates.md"])
+
+    def test_homepage_download_buttons_match_text_links(self):
+        page = (package.ROOT / "README.md").read_text(encoding="utf-8")
+        html = ReadmeLinks()
+        html.feed(page)
+        for platform in ("windows", "macos", "linux"):
+            self.assertIn(f"docs/get-{platform}.svg", html.targets)
+        self.assertIn("#install", html.targets)
+        self.assertIn("## Install\n", page)
+        buttons = [url for url in html.targets if "/releases/download/" in url]
+        self.assertEqual(len(buttons), 2)
+        for url in buttons:
+            self.assertIn(f"]({url})", page)
 
     def test_checksum_examples_match_the_download_names(self):
         page = (package.ROOT / "docs/troubleshooting.md").read_text(encoding="utf-8")

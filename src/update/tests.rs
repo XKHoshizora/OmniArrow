@@ -88,11 +88,37 @@ fn invalid_partial_and_cancelled_downloads_cannot_be_activated() {
 }
 
 #[test]
-fn automatic_checks_are_opt_in_and_at_most_once_per_day() {
+fn automatic_checks_respect_opt_out_and_the_daily_interval() {
     assert!(!due(false, 0, 999999));
     assert!(due(true, 0, 999999));
     assert!(!due(true, 100, 86499));
     assert!(due(true, 100, 86500));
+}
+
+#[test]
+fn checking_stops_at_the_offer_and_downloading_stops_before_installation() {
+    fn deliver(updater: &mut Updater, reply: Reply) {
+        let (tx, rx) = mpsc::channel();
+        updater.job = Some(rx);
+        tx.send(Ok(reply)).unwrap();
+        assert!(!updater.poll());
+    }
+
+    let (bytes, key) = sign(fixture("1.12.0"));
+    let release = verify_manifest(&bytes, &key, "1.0.0", Target::Mac)
+        .unwrap()
+        .unwrap();
+    let mut updater = Updater::default();
+    deliver(&mut updater, Reply::Checked(Some(release.clone())));
+    assert!(matches!(updater.state, State::Available(_)));
+    assert!(updater.package.is_none() && !updater.busy());
+    deliver(&mut updater, Reply::Downloaded(release, b"test".to_vec()));
+    assert!(matches!(updater.state, State::Ready(_)));
+    assert!(updater.package.is_some() && !updater.busy());
+    assert!(!updater.poll());
+    updater.cancel();
+    assert!(matches!(updater.state, State::Available(_)));
+    assert!(updater.package.is_none());
 }
 
 // Explicit acceptance tool. No network calls in the default test suite.

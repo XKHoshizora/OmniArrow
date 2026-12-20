@@ -1,5 +1,5 @@
-//! Checks are opt-in and run on a worker. Download and activation are
-//! independent desktop actions, never invitations or LAN commands.
+//! Daily checks fetch release metadata on a worker. Download and activation
+//! each require a separate action in the local desktop window.
 use super::dialogs::{action, label, note, toggle};
 use super::*;
 use crate::update::{self, Problem, State};

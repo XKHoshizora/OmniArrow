@@ -4,12 +4,60 @@ use tempfile::TempDir;
 fn fixture() -> (TempDir, Context, Window) {
     let dir = tempfile::tempdir().unwrap();
     let ctx = Context::default();
-    let win = Window::new(
+    let mut win = Window::new(
         crate::app::tests::window_fixture(dir.path()),
         dir.path().join("window-v1.json"),
         &ctx,
     );
+    // Keep unrelated window tests offline, including tray wake-up tests.
+    win.prefs.last_check = crate::update::now();
     (dir, ctx, win)
+}
+
+#[test]
+fn daily_checks_default_on_and_preserve_an_existing_choice() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("window-v1.json");
+    let fresh = Preferences::read(&path);
+    assert!(fresh.auto_check && !fresh.guide_done && !fresh.dark);
+    assert_eq!(fresh.close, CloseChoice::Ask);
+    assert_eq!(fresh.last_check, 0);
+    assert!(!path.exists());
+    std::fs::write(&path, br#"{"dark":true,"guide_done":true}"#).unwrap();
+    let earlier = Preferences::read(&path);
+    assert!(earlier.auto_check && earlier.dark && earlier.guide_done);
+    for on in [false, true] {
+        let saved = Preferences {
+            auto_check: on,
+            last_check: 1234,
+            ..earlier
+        };
+        saved.write(&path).unwrap();
+        let restored = Preferences::read(&path);
+        assert_eq!(restored.auto_check, on);
+        assert_eq!(restored.last_check, 1234);
+        assert!(restored.dark && restored.guide_done);
+    }
+}
+
+#[test]
+fn invalid_preferences_do_not_enable_background_network_requests() {
+    let (_dir, ctx, mut w) = fixture();
+    let invalid = br#"{"auto_check":false,"dark":"#;
+    std::fs::write(&w.path, invalid).unwrap();
+    w.prefs = Preferences::read(&w.path);
+    w.update_tick(&ctx);
+    assert!(!w.prefs.auto_check && !w.updater.busy());
+    assert_eq!(std::fs::read(&w.path).unwrap(), invalid);
+}
+
+#[test]
+fn tray_does_not_start_a_due_check() {
+    let (_dir, ctx, mut w) = fixture();
+    w.prefs.last_check = 0;
+    w.background.set(true);
+    w.update_tick(&ctx);
+    assert!(w.prefs.auto_check && !w.updater.busy() && !w.path.exists());
 }
 
 #[test]
@@ -294,7 +342,7 @@ fn settings_keep_tabs_refresh_and_footer_fixed_while_the_list_scrolls() {
     for lang in [Language::Zh, Language::En, Language::Ja] {
         RENDER_LOCALE.set(Some(lang));
         let (_dir, ctx, mut w) = fixture();
-        assert!(!w.prefs.auto_check && !w.updater.busy());
+        assert!(w.prefs.auto_check && !w.updater.busy());
         let mut s = w.app.snapshot();
         s.addresses = (1..=40).map(|n| format!("192.168.{n}.7")).collect();
         w.panel = Panel::Settings;

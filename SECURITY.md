@@ -45,7 +45,7 @@ There is no input history feature, telemetry service, remote shell or shared cli
 
 ## Application updates
 
-The native app contacts GitHub Releases when a user checks for updates or opts into daily checks. Downloading and activating a release require separate confirmation. The client accepts only verified metadata signed by the dedicated publisher key and verifies the exact file length and SHA-256 digest before activation. The host and its peers cannot trigger installation on another device. This distribution signature is independent of LAN authentication, Apple Developer ID and Windows Authenticode. The portable Windows executable is not Authenticode-signed. Check the origin of a first install separately. See [updating and signing](docs/updates.md).
+New desktop profiles contact GitHub Releases on first launch and every 24 hours while the window is visible. Upgrades preserve the saved setting. Disable **Check automatically each day** under **Settings → Updates** to contact GitHub only for manual updates. Downloading and activating a release require separate confirmation. The client accepts only verified metadata signed by the dedicated publisher key and verifies the exact file length and SHA-256 digest before activation. The host and its peers cannot trigger installation on another device. This distribution signature is independent of LAN authentication, Apple Developer ID and Windows Authenticode. The portable Windows executable is not Authenticode-signed. Check the origin of a first install separately. See [updating and signing](docs/updates.md).
 
 ## Reporting
 

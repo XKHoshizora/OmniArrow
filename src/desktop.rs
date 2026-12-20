@@ -43,7 +43,7 @@ enum CloseChoice {
     Background,
     Quit,
 }
-#[derive(Default, Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
     close: CloseChoice,
@@ -52,12 +52,38 @@ struct Preferences {
     auto_check: bool,
     last_check: u64,
 }
+
+// Serde uses this only for missing fields. Older profiles explicitly storing
+// false stay off, including profiles written before the default changed.
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            close: CloseChoice::default(),
+            dark: false,
+            guide_done: false,
+            auto_check: true,
+            last_check: 0,
+        }
+    }
+}
+
 impl Preferences {
     fn read(path: &Path) -> Self {
-        std::fs::read(path)
-            .ok()
-            .and_then(|v| serde_json::from_slice(&v).ok())
-            .unwrap_or_default()
+        match std::fs::read(path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Self::default(),
+            Ok(bytes) => {
+                if let Ok(prefs) = serde_json::from_slice(&bytes) {
+                    return prefs;
+                }
+            }
+            Err(_) => {}
+        }
+        // An unreadable file may contain an opt-out. Do not initiate a
+        // request or overwrite it with an automatic check timestamp.
+        Self {
+            auto_check: false,
+            ..Self::default()
+        }
     }
     fn write(&self, path: &Path) -> Result<()> {
         let mut tmp =

@@ -2,11 +2,11 @@
 
 ## For users
 
-Install 0.8.1 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.8.2 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
-![The Updates panel with automatic checks off](updates.png)
+![The Updates panel with daily checks enabled](updates.png)
 
-1. Click **Check for updates**. This is the first network step. You can opt into a daily check while the app is open in the foreground. Overnight or missed checks run when the app next becomes active. A manual check also resets the 24-hour interval.
+1. From 0.8.2, a new desktop profile checks GitHub on first launch and every 24 hours. Hiding the window defers a due check until you reopen it. A blue dot on **Settings** takes you to **Updates**. Upgrades preserve the saved switch, including an off value from earlier versions. Turn off **Check automatically each day** for manual checks only. Selecting **Check for updates** also resets the interval.
 2. If a newer stable release is available, review the version and size. Confirm the download. The in-memory copy can be cancelled or discarded. Closing the app discards any uninstalled portable download.
 3. Stop sharing and disconnect. Confirm installation separately. Desktop replacements restart the app. They leave your personal settings, device identities and pairings in the same profile. Check for updates on each computer separately.
 

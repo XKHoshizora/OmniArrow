@@ -85,7 +85,7 @@ The adapters under `src/preview` read stills separately from the live capture pa
 
 ## Release updates
 
-[Native updates](updates.md) run on worker threads separate from the router and the preview queues. A daily check is opt-in. The user approves download and installation separately. The latter requires an idle application. The LAN protocol and local web console expose no update command. The client trusts one embedded public key, a fixed asset set and stable versioned URLs. Desktop installation and restart use a separate single-instance handoff.
+[Native updates](updates.md) run on worker threads separate from the router and the preview queues. A new desktop profile checks on first launch and at 24-hour intervals while visible. The app retains an existing preference and defers checks while hidden. The user approves download and installation separately. The latter requires an idle application. The LAN protocol and local web console expose no update command. The client trusts one embedded public key, a fixed asset set and stable versioned URLs. Desktop installation and restart use a separate single-instance handoff.
 
 ## Local control
 

@@ -1,4 +1,4 @@
-# Omni Arrow user guide
+# <img src="../web/public/cursor.svg" width="40" height="40" align="top" alt=""> Omni Arrow user guide
 
 [Project overview](../README.md)
 
@@ -10,33 +10,23 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**New in 0.8.1** · The Mac disk image shows where to drag the app and how to open it after copying.
+**New in 0.8.2** · New profiles check for updates daily. A blue dot on **Settings** means a new version is available. You decide when to download and install it.
 
 You can move every screen, including your own. A blue link shows a shared edge between connected screens. Its bright dot moves in the direction of a focus change. A dashed line marks an empty position or an offline neighbour. [See the animation](board-demo.gif).
 
-## Download 0.8.1
+## Download 0.8.2
 
 **Update all computers together.** Versions 0.5 and earlier cannot connect to 0.8. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
-## Updating in the app
-
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.1 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
-
-1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
-2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
-3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
-
-[See the updater](updates.png) · [How updates work](updates.md)
-
 | Platform | Install |
 | --- | --- |
-| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/omniarrow_0.8.1_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/OmniArrow-0.8.1-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/omniarrow_0.8.2_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.1/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.1). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.2). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
 
@@ -44,7 +34,19 @@ The ZIP skips installation and startup registration. Both editions use the same 
 
 **Mac permissions.** In System Settings → Privacy & Security, allow Accessibility for the app in Applications. A Mac hosting the keyboard and mouse also needs Input Monitoring. Allow local network access when prompted. Quit from the menu bar and reopen the app. macOS may ask for Screen Recording separately for live previews.
 
-**Linux desktop.** Use `dpkg --print-architecture` on Debian-based systems. Choose the package for the installed OS, including on Raspberry Pi, ARM laptops and development boards. Use a software installer to open the .deb, or extract the archive and run `./omniarrow` from your desktop session. The app requires glibc 2.28+, OpenGL and an X11 desktop with XInput 2.1 and XTest. Check that `echo "$XDG_SESSION_TYPE"` prints `x11`. Wayland, XWayland alone, headless systems and ARMv6 are unsupported.
+### Linux desktop
+
+Use `dpkg --print-architecture` on Debian-based systems. Choose the package for the installed OS, including on Raspberry Pi, ARM laptops and development boards. Use a software installer to open the .deb, or extract the archive and run `./omniarrow` from your desktop session. The app requires glibc 2.28+, OpenGL and an X11 desktop with XInput 2.1 and XTest. Check that `echo "$XDG_SESSION_TYPE"` prints `x11`. Wayland, XWayland alone, headless systems and ARMv6 are unsupported.
+
+## Updating in the app
+
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.2 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
+
+1. Open **Settings → Updates**. New profiles check GitHub once every 24 hours while the window is open. Upgrades keep your saved preference. Turn off **Check automatically each day** to check manually with **Check for updates**.
+2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
+3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
+
+[See the updater](updates.png) · [How updates work](updates.md)
 
 ## Connect for the first time
 
@@ -101,7 +103,7 @@ The host listens only while sharing, on TCP 44171 at the selected private IPv4 a
 
 Your connection is encrypted and saved identities are verified each time. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
 
-For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.8.0.zh-CN.md).
+For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [update verification report in Chinese](verification-0.8.2.zh-CN.md).
 
 ## Build from source
 

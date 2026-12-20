@@ -460,7 +460,7 @@
   "extend_row": ["这个方向已有屏幕，新设备会接在后面。","The new screen will extend the row on this side.","この方向の画面の先に追加します。"],
   "updates": ["软件更新","Updates","アップデート"],
   "check_updates": ["检查更新","Check for updates","更新を確認"],
-  "updates_intro": ["检查时会连接 GitHub。下载和安装前会分别征求你的同意。","Checks connect to GitHub. You choose when to download and when to install.","確認時に GitHub に接続します。ダウンロードとインストールはそれぞれ確認後に行います。"],
+  "updates_intro": ["检查时会从 GitHub 获取版本信息。下载和安装都需要你确认。","Checks fetch version information from GitHub. You confirm each download and installation.","GitHub からバージョン情報を取得します。ダウンロードとインストールはその都度確認します。"],
   "auto_update": ["每天自动检查更新","Check automatically each day","毎日自動で更新を確認"],
   "version_current": ["当前版本  {0}","Installed version  {0}","現在のバージョン  {0}"],
   "version_new": ["有新版本 {0}","Version {0} is available","バージョン {0} が利用できます"],

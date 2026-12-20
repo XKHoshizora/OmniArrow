@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="182" viewBox="0 0 1000 182"
+     role="img" aria-labelledby="title desc">
+  <title id="title">Pair two computers</title>
+  <desc id="desc">Create an invite on the computer with the keyboard and mouse. Enter the six characters on the other computer. Check both device names and pairing codes before accepting.</desc>
+  <style>
+    .paper { fill: #f4f7fd }
+    .box { fill: white; stroke: #c8d4e9; stroke-width: 1.5 }
+    .text { fill: #172749 }
+    .blue { color: #205bf0 }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-weight: 600; font-size: 26px }
+    .dashes { stroke: #8298bd; stroke-dasharray: 4 8; stroke-width: 3; stroke-linecap: round }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #10192b }
+      .box { fill: #1e2a41; stroke: #415476 }
+      .text { fill: #edf2ff }
+      .blue { color: #92b5ff }
+    }
+  </style>
+  <defs>
+    <g id="code" fill="currentColor">
+      <circle cx="0" r="6"/><circle cx="23" r="6"/><circle cx="46" r="6"/>
+      <circle cx="81" r="6"/><circle cx="104" r="6"/><circle cx="127" r="6"/>
+    </g>
+    <g id="arrow" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path d="M0 0h32m-12-12L32 0 20 12"/>
+    </g>
+  </defs>
+  <rect width="1000" height="182" rx="21" class="paper"/>
+  <path d="M277 91H719" class="dashes"/>
+  <g class="blue">
+    <rect x="25" y="24" width="262" height="134" rx="15" class="box"/>
+    <rect x="369" y="24" width="262" height="134" rx="15" class="box"/>
+    <rect x="713" y="24" width="262" height="134" rx="15" class="box"/>
+    <use href="#arrow" x="311" y="91"/>
+    <use href="#arrow" x="655" y="91"/>
+    <g stroke="currentColor" fill="none" stroke-width="3" stroke-linecap="round">
+      <rect x="113" y="50" width="51" height="33" rx="6"/>
+      <path d="M122 59h.5m8 0h.5m8 0h.5m8 0h.5m7 0h.5M122 66h.5m8 0h.5m8 0h.5m8 0h.5m7 0h.5M130 74h17"/>
+      <rect x="178" y="47" width="23" height="38" rx="11.5"/>
+      <path d="M189.5 54v6"/>
+      <rect x="407" y="43" width="186" height="48" rx="10" stroke-width="2"/>
+    </g>
+    <use href="#code" x="436" y="67"/>
+    <g fill="none" stroke="#068766" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="817" cy="66" r="21"/><circle cx="871" cy="66" r="21"/>
+      <path d="m807 66 7 7 13-14m34 7 7 7 13-14"/>
+    </g>
+    <g class="text" text-anchor="middle">
+      <text x="156" y="128">Create invite</text>
+      <text x="500" y="128">Join host</text>
+      <text x="844" y="128">Verify both</text>
+    </g>
+  </g>
+</svg>

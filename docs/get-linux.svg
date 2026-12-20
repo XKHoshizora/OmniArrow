@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="196" height="62" viewBox="0 0 196 62" role="img" aria-label="View Linux packages">
+  <title>View Linux packages</title>
+  <rect x="1" y="1" width="194" height="60" rx="13" fill="#1956e4"/>
+  <g stroke="white" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(15 17)"><rect x="2" y="3.5" width="24" height="21" rx="3"/><path d="m7 10 3.5 3.5L7 17m7 0h6"/></g>
+    <path d="m169 29 5 5 5-5"/>
+  </g>
+  <g fill="white" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+    <text x="56" y="29" font-size="18" font-weight="600">Linux</text>
+    <text x="56" y="46" font-size="13">X11 · x64 &amp; ARM</text>
+  </g>
+</svg>
