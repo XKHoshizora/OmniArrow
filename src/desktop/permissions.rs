@@ -84,12 +84,12 @@ impl Access {
         }
         ui.add_space(6.);
     }
-    fn settings_button(self, ui: &mut Ui, p: Palette) {
+    fn settings_button(self, ui: &mut Ui, kind: Kind, p: Palette) {
         if action(
             ui,
             tr!(permit_settings),
             Some(Glyph::Settings),
-            Kind::Line,
+            kind,
             true,
             p,
         ) {
@@ -157,7 +157,7 @@ impl Window {
             self.error.clear();
             ui.ctx().request_repaint();
         }
-        access.settings_button(ui, p);
+        access.settings_button(ui, Kind::Line, p);
         if action(
             ui,
             tr!(permit_retry),
@@ -180,7 +180,7 @@ impl Window {
         note(ui, Access::Network.purpose(), p);
         if !s.problem.is_empty() || !self.error.is_empty() {
             note(ui, &tr!(permit_path, Access::Network.name()), p);
-            Access::Network.settings_button(ui, p);
+            Access::Network.settings_button(ui, Kind::Line, p);
         }
         ui.add_space(4.);
     }
@@ -225,19 +225,32 @@ impl Window {
             self.toast(ui.ctx(), tr!(permit_checked));
             return;
         }
+        let denied = wall && state == Some(Stage::Denied);
+        if denied {
+            ui.label(
+                RichText::new(tr!(permit_wall_hint))
+                    .font(font(14., true))
+                    .color(p.red),
+            );
+        }
         access.explain(ui, p);
         note(ui, tr!(use_local_input), p);
         let waiting = wall && matches!(state, Some(Stage::Reading | Stage::Requested));
         let title = if waiting {
             tr!(preparing)
-        } else if wall && state == Some(Stage::Explain) {
-            tr!(permit_wall_read)
         } else if wall {
-            tr!(setup_retry)
+            tr!(permit_wall_read)
         } else {
             tr!(permit_retry)
         };
-        if action(ui, title, Some(Glyph::Shield), Kind::Solid, !waiting, p) {
+        // Keep the labels and order stable. A previous denial can survive
+        // an app restart, so Settings must also be reachable on first open.
+        let (read_kind, settings_kind) = if denied {
+            (Kind::Line, Kind::Solid)
+        } else {
+            (Kind::Solid, Kind::Line)
+        };
+        if action(ui, title, Some(Glyph::Shield), read_kind, !waiting, p) {
             self.error.clear();
             if wall {
                 preview::request_wallpaper();
@@ -249,9 +262,7 @@ impl Window {
                 }
             }
         }
-        if !wall || state != Some(Stage::Explain) {
-            access.settings_button(ui, p);
-        }
+        access.settings_button(ui, settings_kind, p);
         if action(
             ui,
             if wall {
