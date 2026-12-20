@@ -71,6 +71,8 @@ fn receive<'a>(mut s: &TcpStream, buf: &'a mut [u8; MAX], timeout: Duration) -> 
     }
 }
 
+pub(crate) const GOODBYE: u8 = 3;
+
 pub struct Session {
     stream: Arc<TcpStream>,
     channel: tls::Channel,
@@ -79,6 +81,7 @@ pub struct Session {
     handshake: Duration,
     pub peer: Device,
     pub signature_pin: String,
+    pub resume_view: Option<crate::preview::Mode>,
     pub code: String,
 }
 
@@ -89,6 +92,8 @@ struct Introduction {
     device: Device,
     #[serde(skip_serializing_if = "Option::is_none")]
     timing: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    resume_view: Option<crate::preview::Mode>,
 }
 
 impl Session {
@@ -151,6 +156,7 @@ impl Session {
             channel,
             host,
             measure: false,
+            resume_view: None,
             handshake: started.elapsed(),
             peer: Device {
                 id,
@@ -182,11 +188,20 @@ impl Session {
             Introduction {
                 device: me.clone(),
                 timing: measure.then_some(true),
+                resume_view: self.resume_view.filter(|_| known && me.view_invites),
             },
             known,
         ))?;
         let (intro, peer_knows): (Introduction, bool) = self.read()?;
         self.measure = measure && intro.timing == Some(true);
+        // A missing field on an older peer always keeps the new session private.
+        self.resume_view = self.resume_view.filter(|m| {
+            known
+                && peer_knows
+                && intro.device.view_invites
+                && me.view_invites
+                && intro.resume_view == Some(*m)
+        });
         let mut peer = intro.device;
         ensure!(peer.valid(), "invalid display");
         peer.id.clone_from(&self.peer.id);
@@ -285,6 +300,9 @@ impl Session {
             let mut buf = [0; MAX];
             let result = (|| loop {
                 let n = self.read_payload(&mut buf)?;
+                if !self.host && n == 1 && buf[0] == GOODBYE {
+                    return Ok(());
+                }
                 if measure && n == 1 {
                     match (self.host, buf[0]) {
                         (false, 1) => out.view_command(vec![2]),

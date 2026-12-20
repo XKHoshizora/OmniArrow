@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "omniarrow"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -2740,6 +2740,7 @@ dependencies = [
  "tray-icon",
  "ttf-parser",
  "ureq",
+ "windows",
  "windows-sys 0.61.2",
  "winit",
  "winresource",

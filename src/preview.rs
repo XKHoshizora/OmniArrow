@@ -1,5 +1,5 @@
-//! Session-scoped, opt-in device thumbnails. No configuration, discovery or HTTP
-//! path can grant permission. A remote request never changes our local grant.
+//! Session-scoped thumbnails. A fresh mutual grant can resume only after a
+//! matching, authenticated opt-in. A remote request alone never grants access.
 use crate::router::{Device, Outbox};
 use anyhow::{Result, ensure};
 use parking_lot::Mutex;
@@ -39,7 +39,8 @@ const PAUSE: u8 = 3;
 const UNAVAILABLE: u8 = 4;
 const UNCHANGED: u8 = 5;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 #[repr(u8)]
 pub enum Mode {
     #[default]
@@ -439,7 +440,8 @@ impl Peer {
     }
 
     // Every packet carries current interests. Only the originating device writes
-    // grant, which is bound to this connection and never restored from disk.
+    // grant. Each connection starts empty. Only a separately authenticated
+    // match of both devices' saved choices can resume mutual viewing.
     fn queue(&self, s: &mut State, kind: u8, frame: Option<&Frame>) {
         if self.session == 0 {
             // A local-only preview has no network outbox and no remote recipient.

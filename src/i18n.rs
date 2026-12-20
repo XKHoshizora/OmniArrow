@@ -47,6 +47,11 @@ impl Language {
 const FILE: &str = "language-v1.json";
 static LANGUAGE: AtomicU8 = AtomicU8::new(Language::System as u8);
 
+#[cfg(windows)]
+pub fn setup_language(choice: Language) {
+    LANGUAGE.store(choice as u8, Ordering::Relaxed);
+}
+
 pub fn initialize(dir: &Path) {
     let choice: Language = std::fs::read(dir.join(FILE))
         .ok()

@@ -8,17 +8,19 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 ![Omni Arrow on Windows with a Linux computer on the left and a Mac on the right. Smart is selected.](console.en.png)
 
-This illustration uses the native app and sample devices. Sharing and previews start off.
+This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**0.7.0** lets you move every screen, including your own. A blue link shows a shared edge between connected screens. Its bright dot moves in the direction of a focus change. A dashed line marks an empty position or an offline neighbour. [See the animation](board-demo.gif).
+**New in 0.8.0** · Choose setup or a portable ZIP on Windows. Reconnect after interruptions, optionally resume a session at launch, and choose which devices may resume a preview.
 
-## Download 0.7.0
+You can move every screen, including your own. A blue link shows a shared edge between connected screens. Its bright dot moves in the direction of a focus change. A dashed line marks an empty position or an offline neighbour. [See the animation](board-demo.gif).
 
-**Update all computers together.** Versions 0.5 and earlier cannot connect to 0.7. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
+## Download 0.8.0
+
+**Update all computers together.** Versions 0.5 and earlier cannot connect to 0.8. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
 ## Updating in the app
 
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.7.0 manually once. Existing 0.6 pairings and screen positions carry over. Keep the same profile on the same computer.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.8.0 manually once. Existing 0.6 and 0.7 pairings and screen positions carry over. Keep the same profile on the same computer.
 
 1. Open **Settings → Updates → Check for updates**. This contacts GitHub. **Check automatically each day** is off by default.
 2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
@@ -28,13 +30,17 @@ If you use 0.6.1 or earlier, quit Omni Arrow and install 0.7.0 manually once. Ex
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | Extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-windows-x64.zip) and open `omniarrow.exe`. This build has no Authenticode signature. Check the download and hash first. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.dmg) and drag Omni Arrow into Applications. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.7.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+
+**Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
+
+The ZIP skips installation and startup registration. Both editions use the same Windows account’s settings and pairings. Quit the previous copy before switching. Uninstall keeps the profile, including saved trust and any automatic preview choices. For a shared computer, revoke access before uninstalling. [Windows setup guide](windows.md)
 
 **Mac permissions.** In System Settings → Privacy & Security, allow Accessibility for the app in Applications. A Mac hosting the keyboard and mouse also needs Input Monitoring. Allow local network access when prompted. Quit from the menu bar and reopen the app. macOS may ask for Screen Recording separately for live previews.
 
@@ -51,6 +57,8 @@ Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/Om
 5. Release held buttons and keys. If your laptop is on the right, move past the right edge to enter it from the left. Come back across the same edge or press **F12**.
 
 Skipped the guide? Choose **Add device** on the host or **Join host** on the other computer. **Settings → Show quick start** reopens the guide. Next time, first choose **Start sharing** on the host and then select the saved host on the other computer. A known pair reconnects after checking both identities.
+
+**Reconnecting.** An interrupted link retries by default after both devices have verified each other. Manual disconnect cancels retry. To resume after quitting, enable **Resume sharing when Omni Arrow opens** in Preferences on both computers. Start the host first or keep automatic retry on. If the network address changes, connect manually. Signing in to Windows can launch the installed app independently of these choices.
 
 Closing the window normally asks what to do. **Run in background** keeps the link active. Reopen from the notification area on Windows, the menu bar on Mac or the taskbar when no tray is available. **Quit** stops sharing. **Don’t ask again** saves a choice when you select background or quit. You can reset it in Settings.
 
@@ -83,7 +91,9 @@ Choose **Previews** to change your own card. For another computer, click its scr
 - **Wallpaper** uses a still image without app windows. The app checks again about every 30 seconds. Wallpaper Engine on Windows and Dynamic Wallpaper on Mac can provide a local cover when a matching source is available. Other apps may leave the system background in place. Missing covers fall back to the built-in art. Wallpaper mode never starts a screen capture.
 - **Live screen** can include private windows and notifications. Thumbnails are 192 × 108 at up to one frame a second, roughly 0.34 Mbps per active direction. This is the primary display on Windows and macOS and the X11 desktop on Linux. Locking pauses capture. A sleeping computer cannot refresh a preview. Turning off a monitor alone may leave the computer awake.
 - Choose **Share both wallpapers** or **Share both screens**, check the device name and confirm the invitation. The other computer must open **View invite** and agree locally. Choose **View only** first to request one direction. The invitation expires after two minutes. Changing to live screen requires fresh consent.
-- **End sharing** in the device preview stops that exchange while input stays connected. Windows and macOS also have **Stop sending previews** in the tray or menu bar. A hidden window stops requesting images, but previously approved outgoing previews can continue. Disconnecting clears permission. Images stay in memory.
+- Stop the exchange on a device card to end previews without disconnecting the keyboard and mouse.
+
+**Remember a preview.** By default each new link asks again. After a successful two-way exchange, you can reuse the last choice. To skip the prompt, both people must opt in on their own computer for the same device and picture type. The app rechecks both identities on each connection. One-way requests cannot enable this. Choose **End sharing** on that device, revoke it in Preferences or use **Stop sending previews** in the tray to withdraw your permission. An approved sender can keep sending while its window is hidden. A hidden viewer stops requesting images.
 
 ## Connection and trust
 
@@ -91,7 +101,7 @@ The host listens only while sharing, on TCP 44171 at the selected private IPv4 a
 
 Your connection is encrypted and saved identities are verified each time. A changed identity stops the connection. Verify the device before removing an old trust record and pairing again. Do not share the profile or copy it between machines. Both `device-v1.json` and `device-v2.json` contain secrets.
 
-For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.7.0.zh-CN.md).
+For details see the [security model](../SECURITY.md), [protocol](architecture.md) and [verification report in Chinese](verification-0.8.0.zh-CN.md).
 
 ## Build from source
 

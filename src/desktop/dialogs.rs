@@ -1014,6 +1014,49 @@ impl Window {
         if toggle(ui, tr!(dark), &mut dark, p) && self.save(Preferences { dark, ..self.prefs }) {
             skin(ui.ctx(), dark);
         }
+        #[cfg(windows)]
+        if let Some(mut enabled) = self.launch_at_login
+            && toggle(ui, tr!(setup_login), &mut enabled, p)
+        {
+            if !setup::set_login(enabled) {
+                self.error = tr!(save_device_error).into();
+            }
+            self.launch_at_login = setup::login_enabled();
+        }
+        ui.separator();
+        label(ui, tr!(saved_connections), p);
+        let prefs = self.app.continuity();
+        let (mut retry, mut launch) = (!prefs.no_retry, prefs.on_launch);
+        let changed = toggle(ui, tr!(retry_connection), &mut retry, p);
+        if (toggle(ui, tr!(resume_connection), &mut launch, p) || changed)
+            && let Err(e) = self.app.set_continuity(retry, launch)
+        {
+            self.error = e.to_string();
+        }
+        note(ui, tr!(resume_tip), p);
+        for (id, saved) in &prefs.views {
+            if saved.resume_pin.is_none() {
+                continue;
+            }
+            let name = fit(
+                ui.painter(),
+                &saved.name,
+                font(14., true),
+                ui.available_width() - 154.,
+            );
+            label(ui, &format!("{name} · {}", saved.mode.label()), p);
+            if action(
+                ui,
+                tr!(revoke_resume),
+                Some(Glyph::Stop),
+                Kind::Danger,
+                true,
+                p,
+            ) && let Err(e) = self.app.revoke_view(id)
+            {
+                self.error = e.to_string();
+            }
+        }
     }
 
     fn network_settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {

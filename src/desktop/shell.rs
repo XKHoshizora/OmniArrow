@@ -213,14 +213,10 @@ impl Shell {
                                     ..Default::default()
                                 });
                             }
-                            2 => {
-                                for peer in
-                                    _app.previews.all().into_iter().filter(|p| p.session != 0)
-                                {
-                                    peer.allow(crate::preview::Mode::Static)
-                                }
+                            2 => _app.revoke_views(),
+                            3 => {
+                                let _ = _app.stop_by_user();
                             }
-                            3 => _app.stop(),
                             4 => post(Event::Quit),
                             _ => return,
                         }

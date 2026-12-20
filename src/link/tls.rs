@@ -298,11 +298,13 @@ impl Channel {
         while !dst.is_empty() {
             let result = self.0.lock().reader().read(dst);
             match result {
-                Ok(0) => anyhow::bail!("TLS closed"),
+                Ok(0) => return Err(std::io::Error::from(ErrorKind::UnexpectedEof).into()),
                 Ok(n) => dst = &mut dst[n..],
                 Err(e) if e.kind() == ErrorKind::WouldBlock => {
                     let n = io.read(&mut wire)?;
-                    ensure!(n != 0, "peer disconnected");
+                    if n == 0 {
+                        return Err(std::io::Error::from(ErrorKind::UnexpectedEof).into());
+                    }
                     let mut bytes = &wire[..n];
                     let mut tls = self.0.lock();
                     while !bytes.is_empty() {

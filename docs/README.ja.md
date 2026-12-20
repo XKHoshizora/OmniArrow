@@ -6,23 +6,27 @@
 
 ![Windows の左に Linux、右に Mac を配置し、スマートを選択した例](console.ja.png)
 
-画像はサンプル端末を使って撮影したアプリの画面です。起動した時点では、入力の共有もプレビューもオフです。
+画像はサンプル端末を使って撮影したアプリの画面です。初期設定では、入力の共有もプレビューもオフです。
 
-**0.7.0** では、ホストを含むすべての画面をドラッグして配置できます。青い線は接続中の画面を結び、操作先が変わると光る点がその方向へ移動します。空き位置やオフラインのパソコンは破線で表示します。[デモを見る](board-demo.gif)。
+**0.8.0** では、Windows のインストーラー版とポータブル版を選べます。通信が途切れた後の再接続や、次回起動時の共有再開も設定できます。
 
-## 0.7.0 のインストール
+ホストを含むすべての画面をドラッグして配置できます。青い線は接続中の画面を結び、操作先が変わると光る点がその方向へ移動します。空き位置やオフラインのパソコンは破線で表示します。[デモを見る](board-demo.gif)。
 
-**すべての端末を一緒に更新してください。** 0.7 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
+## 0.8.0 のインストール
+
+**すべての端末を一緒に更新してください。** 0.8 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/omniarrow_0.7.0_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/OmniArrow-0.7.0-linux-armv7hf.tar.gz) |
+| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.dmg) を開き、Omni Arrow を「アプリケーション」にドラッグします。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/omniarrow_0.8.0_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/OmniArrow-0.8.0-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.7.0)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.7.0/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.8.0)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.0/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+
+**Windows**　「変更」で親フォルダーを選ぶと、その中の Omni Arrow フォルダーにインストールします。デスクトップのショートカットとサインイン時の起動は任意です。更新後も場所は変わりません。ポータブル版と同じ設定を使用します。アンインストールしてもペアリングと設定は残ります。[インストール手順](windows.md)
 
 **Mac の権限**　「システム設定」→「プライバシーとセキュリティ」で「アプリケーション」にある Omni Arrow に「アクセシビリティ」を許可します。Mac をホストにする場合は「入力監視」も必要です。ローカルネットワークへの接続を求められたら確認してください。権限を変更した後は、メニューバーからアプリを終了して開き直します。画面のプレビューには別途、画面収録の許可が必要になる場合があります。
 
@@ -30,7 +34,7 @@
 
 ## アプリから更新する
 
-0.6.1 以前のアプリを終了し、一度だけ 0.7.0 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
+0.6.1 以前のアプリを終了し、一度だけ 0.8.0 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
 
 1. 「設定 → アップデート → 更新を確認」を選ぶと GitHub に接続します。毎日の自動確認は初期状態でオフです。
 2. ダウンロードを承認します。アプリが配布元の署名とファイルを検証します。
@@ -47,6 +51,8 @@
 5. キーとマウスボタンを離し、画面の端からポインタを外へ動かします。ノートパソコンが右にあれば、右端から出るとノートパソコンの左端に現れます。左に戻すか、ホストで **F12** を押すと手元に戻ります。
 
 使い方をスキップした場合は、ホストの「端末を追加」と、もう一台の「ホストに接続」から始めます。「設定」→「使い方をもう一度見る」で最初の説明に戻れます。次回からはホストで「共有を開始」を押し、もう一台で登録済みのホストを選びます。登録した両方の鍵を確認できれば、再度コードを照合する必要はありません。
+
+通信が途切れたときは、確認済みの端末に自動で再接続します。手動で切断すると再試行は止まります。次にアプリを開いたときも共有を再開するには、両方の端末で「設定」→「環境設定」→「起動時に前回の共有を再開」をオンにします。初期設定はオフです。ホストのアドレスが変わった場合は手動で接続してください。
 
 ウィンドウを閉じると、初期設定では毎回、動作を確認します。「バックグラウンド」なら接続が続きます。Windows の通知領域、Mac のメニューバー、またはタスクバーから再表示できます。「終了」では接続も終了します。「次回から確認しない」にチェックを入れて動作を選ぶと設定が保存されます。「設定」で「毎回確認」に戻せます。
 
@@ -77,7 +83,10 @@
 - **壁紙** はウィンドウを含まない静止画です。約 30 秒ごとに再確認します。Windows の Wallpaper Engine や Mac の Dynamic Wallpaper では、条件が合えばローカルの素材から静止画を表示します。他のアプリではシステムの壁紙が表示される場合があります。取得できなければ標準の画像に戻ります。壁紙を表示するために画面を収録することはありません。
 - **画面のプレビュー** には通知や個人情報も映ります。192 × 108 ピクセル、最大で毎秒 1 回、通信量は片方向あたり約 0.34 Mbps です。Windows と Mac では主画面、Linux では X11 デスクトップ全体が対象です。ロック中は取得を一時停止します。スリープ中は更新できません。ディスプレイを消すだけでは動作が続く場合があります。
 - 「壁紙を相互に共有」または「画面を相互に共有」を選び、端末名を確認して招待します。相手は「招待を見る」から内容を確認し、その端末で許可します。片方向だけなら、先に「相手の画面だけ」を選びます。招待は 2 分で失効します。壁紙から画面に変える場合は、改めて許可が必要です。
-- 「相互共有を終了」で入力の接続を保ったままプレビューを終了します。Windows の通知領域と Mac のメニューバーには「プレビューの送信を停止」もあります。ウィンドウを非表示にすると受信要求は止まりますが、許可した送信は続くことがあります。接続が切れると許可は失効します。画像の処理はメモリ内で行います。
+
+相互表示が成立すると、前回の相手と種類を記憶します。通常は接続するたびに確認します。同じ相手と種類について、両方の端末で再接続時の自動再開を選んだ場合に限り、端末の識別情報を確認して再開します。壁紙の許可で画面が送られることはありません。片方向の表示は対象外です。
+
+「相互共有を終了」または「環境設定」から端末ごとに解除できます。通知領域やメニューバーから送信を停止すると、すべての自動再開の許可を取り消します。ウィンドウを非表示にすると受信要求は止まりますが、許可済みの送信は続く場合があります。
 
 ## 接続できないとき
 
@@ -85,7 +94,7 @@
 
 接続は暗号化され、ペアリングした端末の識別情報は接続のたびに確認されます。登録した鍵と異なる場合は接続を停止します。端末を交換したときは相手を確認してから古い登録を削除し、再度ペアリングします。`device-v1.json` と `device-v2.json` には秘密鍵が含まれます。共有したり他の端末にコピーしたりしないでください。
 
-詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.7.0.zh-CN.md)をご覧ください。
+詳しくは[セキュリティ方針](../SECURITY.md)、[通信の仕組み](architecture.md)、[検証記録（中国語）](verification-0.8.0.zh-CN.md)をご覧ください。
 
 ## ソースからビルドする
 

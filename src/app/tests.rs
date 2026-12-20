@@ -2,6 +2,7 @@ use super::*;
 use crate::console::Console;
 use std::{path::Path, sync::LazyLock};
 use tempfile::tempdir;
+mod continuity;
 
 // Only the test binary can bind the LAN protocol to loopback.
 pub(crate) static SERIAL: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));

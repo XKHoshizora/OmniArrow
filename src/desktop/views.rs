@@ -23,6 +23,21 @@ impl Window {
                 Panel::Main | Panel::Views | Panel::Peer(_) | Panel::Device(_) | Panel::Target(_)
             );
         let peers = self.app.previews.all();
+        self.requested_views.retain(|session, (expected, auto)| {
+            let Some(peer) = peers.iter().find(|peer| peer.session == *session) else {
+                return false;
+            };
+            match peer.info().exchange {
+                Exchange::Outgoing(v) if v == *expected => true,
+                Exchange::Active(v) if v == *expected => {
+                    if let Err(e) = self.app.remember_view(peer, v.mode, *auto) {
+                        self.error = e.to_string();
+                    }
+                    false
+                }
+                _ => false,
+            }
+        });
         self.pictures
             .retain(|id, _| peers.iter().any(|p| p.device.id == *id));
         let mirror = show
@@ -71,8 +86,16 @@ impl Window {
     }
     pub(super) fn begin_confirmation(&mut self, page: Panel) {
         debug_assert!(page.confirmation());
+        self.remember_view = false;
         self.app.previews.confirming.store(true, Ordering::Release);
         self.panel = page;
+    }
+    pub(super) fn stop_view(&mut self, peer: &Peer, v: Invite) {
+        self.requested_views.remove(&peer.session);
+        peer.end_view(v);
+        if let Err(e) = self.app.revoke_view(&peer.device.id) {
+            self.error = e.to_string();
+        }
     }
     fn view_peer(&self, session: u64) -> Option<Arc<Peer>> {
         self.app
@@ -162,7 +185,23 @@ impl Window {
         } else {
             note(ui, tr!(still_private), p);
         }
-        if !local {
+        if !local && mutual {
+            dialogs::toggle(
+                ui,
+                tr!(remember_mutual, mode.label()).as_str(),
+                &mut self.remember_view,
+                p,
+            );
+            note(
+                ui,
+                if self.remember_view {
+                    tr!(resume_privacy)
+                } else {
+                    tr!(session_only)
+                },
+                p,
+            );
+        } else if !local {
             note(ui, tr!(session_only), p);
         }
         note(ui, tr!(use_local_input), p);
@@ -193,10 +232,26 @@ impl Window {
                 peer.select(mode);
                 peer.allow(mode);
                 self.dismiss();
-            } else if let Some(invite) = reply {
-                self.finish_request(peer.respond(invite, true));
             } else {
-                self.finish_request(peer.request(mode, true));
+                // A new decision supersedes any older permission for this peer.
+                self.requested_views.remove(&session);
+                if let Err(e) = self.app.forget_resume(&peer.device.id) {
+                    self.error = e.to_string();
+                    return;
+                }
+                let ok = if let Some(invite) = reply {
+                    peer.respond(invite, true)
+                } else {
+                    peer.request(mode, true)
+                };
+                if ok
+                    && mutual
+                    && let Some(v) = peer.info().exchange.invite()
+                {
+                    self.requested_views
+                        .insert(session, (v, self.remember_view));
+                }
+                self.finish_request(ok);
             }
         } else if action(
             ui,
@@ -365,7 +420,7 @@ impl Window {
         } else if let Exchange::Outgoing(v) = i.exchange {
             note(ui, &tr!(view_sent, v.mode.label()), p);
             if action(ui, tr!(cancel_invite), None, Kind::Line, true, p) {
-                peer.end_view(v);
+                self.stop_view(&peer, v);
                 self.dismiss();
             }
         } else {
@@ -385,13 +440,27 @@ impl Window {
                     note(ui, &tr!(my_preview, i.sending), p);
                 }
                 if action(ui, tr!(end_view), Some(Glyph::Stop), Kind::Danger, true, p) {
-                    peer.end_view(v);
+                    self.stop_view(&peer, v);
                     self.dismiss();
                     return;
                 }
                 ui.separator();
             } else if let Some(message) = peer.take_message() {
                 note(ui, message, p);
+            }
+            if i.exchange == Exchange::Idle
+                && let Some(previous) = self.app.continuity().views.get(&peer.device.id)
+                && action(
+                    ui,
+                    &tr!(last_mutual, previous.mode.label()),
+                    Some(Glyph::Refresh),
+                    Kind::Line,
+                    true,
+                    p,
+                )
+            {
+                self.begin_confirmation(Panel::Grant(peer.session, previous.mode));
+                return;
             }
             let (switch, _) =
                 ui.allocate_exact_size(vec2(ui.available_width(), 42.), Sense::hover());
@@ -532,7 +601,13 @@ impl Window {
                 );
                 if !current && resp.clicked() {
                     if self.receive_only {
-                        self.finish_request(peer.request(mode, false))
+                        // Switching to receive-only must never re-enable an older
+                        // mutual grant on the next connection.
+                        self.requested_views.remove(&session);
+                        match self.app.forget_resume(&peer.device.id) {
+                            Ok(()) => self.finish_request(peer.request(mode, false)),
+                            Err(e) => self.error = e.to_string(),
+                        }
                     } else {
                         self.begin_confirmation(Panel::Grant(session, mode));
                     }

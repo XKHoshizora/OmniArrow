@@ -116,6 +116,8 @@ impl Window {
             tr!(stopping)
         } else if s.role == "idle" {
             tr!(idle)
+        } else if s.reconnecting {
+            tr!(reconnecting)
         } else if !s.ready {
             tr!(connecting)
         } else if is_host && !s.devices.iter().any(|d| d.online) {
@@ -461,7 +463,7 @@ impl Window {
                 if let Exchange::Incoming(v) = info.exchange {
                     self.begin_confirmation(Panel::Reply(peer.session, v));
                 } else if let Some(v) = info.exchange.invite() {
-                    peer.end_view(v);
+                    self.stop_view(peer, v);
                 }
             }
             top += 50.;

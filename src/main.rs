@@ -44,7 +44,17 @@ async fn main() -> Result<()> {
 }
 
 async fn launch() -> Result<()> {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--windows-setup")) {
+        // The installer frontend never opens an input backend or a device profile.
+        let action = desktop::setup::run()?;
+        std::process::exit(action);
+    }
     let mut dir = None;
+    #[cfg(windows)]
+    let mut login = false;
+    #[cfg(not(windows))]
+    let login = false;
     let mut interactive = true;
     let mut stats = false;
     let mut previous = None;
@@ -52,6 +62,8 @@ async fn launch() -> Result<()> {
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--no-open") => interactive = false,
+            #[cfg(windows)]
+            Some("--on-login") => login = true,
             Some("--session-stats") => stats = true,
             Some("--after-update") => {
                 previous = Some(args.next().context("missing update reference")?);
@@ -91,6 +103,10 @@ async fn launch() -> Result<()> {
         return Ok(());
     };
     let app = app::App::new(dir.join("device-v2.json"))?;
+    #[cfg(windows)]
+    if interactive {
+        desktop::setup::sync_version();
+    }
     if stats {
         app.measure_link
             .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -107,7 +123,7 @@ async fn launch() -> Result<()> {
         });
     }
     if interactive {
-        return desktop::run(app, owner, dir.join("window-v1.json"));
+        return desktop::run(app, owner, dir.join("window-v1.json"), login);
     }
     // Only the explicit headless mode owns a loopback console.
     let _owner = owner;

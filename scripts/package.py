@@ -123,7 +123,7 @@ def documentation(version):
     """Load the same offline help for Windows and all three Linux architectures."""
     files = {}
     for doc in ["README.md", "README.zh-CN.md", "LICENSE", "SECURITY.md", "CONTRIBUTING.md", "AGENTS.md",
-                "docs/README.en.md", "docs/README.ja.md", "docs/architecture.md",
+                "docs/README.en.md", "docs/README.ja.md", "docs/architecture.md", "docs/windows.md",
                 "docs/quick-start.en.md", "docs/quick-start.zh-Hans.md", "docs/quick-start.ja.md",
                 "docs/guide.zh.png", "docs/guide.en.png", "docs/guide.ja.png", "docs/console.png",
                 "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",

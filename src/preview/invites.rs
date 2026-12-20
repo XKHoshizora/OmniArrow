@@ -36,6 +36,26 @@ impl Exchange {
 }
 
 impl Peer {
+    /// Both endpoints opted into this exact mode during authenticated introduction.
+    /// A fresh session owns its own view. Nothing can reinstate it after END.
+    pub(crate) fn resume_mutual(self: &Arc<Self>, mode: Mode) {
+        let mut s = self.state.lock();
+        if self.session == 0
+            || !self.device.view_invites
+            || mode == Mode::Static
+            || s.closed
+            || s.exchange != Exchange::Idle
+        {
+            return;
+        }
+        s.exchange = Exchange::Active(Invite {
+            id: 0,
+            mode,
+            mutual: true,
+        });
+        s.selected = mode;
+        self.permit(&mut s, mode);
+    }
     fn signal(&self, action: u8, v: Invite) {
         if let Some(out) = self.out.upgrade() {
             let mut bytes = vec![0, 0, 0, COMMAND, action, v.mode as u8, u8::from(v.mutual)];

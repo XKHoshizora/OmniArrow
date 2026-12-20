@@ -2,7 +2,7 @@
 
 ## For users
 
-Install 0.7.0 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.8.0 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 ![The Updates panel with automatic checks off](updates.png)
 
@@ -12,10 +12,12 @@ Install 0.7.0 manually once when upgrading from 0.6.1 or earlier. Quit the old a
 
 | Installation | File used by the updater | What happens |
 | --- | --- | --- |
-| Portable Windows x64 | `omniarrow.exe` | Replaces the running executable at its current path. The user must have write access to the folder. |
+| Windows x64, installed or portable | `omniarrow.exe` | Replaces the program at its current path. The folder must be writable. The installed copy refreshes its Windows version record on launch. |
 | macOS Universal | Notarized ZIP | Checks the bundle identifier, the same Apple developer team as the installed copy, its signature and Gatekeeper approval. Replaces the whole app. Copy the app out of the DMG first. |
 | Linux portable | Architecture-specific tar.gz | Replaces the program in place. Only the regular executable from the expected archive directory is extracted. |
 | Debian package | Architecture-specific .deb | Opens the verified package in the desktop’s system handler. Complete installation there and reopen Omni Arrow. |
+
+Windows setup is a separate first-install and repair download. Updating a ZIP copy in place keeps it portable. To add a Start menu entry, quit the old copy and run [setup](windows.md) once. Both editions use the same profile for this Windows account.
 
 The updater contacts GitHub and its release download infrastructure over HTTPS. The request contains the project and file names. Like other download sites, those servers see the requesting network address. No pairing information, previews, profiles or input are sent. A network error leaves the current app usable. Manual downloads remain available on [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases).
 
@@ -34,7 +36,7 @@ Only on the designated Windows release account, using PowerShell 7.2 or later, a
 1. Review the release files and verify each of the eight updater assets against the tested builds. Write the review hashes to `SHA256SUMS.txt` in lowercase with two spaces before each filename.
 2. Run `./scripts/sign_update.ps1 -Check`. This checks the current user’s local signing identity, policy and pinned public key. The private key remains in the Windows key store. Never send it to another device, CI, a repository, an archive or a support ticket.
 3. Run `./scripts/sign_update.ps1 -Directory <staging-folder>` once. This creates `OmniArrow-update.json` without overwriting an existing one. Include that file’s digest in the final checksum list.
-4. Set `OMNIARROW_VERIFY_RELEASE` to the staging folder. Run `cargo test --locked published_manifest_and_all_local_assets -- --ignored` from the same release sources. Verify the ordinary ZIP, DMG, source and license downloads separately.
+4. Set `OMNIARROW_VERIFY_RELEASE` to the staging folder. Run `cargo test --locked published_manifest_and_all_local_assets -- --ignored` from the same release sources. Verify the Windows setup, ordinary ZIP, DMG, source and license downloads separately.
 5. Publish the tested files, metadata and checksums together on a new stable tag. Keep older tags and assets intact. Run `cargo test --locked published_update_round_trip -- --ignored` on a supported platform to check the public path. This downloads into memory and does not install anything.
 
 The one-time setup option is for a new distribution with no pin. A missing key is a release blocker for this channel. Existing clients cannot trust a replacement automatically. If the key is lost, publish a clear migration notice and distribute a manually verified build with a new public key. Keep device authentication, Apple signing and update signing independent.

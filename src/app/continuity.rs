@@ -1,0 +1,215 @@
+//! Native-only reconnection. The console cannot create or reuse a picture grant.
+use super::*;
+use crate::config::{Continuity, LastConnection, ViewChoice};
+use crate::preview::{Exchange, Mode, Peer};
+
+pub(super) fn allowed(cfg: &Config, id: &str, pin: &str) -> Option<Mode> {
+    let choice = cfg.continuity.views.get(id)?;
+    (choice.mode != Mode::Static
+        && choice.resume_pin.as_deref() == Some(pin)
+        && cfg.signatures.get(id).is_some_and(|v| v == pin))
+    .then_some(choice.mode)
+}
+
+impl App {
+    pub fn continuity(&self) -> Continuity {
+        self.inner.lock().cfg.continuity.clone()
+    }
+    pub fn set_continuity(&self, retry: bool, launch: bool) -> Result<()> {
+        let mut i = self.inner.lock();
+        let mut cfg = i.cfg.clone();
+        cfg.continuity.no_retry = !retry;
+        cfg.continuity.on_launch = launch;
+        self.commit(&mut i, cfg)?;
+        if !retry
+            && let Some(r) = &i.run
+            && r.reconnecting
+        {
+            r.live.stop();
+        }
+        self.finished.notify_all();
+        Ok(())
+    }
+    pub fn resume_desktop(self: &Arc<Self>) -> Result<()> {
+        let i = self.inner.lock();
+        let cfg = &i.cfg;
+        if !i.local.preview || !cfg.continuity.on_launch || i.run.is_some() {
+            return Ok(());
+        }
+        let (action, addr) = match &cfg.continuity.last {
+            Some(LastConnection::Host(ip))
+                if cfg.peers.iter().any(|d| cfg.signatures.contains_key(&d.id)) =>
+            {
+                ensure!(i.addresses.contains(ip), tr!(saved_network_missing));
+                ("host", ip.clone())
+            }
+            Some(LastConnection::Receiver { address, id })
+                if cfg.hosts.get(address) == Some(id) && cfg.signatures.contains_key(id) =>
+            {
+                ("join", address.clone())
+            }
+            _ => return Ok(()),
+        };
+        drop(i);
+        self.perform(
+            Command {
+                action: action.into(),
+                addr,
+                ..Default::default()
+            },
+            true,
+        )
+    }
+
+    // Quitting keeps the last successfully authenticated destination. An
+    // explicit Stop must also suppress restoration on the next app launch.
+    pub fn stop_by_user(&self) -> Result<()> {
+        self.stop();
+        let mut i = self.inner.lock();
+        if i.cfg.continuity.last.is_some() {
+            let mut cfg = i.cfg.clone();
+            cfg.continuity.last = None;
+            self.commit(&mut i, cfg)?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn receive_with_retry(&self, live: &Live, desk: &mut dyn Desktop) -> Result<()> {
+        let mut delay = 1;
+        loop {
+            let result = self.receive(live, desk);
+            let mut i = self.inner.lock();
+            let r = i.run.as_ref().context(tr!(disconnected))?;
+            // Retry only a verified receiver's transport. Do not turn a failed
+            // pairing, changed identity, or an input permission error into a retry.
+            let network = result
+                .as_ref()
+                .err()
+                .and_then(|e| e.downcast_ref::<std::io::Error>())
+                .is_some_and(|e| {
+                    matches!(
+                        e.kind(),
+                        ErrorKind::TimedOut
+                            | ErrorKind::WouldBlock
+                            | ErrorKind::ConnectionRefused
+                            | ErrorKind::ConnectionReset
+                            | ErrorKind::ConnectionAborted
+                            | ErrorKind::UnexpectedEof
+                            | ErrorKind::BrokenPipe
+                            | ErrorKind::NotConnected
+                            | ErrorKind::NetworkDown
+                            | ErrorKind::NetworkUnreachable
+                            | ErrorKind::HostUnreachable
+                    )
+                });
+            if live.stopped()
+                || !live.me.preview
+                || i.cfg.continuity.no_retry
+                || !network
+                || (!r.ready && !r.reconnecting)
+                || !i.cfg.hosts.contains_key(&live.ip.to_string())
+            {
+                return result;
+            }
+            let r = i.run.as_mut().unwrap();
+            if r.ready {
+                delay = 1;
+            }
+            r.ready = false;
+            r.controller = None;
+            r.reconnecting = true;
+            let until = Instant::now() + Duration::from_secs(delay);
+            while !live.stopped() && Instant::now() < until {
+                self.finished.wait_until(&mut i, until);
+            }
+            if live.stopped() {
+                return Ok(());
+            }
+            delay = (delay * 2).min(20);
+        }
+    }
+
+    pub(super) fn open_view(
+        &self,
+        l: &Live,
+        session: &Session,
+        out: &Arc<Outbox>,
+    ) -> Option<Arc<Peer>> {
+        let i = self.inner.lock();
+        let peer = self.previews.connect(&session.peer, out, l.me.preview)?;
+        if let Some(mode) = session.resume_view
+            && !l.stopped()
+            && allowed(&i.cfg, &peer.device.id, &session.signature_pin) == Some(mode)
+        {
+            peer.resume_mutual(mode);
+        }
+        Some(peer)
+    }
+
+    // The optional selection is committed only after a new mutual request
+    // actually succeeded. A declined invitation cannot grant future access.
+    pub fn remember_view(&self, peer: &Arc<Peer>, mode: Mode, auto: bool) -> Result<()> {
+        let mut i = self.inner.lock();
+        let id = &peer.device.id;
+        ensure!(
+            peer.session != 0
+                && mode != Mode::Static
+                && self.previews.all().iter().any(|v| Arc::ptr_eq(v, peer))
+                && matches!(peer.info().exchange, Exchange::Active(v) if v.mutual && v.mode == mode),
+            tr!(disconnected)
+        );
+        let mut cfg = i.cfg.clone();
+        let pin = cfg.signatures.get(id).context(tr!(verify_again))?.clone();
+        cfg.continuity.views.insert(
+            id.clone(),
+            ViewChoice {
+                name: peer.device.name.clone(),
+                mode,
+                resume_pin: auto.then_some(pin),
+            },
+        );
+        self.commit(&mut i, cfg)
+    }
+
+    pub fn revoke_view(&self, id: &str) -> Result<()> {
+        let saved = self.forget_resume(id);
+        for peer in self
+            .previews
+            .all()
+            .iter()
+            .filter(|p| p.session != 0 && p.device.id == id)
+        {
+            peer.allow(Mode::Static);
+        }
+        saved
+    }
+    pub fn forget_resume(&self, id: &str) -> Result<()> {
+        let mut i = self.inner.lock();
+        let mut cfg = i.cfg.clone();
+        let changed = cfg
+            .continuity
+            .views
+            .get_mut(id)
+            .is_some_and(|v| v.resume_pin.take().is_some());
+        if changed {
+            i.cfg.continuity.views.clone_from(&cfg.continuity.views);
+            self.commit(&mut i, cfg)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn revoke_views(&self) {
+        let mut i = self.inner.lock();
+        for peer in self.previews.all().into_iter().filter(|p| p.session != 0) {
+            peer.allow(Mode::Static)
+        }
+        let mut changed = false;
+        for v in i.cfg.continuity.views.values_mut() {
+            changed |= v.resume_pin.take().is_some();
+        }
+        if changed && i.cfg.save(&self.path).is_err() {
+            i.problem = tr!(save_device_error).into();
+        }
+    }
+}

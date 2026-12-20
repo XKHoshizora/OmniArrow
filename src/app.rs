@@ -22,6 +22,7 @@ use std::{
 };
 
 const PORT: u16 = 44171;
+mod continuity;
 type Factory = Arc<dyn Fn() -> Result<Box<dyn Desktop>> + Send + Sync>;
 
 fn connection_problem(kind: ErrorKind, os: &str) -> String {
@@ -79,6 +80,7 @@ pub struct Snapshot {
     pub address: String,
     pub locator: Option<String>,
     pub ready: bool,
+    pub reconnecting: bool,
     pub focus: Focus,
     pub problem: String,
     pub mode: Follow,
@@ -106,6 +108,7 @@ struct Inner {
 struct Run {
     live: Arc<Live>,
     ready: bool,
+    reconnecting: bool,
     controller: Option<Device>,
     invite: Option<(String, Instant)>,
     pending: Option<Pair>,
@@ -265,6 +268,7 @@ impl App {
             address: String::new(),
             locator: None,
             ready: false,
+            reconnecting: false,
             focus: Focus::default(),
             problem: i.problem.clone(),
             mode: i.cfg.follow,
@@ -277,6 +281,7 @@ impl App {
             s.role = if r.live.host { "host" } else { "receiver" };
             s.address = r.live.ip.to_string();
             s.ready = r.ready;
+            s.reconnecting = r.reconnecting;
             s.controller = r.controller.clone();
             let now = Instant::now();
             if let Some((side, until)) = &r.invite
@@ -312,16 +317,25 @@ impl App {
         let Some(live) = i.run.as_ref().map(|run| run.live.clone()) else {
             return;
         };
+        // Allow the normal encrypted writer to signal an intentional stop.
+        // Never hold up shutdown on an unresponsive peer.
+        if live.host && live.router.lock().finish() {
+            self.finished.wait_for(&mut i, Duration::from_millis(180));
+        }
         live.stop();
+        self.finished.notify_all();
         while i.run.as_ref().is_some_and(|r| Arc::ptr_eq(&live, &r.live)) {
             self.finished.wait(&mut i)
         }
     }
 
     pub fn command(self: &Arc<Self>, c: Command) -> Result<()> {
+        self.perform(c, false)
+    }
+
+    fn perform(self: &Arc<Self>, c: Command, automatic: bool) -> Result<()> {
         if c.action == "stop" {
-            self.stop();
-            return Ok(());
+            return self.stop_by_user();
         }
         let mut i = self.inner.lock();
         match c.action.as_str() {
@@ -343,7 +357,9 @@ impl App {
                     ensure!(valid_name(&c.name), tr!(invalid_name));
                     cfg.name = c.name.trim().into();
                 } else {
-                    cfg.hosts.remove(&c.addr);
+                    if let Some(id) = cfg.hosts.remove(&c.addr) {
+                        cfg.continuity.views.remove(&id);
+                    }
                     cfg.prune_signatures();
                 }
                 self.commit(&mut i, cfg)?;
@@ -366,6 +382,7 @@ impl App {
                         .position(|d| d.id == c.id)
                         .context(tr!(device_missing))?;
                     cfg.peers.remove(idx);
+                    cfg.continuity.views.remove(&c.id);
                     cfg.positions.remove(&c.id);
                     cfg.prune_signatures();
                 } else {
@@ -395,7 +412,7 @@ impl App {
                     r.invite = None;
                     let mut router = r.live.router.lock();
                     if c.action == "forget" {
-                        router.disconnect(&c.id)
+                        router.finish_peer(&c.id)
                     }
                     router.home();
                     router.positions(positions);
@@ -443,6 +460,7 @@ impl App {
                     i.run = Some(Run {
                         live: live.clone(),
                         ready: false,
+                        reconnecting: automatic && !host,
                         controller: None,
                         invite: None,
                         pending: None,
@@ -515,7 +533,7 @@ impl App {
         let result = if live.host {
             self.host(&live, desk.as_mut())
         } else {
-            self.receive(&live, desk.as_mut())
+            self.receive_with_retry(&live, desk.as_mut())
         };
         let mut i = self.inner.lock();
         if let Err(e) = result
@@ -571,7 +589,7 @@ impl App {
         let key = self.inner.lock().cfg.identity.clone();
         let mut s = Session::hello(socket, &key, true)?;
         let out = self.authorize(l, &mut s)?;
-        let view = self.previews.connect(&s.peer, &out, l.me.preview);
+        let view = self.open_view(l, &s, &out);
         let result = s.run(&out, view.as_deref(), |_| bail!(tr!(reverse_input)));
         self.previews.disconnect(view);
         l.router.lock().disconnect(&s.peer.id);
@@ -589,7 +607,7 @@ impl App {
         let mut s = Session::hello(l.track(stream)?, &key, false).context(tr!(verify_failed))?;
         let out = self.authorize(l, &mut s)?;
         let mut receiver = Receiver::new(d, &l.me);
-        let view = self.previews.connect(&s.peer, &out, l.me.preview);
+        let view = self.open_view(l, &s, &out);
         let result = s.run(&out, view.as_deref(), |e| {
             ensure!(!l.stopped(), tr!(disconnected));
             if self.previews.confirming.load(Ordering::Acquire) {
@@ -621,6 +639,11 @@ impl App {
         };
         // A saved position by itself is not a trusted ML-DSA identity.
         let signed = i.cfg.matches_signature(id, &s.signature_pin)?;
+        let reconnecting = i.run.as_ref().is_some_and(|r| r.reconnecting);
+        ensure!(!reconnecting || (known && signed), tr!(verify_again));
+        if known && signed && l.me.view_invites {
+            s.resume_view = continuity::allowed(&i.cfg, id, &s.signature_pin);
+        }
         drop(i);
         let trusted = s
             .introduce(
@@ -629,6 +652,7 @@ impl App {
                 self.measure_link.load(Ordering::Relaxed),
             )
             .context(tr!(invite_missing))?;
+        ensure!(!reconnecting || trusted, tr!(verify_again));
         let id = &s.peer.id;
         let answer = Arc::new(AtomicU8::new(if trusted { link::YES } else { link::WAIT }));
         if !trusted {
@@ -665,6 +689,9 @@ impl App {
         // Check again after confirmation, under the same lock as persistence.
         let pinned = cfg.matches_signature(id, &s.signature_pin)?;
         ensure!(!trusted || pinned, tr!(verify_again));
+        if !trusted {
+            cfg.continuity.views.remove(id);
+        }
         cfg.signatures.insert(id.clone(), s.signature_pin.clone());
         if l.host {
             ensure!(!l.router.lock().online(id), tr!(already_online));
@@ -689,17 +716,28 @@ impl App {
                 p.online = false;
                 cfg.peers.push(p);
             }
+            if l.me.preview {
+                cfg.continuity.last = Some(crate::config::LastConnection::Host(l.ip.to_string()));
+            }
             self.commit(&mut i, cfg)?;
             let mut router = l.router.lock();
             router.positions(i.cfg.positions.clone());
             router.connect(s.peer.clone(), out.clone());
         } else {
-            if !known || !pinned {
+            let last = crate::config::LastConnection::Receiver {
+                address: l.ip.to_string(),
+                id: id.clone(),
+            };
+            if !trusted || (l.me.preview && cfg.continuity.last.as_ref() != Some(&last)) {
                 cfg.hosts.insert(l.ip.to_string(), id.clone());
+                if l.me.preview {
+                    cfg.continuity.last = Some(last);
+                }
                 self.commit(&mut i, cfg)?;
             }
             let r = i.run.as_mut().unwrap();
             r.controller = Some(s.peer.clone());
+            r.reconnecting = false;
             r.ready = true;
         }
         Ok(out)

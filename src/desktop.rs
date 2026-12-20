@@ -23,6 +23,8 @@ mod dialogs;
 mod paint;
 #[cfg(feature = "ui-preview")]
 mod preview;
+#[cfg(windows)]
+pub mod setup;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -115,6 +117,10 @@ struct Window {
     guided: bool,
     guiding_connection: bool,
     receive_only: bool,
+    remember_view: bool,
+    #[cfg(windows)]
+    launch_at_login: Option<bool>,
+    requested_views: std::collections::BTreeMap<u64, (Invite, bool)>,
     join_address: String,
     side: String,
     error: String,
@@ -130,7 +136,7 @@ struct Window {
     pictures: std::collections::BTreeMap<String, (Arc<crate::preview::Frame>, TextureHandle, Mode)>,
 }
 
-pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
+pub fn run(app: Arc<App>, owner: Instance, path: PathBuf, login: bool) -> Result<()> {
     let icon =
         eframe::icon_data::from_png_bytes(include_bytes!("../web/dist-native/omniarrow.png"))
             .map_err(|e| anyhow::anyhow!(e.to_string()))?;
@@ -167,6 +173,9 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
     let hidden = background.clone();
     let create: eframe::AppCreator<'_> = Box::new(move |cc| {
         let mut win = Window::new(handle, path, &cc.egui_ctx);
+        if let Err(e) = win.app.resume_desktop() {
+            win.error = e.to_string();
+        }
         win.offer_quick_start();
         win.background = hidden;
         let (tx, rx) = mpsc::channel();
@@ -174,6 +183,9 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf) -> Result<()> {
         win.events = rx;
         win.tray_available = shell.has_tray();
         win._shell = Some(shell);
+        if login && win.tray_available && win.panel != Panel::Welcome && win.error.is_empty() {
+            win.apply_close(CloseChoice::Background, &cc.egui_ctx);
+        }
         Ok(Box::new(win))
     });
     #[cfg(windows)]
@@ -209,6 +221,10 @@ impl Window {
             guided: false,
             guiding_connection: false,
             receive_only: false,
+            remember_view: false,
+            #[cfg(windows)]
+            launch_at_login: setup::login_enabled(),
+            requested_views: Default::default(),
             join_address: String::new(),
             side: String::new(),
             error: String::new(),

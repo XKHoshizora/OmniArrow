@@ -24,6 +24,29 @@ struct Previous {
     follow: Follow,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LastConnection {
+    Host(String),
+    Receiver { address: String, id: String },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ViewChoice {
+    pub name: String,
+    pub mode: crate::preview::Mode,
+    #[serde(default)]
+    pub resume_pin: Option<String>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Continuity {
+    pub no_retry: bool,
+    pub on_launch: bool,
+    pub last: Option<LastConnection>,
+    pub views: BTreeMap<String, ViewChoice>,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Config {
     pub identity: link::Identity,
@@ -35,6 +58,8 @@ pub struct Config {
     pub hosts: BTreeMap<String, String>,
     #[serde(default)]
     pub follow: Follow,
+    #[serde(default)]
+    pub continuity: Continuity,
 }
 impl Config {
     pub fn load(path: &Path) -> Result<Self> {
@@ -52,6 +77,7 @@ impl Config {
                 peers: old.peers,
                 hosts: old.hosts,
                 follow: old.follow,
+                continuity: Continuity::default(),
             }
         } else {
             let name = hostname::get()
@@ -67,6 +93,7 @@ impl Config {
                 peers: Vec::new(),
                 hosts: BTreeMap::new(),
                 follow: Follow::default(),
+                continuity: Continuity::default(),
             }
         };
         ensure!(valid_name(&c.name), "invalid local name");
@@ -96,6 +123,7 @@ impl Config {
             layout::valid(&c.positions, &c.peers),
             "invalid screen coordinates"
         );
+        c.prune_signatures();
         if create {
             c.save(path)?;
         }
@@ -113,6 +141,24 @@ impl Config {
         self.signatures.retain(|id, _| {
             self.peers.iter().any(|p| p.id == *id) || self.hosts.values().any(|p| p == id)
         });
+        self.continuity.views.retain(|id, view| {
+            self.signatures.contains_key(id)
+                && valid_name(&view.name)
+                && view.mode != crate::preview::Mode::Static
+        });
+        let valid = match &self.continuity.last {
+            Some(LastConnection::Host(_)) => self
+                .peers
+                .iter()
+                .any(|p| self.signatures.contains_key(&p.id)),
+            Some(LastConnection::Receiver { address, id }) => {
+                self.hosts.get(address) == Some(id) && self.signatures.contains_key(id)
+            }
+            None => true,
+        };
+        if !valid {
+            self.continuity.last = None;
+        }
     }
     pub fn save(&self, path: &Path) -> Result<()> {
         let dir = path.parent().context("missing configuration directory")?;

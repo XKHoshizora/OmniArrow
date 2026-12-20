@@ -103,6 +103,7 @@ struct Buffer {
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
     merge_motion: bool,
+    goodbye: bool,
     closed: bool,
 }
 #[derive(Default)]
@@ -115,6 +116,16 @@ pub enum Packet {
     Picture(Vec<u8>),
 }
 impl Outbox {
+    // Send a distinct, authenticated end-of-session marker. A transport
+    // failure before delivery is still an unplanned interruption.
+    fn finish(&self) {
+        let mut b = self.buffer.lock();
+        if !b.closed {
+            b.goodbye = true;
+            b.closed = true;
+            self.ready.notify_all();
+        }
+    }
     // Requests and replies must not be overwritten by a newer thumbnail.
     // The input queue stays first even while a preview is being negotiated.
     pub fn view_command(&self, bytes: Vec<u8>) {
@@ -200,7 +211,9 @@ impl Outbox {
         if b.events.is_empty() && b.pictures.is_empty() && b.view_commands.is_empty() && !b.closed {
             self.ready.wait_for(&mut b, Duration::from_millis(700));
         }
-        if b.closed {
+        if std::mem::take(&mut b.goodbye) {
+            Some(Packet::Picture(vec![crate::link::GOODBYE]))
+        } else if b.closed {
             None
         } else if let Some(e) = b.events.pop_front() {
             Some(Packet::Input(e))
@@ -243,6 +256,19 @@ fn project(v: i32, from: i32, to: i32, offset: i32) -> Option<i32> {
 }
 
 impl Router {
+    pub fn finish(&mut self) -> bool {
+        self.home();
+        for (_, queue) in self.peers.values() {
+            queue.finish();
+        }
+        !self.peers.is_empty()
+    }
+    pub fn finish_peer(&mut self, id: &str) {
+        if let Some((_, queue)) = self.peers.get(id) {
+            queue.finish();
+        }
+        self.disconnect(id);
+    }
     pub fn new(local: Device) -> Self {
         Self {
             local,

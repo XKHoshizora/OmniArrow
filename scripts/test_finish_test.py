@@ -49,6 +49,28 @@ class FinishTest(unittest.TestCase):
             ft.apply(self.root,self.ok,plan,self.fail)
         self.assertTrue((self.old/"omniarrow.exe").exists())
 
+    def test_windows_setup_required_from_080(self):
+        for p in self.dist.glob("*.zip"):
+            p.unlink()
+        archive = self.dist / "OmniArrow-0.8.0-windows-x64.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.write(self.dist / "omniarrow.exe", archive.stem + "/omniarrow.exe")
+        sums = self.dist / "SHA256SUMS.txt"
+
+        def refresh():
+            sums.write_text("".join(f"{ft.digest(f)}  {f.name}\n"
+                                    for f in self.dist.iterdir() if f != sums), encoding="ascii")
+        refresh()
+        with self.assertRaises(ValueError):
+            ft.audit(self.root, {"windows": "0.8.0"})
+        setup = self.dist / "OmniArrow-0.8.0-windows-x64-setup.exe"
+        setup.write_bytes(b"setup")
+        refresh()
+        self.assertEqual(ft.audit(self.root, {"windows": "0.8.0"})[1]["windows"], "0.8.0")
+        setup.write_bytes(b"different")
+        with self.assertRaises(ValueError):
+            ft.audit(self.root, {"windows": "0.8.0"})
+
     def test_unknown_binary_and_newer_work(self):
         (self.old/"omniarrow.exe").write_bytes(b"unknown")
         (self.old/"OmniArrow-9.9.9-windows-x64.zip").write_bytes(b"future")

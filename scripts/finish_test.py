@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = r"(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 PLATFORMS = {
-    "windows": ("omniarrow.exe", "OmniArrow-{}-windows-x64.zip"),
+    "windows": ("omniarrow.exe", "OmniArrow-{}-windows-x64.zip", "OmniArrow-{}-windows-x64-setup.exe"),
     "macos": ("OmniArrow-{}-macos-universal-notarized.dmg", "OmniArrow-{}-macos-universal-notarized.zip"),
     **{"linux-" + cpu: ("OmniArrow-{}-linux-" + cpu + ".tar.gz", "omniarrow_{}_" + deb + ".deb")
        for cpu, deb in (("x64", "amd64"), ("arm64", "arm64"), ("armv7hf", "armhf"))},
@@ -75,6 +75,8 @@ def audit(root, accepted):
         found = {v for n in hashes if (k := classify(n)) and k[0] == platform and not k[2] for v in [k[1]]}
         if len(found) == 1:
             v = found.pop()
+            if platform == "windows" and version(v) < (0, 8, 0):
+                patterns = patterns[:2]  # These releases only shipped a portable build.
             if all(fmt.format(v) in hashes for fmt in patterns):
                 verified[platform] = v
     if any(verified.get(p) != v for p, v in accepted.items()):
@@ -128,9 +130,9 @@ def audit(root, accepted):
                 if hashes.get(n) == digest(f) and "windows" in verified:
                     item = ("windows", verified["windows"], False)
                 elif old.get(n) == digest(f):
-                    matches = [c for k in old if (c := classify(k)) and c[0] == "windows"]
+                    matches = {c for k in old if (c := classify(k)) and c[0] == "windows"}
                     if len(matches) == 1:
-                        item = matches[0]
+                        item = matches.pop()
             if not item or not STAGES.fullmatch(f.parent.relative_to(root).as_posix()):
                 review.append(rel)
                 continue
