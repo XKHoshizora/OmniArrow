@@ -13,10 +13,10 @@
 </p>
 
 <p align="center">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk.svg#still">
-  <img src="docs/desk.svg" alt="The keyboard stays pinned to Windows while the pointer moves between Linux, Windows and macOS.">
-</picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk-still.svg">
+    <img src="docs/desk.svg" alt="The keyboard stays pinned to Windows while the pointer moves between Linux, Windows and macOS.">
+  </picture>
 </p>
 
 <p align="center">

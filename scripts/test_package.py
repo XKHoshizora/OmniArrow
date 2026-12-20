@@ -40,7 +40,7 @@ class DocumentationTests(unittest.TestCase):
             page = files[name].decode()
             html = ReadmeLinks()
             html.feed(page)
-            for target in html.targets:
+            for target in html.targets | html.stills:
                 if target.startswith(("https://", "#")):
                     continue
                 dest = posixpath.normpath(posixpath.join(posixpath.dirname(name), target.split("#")[0]))
@@ -53,6 +53,17 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn(b"](docs/updates.md)", files["README.md"])
         self.assertIn(b"](updates.png)", files["docs/updates.md"])
         self.assertIn(b"/blob/v1.2.3/src/update/public-key.hex", files["docs/updates.md"])
+
+    def test_static_desk_illustration_matches_the_animated_one(self):
+        # Redirects can lose SVG fragment state. Keep an independent, motion-free image.
+        art = (package.ROOT / "docs/desk.svg").read_text(encoding="utf-8")
+        before, start, motion = art.partition('  <style id="motion">')
+        animations, end, after = motion.partition("  </style>\n")
+        self.assertTrue(start and end)
+        self.assertIn("@keyframes", animations)
+        still = (package.ROOT / "docs/desk-still.svg").read_text(encoding="utf-8")
+        self.assertNotIn("@keyframes", still)
+        self.assertEqual(still, before + after)
 
     def test_homepage_download_buttons_match_text_links(self):
         downloads = set()
@@ -67,7 +78,7 @@ class DocumentationTests(unittest.TestCase):
                 html.feed(page)
                 hero = posixpath.relpath("docs/desk.svg", posixpath.dirname(name) or ".")
                 self.assertIn(hero, html.targets)
-                self.assertIn(f"{hero}#still", html.stills)
+                self.assertIn(hero.replace("desk.svg", "desk-still.svg"), html.stills)
                 for platform in ("windows", "macos", "linux"):
                     icon = posixpath.relpath(f"docs/get-{platform}.svg", posixpath.dirname(name) or ".")
                     self.assertIn(icon, html.targets)

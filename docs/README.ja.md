@@ -7,10 +7,10 @@
 <p align="center"><a href="../README.md">English</a> · <a href="../README.zh-CN.md">简体中文</a> · <strong>日本語</strong></p>
 
 <p align="center">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="desk.svg#still">
-  <img src="desk.svg" alt="キーボードの入力先を Windows に固定し、ポインタを Linux、Windows、macOS の間で移動する例">
-</picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="desk-still.svg">
+    <img src="desk.svg" alt="キーボードの入力先を Windows に固定し、ポインタを Linux、Windows、macOS の間で移動する例">
+  </picture>
 </p>
 
 <p align="center">

@@ -129,7 +129,7 @@ def documentation(version):
                 "docs/console.en.png", "docs/console.ja.png", "docs/troubleshooting.md",
                 "docs/macos-release.zh-CN.md", "docs/updates.md", "docs/updates.png",
                 "docs/updates.zh-Hans.png", "docs/updates.ja.png", "docs/screen-row.png",
-                "web/public/cursor.svg", "docs/desk.svg", "docs/mac-install.png",
+                "web/public/cursor.svg", "docs/desk.svg", "docs/desk-still.svg", "docs/mac-install.png",
                 "docs/pairing.svg", "docs/get-windows.svg", "docs/get-macos.svg", "docs/get-linux.svg",
                 "locales/README.md", "locales/fonts/OFL.txt",
                 "docs/board-demo.gif", "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",

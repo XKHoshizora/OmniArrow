@@ -7,10 +7,10 @@
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/README.ja.md">日本語</a></p>
 
 <p align="center">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk.svg#still">
-  <img src="docs/desk.svg" alt="键盘固定在 Windows 上，鼠标在 Linux、Windows 和 macOS 之间移动">
-</picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk-still.svg">
+    <img src="docs/desk.svg" alt="键盘固定在 Windows 上，鼠标在 Linux、Windows 和 macOS 之间移动">
+  </picture>
 </p>
 
 <p align="center">

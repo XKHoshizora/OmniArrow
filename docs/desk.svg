@@ -1,7 +1,7 @@
-<svg id="still" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      width="1080" height="322" viewBox="0 0 1080 322" role="img" aria-labelledby="title detail">
   <title id="title">One keyboard, three computers</title>
-  <desc id="detail">The keyboard stays pinned to Windows while the mouse moves from macOS through Windows to Linux and back.</desc>
+  <desc id="detail">The keyboard is pinned to Windows. The pointer can cross between Linux, Windows and macOS.</desc>
   <style>
     .paper { fill: #f4f7fd }
     .grid { fill: #ced9ed }
@@ -17,13 +17,13 @@
       .edge { fill: #070d19; stroke: #64708c }
       .signal { fill: #a5c6ff }
     }
+  </style>
+  <style id="motion">
     @media (prefers-reduced-motion: no-preference) {
       .mouse { animation: cross 8s infinite cubic-bezier(.5,0,.25,1) }
       .left { animation: hop-left 8s infinite linear }
       .right { animation: hop-right 8s infinite linear }
     }
-    /* An embedded SVG can miss the page's motion preference. The picture element selects #still. */
-    #still:target .mouse, #still:target .signal { animation: none }
     @keyframes cross {
       0%, 13%, 95%, 100% { transform: translate(938px,171px) }
       30%, 36% { transform: translate(606px,199px) }
@@ -132,7 +132,7 @@
     <path d="M101 159h48q-1 5-9 5h-30q-8 0-9-5" fill="#70819d"/>
   </g>
 
-  <!-- Only the pointer travels. The pin stays on the machine receiving keystrokes. -->
+  <!-- The pin stays on the machine receiving keystrokes. -->
   <g class="mouse" filter="url(#shadow)">
     <path d="M0 2Q-1-1 2 0L37 14Q41 16 36 18L23 22 17 36Q15 40 13 36Z"
           fill="white" stroke="#102b68" stroke-width="2.3" stroke-linejoin="round"/>
