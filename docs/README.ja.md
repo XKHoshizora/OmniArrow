@@ -6,7 +6,12 @@
 
 <p align="center"><a href="../README.md">English</a> · <a href="../README.zh-CN.md">简体中文</a> · <strong>日本語</strong></p>
 
-![キーボードを Windows に固定したまま、マウスを 3 台の間で移動する例](desk.svg)
+<p align="center">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="desk.svg#still">
+  <img src="desk.svg" alt="キーボードの入力先を Windows に固定し、ポインタを Linux、Windows、macOS の間で移動する例">
+</picture>
+</p>
 
 <p align="center">
   <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe"><img src="get-windows.svg" alt="Windows x64 インストーラーをダウンロード" width="196"></a>

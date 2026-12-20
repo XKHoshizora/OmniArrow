@@ -6,7 +6,12 @@
 
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong> · <a href="docs/README.ja.md">日本語</a></p>
 
-![键盘固定在 Windows 上，鼠标在三台电脑之间移动](docs/desk.svg)
+<p align="center">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk.svg#still">
+  <img src="docs/desk.svg" alt="键盘固定在 Windows 上，鼠标在 Linux、Windows 和 macOS 之间移动">
+</picture>
+</p>
 
 <p align="center">
   <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>

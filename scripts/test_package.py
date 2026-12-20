@@ -16,8 +16,12 @@ class ReadmeLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.targets = set()
+        self.stills = set()
 
     def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "source" and attributes.get("media") == "(prefers-reduced-motion: reduce)":
+            self.stills.add(attributes.get("srcset"))
         for key, value in attrs:
             if key in ("href", "src") and value:
                 self.targets.add(value)
@@ -61,6 +65,9 @@ class DocumentationTests(unittest.TestCase):
                 page = (package.ROOT / name).read_text(encoding="utf-8")
                 html = ReadmeLinks()
                 html.feed(page)
+                hero = posixpath.relpath("docs/desk.svg", posixpath.dirname(name) or ".")
+                self.assertIn(hero, html.targets)
+                self.assertIn(f"{hero}#still", html.stills)
                 for platform in ("windows", "macos", "linux"):
                     icon = posixpath.relpath(f"docs/get-{platform}.svg", posixpath.dirname(name) or ".")
                     self.assertIn(icon, html.targets)

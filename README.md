@@ -12,7 +12,12 @@
   <a href="docs/README.ja.md">日本語</a>
 </p>
 
-![The keyboard stays pinned to Windows while the pointer moves between three computers.](docs/desk.svg)
+<p align="center">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/desk.svg#still">
+  <img src="docs/desk.svg" alt="The keyboard stays pinned to Windows while the pointer moves between Linux, Windows and macOS.">
+</picture>
+</p>
 
 <p align="center">
   <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.8.2/OmniArrow-0.8.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
