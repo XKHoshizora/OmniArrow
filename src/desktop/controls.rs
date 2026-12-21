@@ -244,18 +244,36 @@ impl Window {
         y += if compact { 24. } else { 33. };
         let gap = if compact { 5. } else { 9. };
         let hh = ((r.bottom() - y - 2. * gap - 17.) / 3.).clamp(63., 88.);
-        for (mode, title, tip, glyph) in [
-            (Follow::Smart, tr!(smart), tr!(smart_tip), Glyph::Pointer),
-            (Follow::Click, tr!(click), tr!(click_tip), Glyph::Click),
-            (Follow::Always, tr!(always), tr!(always_tip), Glyph::Sync),
+        for (mode, title, tip, glyph, detail) in [
+            (
+                Follow::Smart,
+                tr!(smart),
+                tr!(smart_tip),
+                Glyph::Pointer,
+                tr!(smart_explain),
+            ),
+            (
+                Follow::Click,
+                tr!(click),
+                tr!(click_tip),
+                Glyph::Click,
+                tr!(click_explain),
+            ),
+            (
+                Follow::Always,
+                tr!(always),
+                tr!(always_tip),
+                Glyph::Sync,
+                tr!(always_explain),
+            ),
         ] {
             let item = rect(left - 5., y, width + 10., hh);
-            let res = target(ui, item, title, title, true, Sense::click());
+            let res = target(ui, item, title, title, true, Sense::click()).on_hover_text(detail);
             let chosen = s.mode == mode;
             res.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, chosen, title));
             let t = ui
                 .ctx()
-                .animate_bool_with_time(res.id.with("active"), chosen, 0.14);
+                .animate_bool_responsive(res.id.with("active"), chosen);
             let q = if chosen { p.blue } else { p.ink };
             let bg = tint(if res.hovered() { p.bg } else { p.surface }, p.wash, t);
             canvas.rect_filled(item, 12, bg);

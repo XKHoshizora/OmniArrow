@@ -1,8 +1,9 @@
-"""Exercise WM_CLOSE and single-instance restore on a private test profile."""
+"""Exercise minimize, WM_CLOSE and single-instance restore on private profiles."""
 import ctypes as c
 from ctypes import wintypes as w
 import json
 from pathlib import Path
+import secrets
 import subprocess
 import sys
 import tempfile
@@ -18,7 +19,7 @@ def wait(condition, description):
     raise AssertionError(description)
 
 
-def check_background_idle(proc):
+def check_idle(proc, state):
     # GetProcessTimes counts 100 ns units across all the threads in our test app.
     kernel = c.WinDLL("kernel32", use_last_error=True)
     kernel.GetProcessTimes.argtypes = [w.HANDLE] + [c.POINTER(w.FILETIME)] * 4
@@ -33,8 +34,41 @@ def check_background_idle(proc):
     start, cpu = time.monotonic(), cpu_seconds()
     time.sleep(3)
     share = (cpu_seconds() - cpu) / (time.monotonic() - start)
-    print(f"Hidden window used {share:.1%} of one CPU core", flush=True)
-    assert share < 0.25, "Hidden window appears to be continuously polling"
+    print(f"{state} window used {share:.1%} of one CPU core", flush=True)
+    assert share < 0.25, f"{state} window appears to be continuously polling"
+
+
+def offline_layout(cfg):
+    # Import two inert displays, without any saved host or preview permission.
+    peers = [
+        dict(id=secrets.token_hex(32), name=system, os=system, side=side, w=1440, h=900)
+        for system, side in (("macOS", "left"), ("Linux", "down"))
+    ]
+    profile = dict(name="Layout", key=list(secrets.token_bytes(32)), peers=peers, hosts={})
+    (Path(cfg) / "device-v1.json").write_text(json.dumps(profile), encoding="utf-8")
+
+
+def check_minimize_restore(api, window, proc):
+    api.IsIconic.argtypes = [w.HWND]
+    api.SendMessageTimeoutW.argtypes = [
+        w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, c.POINTER(c.c_size_t)
+    ]
+    api.SendMessageTimeoutW.restype = c.c_ssize_t
+    for command, minimized in ((0xF020, True), (0xF120, False)):  # SC_MINIMIZE / SC_RESTORE
+        owner = w.DWORD()
+        api.GetWindowThreadProcessId(window, c.byref(owner))
+        assert proc.poll() is None and owner.value == proc.pid
+        assert api.PostMessageW(window, 0x0112, command, 0)  # WM_SYSCOMMAND
+        wait(lambda: bool(api.IsIconic(window)) == minimized, "Window state did not change")
+        # IsIconic can succeed before the first tiny frame has been painted.
+        time.sleep(0.4)
+        result = c.c_size_t()
+        assert api.SendMessageTimeoutW(window, 0, 0, 0, 3, 2000, c.byref(result)), (
+            "Window stopped answering WM_NULL", minimized
+        )
+        if minimized:
+            check_idle(proc, "Minimized")
+    print("Windows minimize and restore with two offline peers OK", flush=True)
 
 
 def check_window_icons(api, window):
@@ -86,6 +120,8 @@ def check(exe, choice):
         pref = Path(cfg) / "window-v1.json"
         if choice != "ask":
             pref.write_text(json.dumps({"close": choice, "auto_check": False}), encoding="utf-8")
+        if choice == "quit":
+            offline_layout(cfg)
         cmd = [exe, "--config-dir", cfg]
         proc = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
@@ -111,6 +147,8 @@ def check(exe, choice):
             time.sleep(0.7)
             assert visible_window() == window
             check_window_icons(api, window)
+            if choice == "quit":
+                check_minimize_restore(api, window, proc)
             if choice == "ask":
                 # A fresh profile records the daily check before the first close.
                 # Verify that default and keep the close action independently observable.
@@ -125,7 +163,7 @@ def check(exe, choice):
             elif choice == "background":
                 wait(lambda: proc.poll() is None and not api.IsWindowVisible(window),
                      "Expected the window to hide without quitting")
-                check_background_idle(proc)
+                check_idle(proc, "Hidden")
                 subprocess.run(cmd, timeout=7, check=True, creationflags=subprocess.CREATE_NO_WINDOW)
                 assert wait(visible_window, "Reopening failed") == window
                 time.sleep(0.6)

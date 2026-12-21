@@ -334,8 +334,10 @@ pub(super) fn segments(
             width,
             track.height() - 6.,
         );
-        let res = target(ui, b, (id, i), title, true, Sense::click());
+        let res = button_response(ui, b, (id, i), title, true, Sense::click());
         let active = i == selected;
+        res.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, active, *title));
+        let b = b.shrink2(vec2(1., 0.));
         if active {
             c.rect_filled(b, 8, p.surface);
             outline(&c, b, 8, tint(p.blue, p.surface, 0.47));

@@ -136,6 +136,10 @@ Linux checks the current logind session over D-Bus before and after capture. A d
 
 ## Local control
 
+The board derives a fresh transform from finite, positive content bounds and a validated camera on each visible frame. A minimized or collapsed viewport invalidates the drawing area only. The app drops unfinished gestures, preserves the camera and layout, and keeps processing session events. Grid spacing uses a bounded power-of-two normalization. Integer row and column counts cap the work per frame independently of floating-point progress. Routes are clipped before decorative geometry is generated.
+
+One status row represents all preview exchanges. Its manager binds each action to a session and an invitation. Stopping outgoing previews revokes current grants, including pending mutual requests, before persisting the affected choices. It leaves unrelated offline preferences and incoming-only sessions intact. The system tray can still revoke all saved sharing permissions.
+
 The desktop app runs eframe on the main thread. The layout, controls and dialogs in `src/desktop` draw with egui and read an in-process `Snapshot`. Both interfaces issue the same typed `Command` to the Rust core. The native path opens no HTTP listener. The Windows and macOS menus can restore the window, return input to the host, stop sharing or quit. Linux uses the X11 backend and sets `Terminal=false` in its desktop entry.
 
 A per-directory file lock prevents competing instances. A second desktop launch posts an empty marker to the owner. A worker watches that marker and the native tray even when drawing is suspended. By default closing the window asks whether to hide it or quit, with a cancel action. Hiding retains the session, falling back to minimize when the tray is unavailable. Quit waits for input cleanup. The window settings file stores only the confirmed close policy and the theme. Preferences are written by atomic replacement and reset to asking if the file is unreadable.

@@ -2,7 +2,7 @@
 
 [English](#english) · [简体中文](#简体中文) · [日本語](#日本語)
 
-[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt)
+[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/SHA256SUMS.txt)
 
 ## English
 
@@ -13,7 +13,7 @@ Use **Setup** for everyday use. Use the **ZIP** to run directly from a writable 
 3. Setup adds a Start menu shortcut for this user. A desktop shortcut and background launch on sign-in are optional. No Windows service is installed. To start sharing after login, enable both the startup item and **Resume sharing when Omni Arrow opens**. The latter is off by default and requires a previous verified connection.
 4. Use **Settings → Updates** to update the current copy. Run setup again to change shortcuts or repair the installed copy. To change drives later, uninstall from Windows **Settings → Apps → Installed apps** and install again. Quit the portable copy before switching to setup. It will not be removed or converted by updating in place.
 
-Uninstall preserves preferences, pairings, the layout and saved preview choices. Before handing over your PC, end previews, revoke recurring access in Preferences and forget the other devices. Never send anyone the profile folder. To remove a portable copy, quit it and remove only the extracted files.
+Uninstall preserves preferences, pairings, the layout and saved preview choices. Before handing over your PC, end previews, revoke recurring access in **Settings → Devices** and forget the other devices. Never send anyone the profile folder. To remove a portable copy, quit it and remove only the extracted files.
 
 ## 简体中文
 
@@ -24,7 +24,7 @@ Uninstall preserves preferences, pairings, the layout and saved preview choices.
 3. 安装版会添加当前用户的开始菜单项。桌面快捷方式和登录后后台启动都可选，不安装系统服务。若希望登录后恢复共享，先完成一次配对，再在两台设备分别开启 **启动应用时恢复上次共享**。登录启动和恢复连接是独立选项。
 4. 用 **设置 → 软件更新** 更新当前副本。再次运行安装程序可以修改选项或修复。若要迁移到其他盘，从 Windows **设置 → 应用 → 已安装的应用** 卸载，再安装到新位置。从便携版切换时先退出旧程序。应用内更新会保持便携版，安装程序也不会删除你解压的副本。
 
-卸载保留偏好、配对、布局和已保存的画面选择。电脑交给别人前，请结束互看，在偏好设置撤销自动互看并移除已配对设备。不要把配置目录发给别人。移除便携版只需退出后删除解压出来的程序文件。
+卸载保留偏好、配对、布局和已保存的画面选择。电脑交给别人前，请结束互看，在 **设置 → 设备与连接** 撤销自动互看并移除已配对设备。不要把配置目录发给别人。移除便携版只需退出后删除解压出来的程序文件。
 
 ## 日本語
 
@@ -35,4 +35,4 @@ Uninstall preserves preferences, pairings, the layout and saved preview choices.
 3. スタートメニューにショートカットが追加されます。デスクトップのショートカットとサインイン時の起動は任意です。Windows サービスは追加しません。起動時に共有も再開したい場合は、ペアリング後に両端末で「起動時に前回の共有を再開」をオンにします。
 4. 「設定」→「アップデート」で現在の場所のまま更新できます。修復やオプション変更はインストーラーを再実行します。移動する場合は Windows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールした後、新しい場所にインストールします。ポータブル版から移行する前にアプリを終了してください。アプリ内更新後もポータブル版はそのまま残ります。
 
-アンインストール後も設定、ペアリング、配置、プレビューの選択内容が残ります。パソコンを譲渡する前に相互表示を終了し、自動再開の許可と端末の登録を解除してください。設定フォルダーを他人に送らないでください。ポータブル版の削除は、アプリを終了して展開したファイルだけを削除します。
+アンインストール後も設定、ペアリング、配置、プレビューの選択内容が残ります。パソコンを譲渡する前に相互表示を終了し、「設定 → デバイス」で自動再開を解除してから端末の登録を削除してください。設定フォルダーを他人に送らないでください。ポータブル版の削除は、アプリを終了して展開したファイルだけを削除します。

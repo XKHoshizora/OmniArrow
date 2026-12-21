@@ -10,23 +10,23 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**New in 0.9.2** · [Compare the three link styles](#read-the-lines-between-screens) · [Three-computer performance test](verification-0.9.2.zh-CN.md) (in Chinese)
+**In 0.9.3** · [Fix for freezes on minimize](verification-0.9.3.zh-CN.md) · [Manage previews](#optional-wallpaper-and-live-preview) · [Compare the three link styles](#read-the-lines-between-screens)
 
 Blue links mark active routes. A bright dot moves in the direction of a focus change. A dashed line marks an empty slot or a paused or offline neighbour. [See the animation](board-demo.gif).
 
-## Download 0.9.2
+## Download 0.9.3
 
 **Update all computers together.** Versions 0.5 and earlier cannot connect to 0.9. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.3). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
 
@@ -40,9 +40,9 @@ Use `dpkg --print-architecture` on Debian-based systems. Choose the package for 
 
 ## Updating in the app
 
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.9.2 manually once. Existing 0.6, 0.7 and 0.8 pairings and screen positions carry over. Keep the same profile on the same computer.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.9.3 manually once. Existing 0.6, 0.7 and 0.8 pairings and screen positions carry over. Keep the same profile on the same computer.
 
-1. Open **Settings → Updates**. New profiles check GitHub once every 24 hours while the window is open. Upgrades keep your saved preference. Turn off **Check automatically each day** to check manually with **Check for updates**.
+1. Open **Settings → Updates**. A spinning ring shows a check is in progress. New profiles check GitHub once every 24 hours while the window is open. Upgrades keep your saved preference. Turn off **Check automatically each day** to check manually with **Check for updates**.
 2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
 3. Stop sharing, then choose **Restart and update**. The app needs write access to its folder. A Debian installation opens the verified package in your system installer for approval.
 
@@ -62,7 +62,7 @@ Skipped the guide? Choose **Add device** on the host or **Join host** on the oth
 
 **Stop once, resume together.** With 0.8.4 or later on both sides, choose **Stop sharing** on the host. All connected receivers release held keys and buttons and stop exchanging previews. Leave the apps open. Choose **Start sharing** on the host to bring waiting computers back. Each verifies the saved host before accepting input.
 
-Automatic reconnection is on by default. Choose **Cancel retry** or **Disconnect** on one computer to keep it off the desk until you join again. If the host address changes, connect manually. To resume after quitting, enable **Resume sharing when Omni Arrow opens** on each computer. A manual stop clears that computer’s startup destination.
+Automatic reconnection is on by default. Choose **Cancel retry** or **Disconnect** on one computer to keep it off the desk until you join again. If the host address changes, connect manually. To resume after quitting, enable **Resume sharing when Omni Arrow opens** under **Settings → Devices** on each computer. A manual stop clears that computer’s startup destination.
 
 Closing the window normally asks what to do. **Run in background** keeps the link active. Reopen from the notification area on Windows, the menu bar on Mac or the taskbar when no tray is available. **Quit** stops sharing. **Don’t ask again** saves a choice when you select background or quit. You can reset it in Settings.
 
@@ -122,7 +122,9 @@ Choose **Previews** to change your own card. For another computer, click its scr
 - Choose **Share both wallpapers** or **Share both screens**, check the device name and confirm the invitation. The other computer must open **View invite** and agree locally. Choose **View only** first to request one direction. The invitation expires after two minutes. Changing to live screen requires fresh consent.
 - Stop the exchange on a device card to end previews without disconnecting the keyboard and mouse.
 
-**Remember a preview.** By default each new link asks again. After a successful two-way exchange, you can reuse the last choice. To skip the prompt, both people must opt in on their own computer for the same device and picture type. The app rechecks both identities on each connection. One-way requests cannot enable this. Choose **End sharing** on that device, revoke it in Preferences or use **Stop sending previews** in the tray to withdraw your permission. An approved sender can keep sending while its window is hidden. A hidden viewer stops requesting images.
+**Several previews.** Click the device count in the banner to manage each device. **Stop all sending** turns off outgoing previews and automatic sharing for those devices. View-only sessions and input remain connected.
+
+**Remember a preview.** By default each new link asks again. After a successful two-way exchange, you can reuse the last choice. To skip the prompt, both people must opt in on their own computer for the same device and picture type. The app rechecks both identities on each connection. One-way requests cannot enable this. Choose **End sharing** on that device, revoke it in **Settings → Devices** or use **Stop sending previews** in the tray to withdraw your permission. An approved sender can keep sending while its window is hidden. A hidden viewer stops requesting images.
 
 ## Connection and trust
 

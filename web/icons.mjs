@@ -82,7 +82,7 @@ write('omniarrow.icns', chunk('icns', Buffer.concat(icons)))
 // A single monochrome atlas for the Rust desktop renderer. The order is
 // shared with src/desktop/paint.rs and does not depend on package exports.
 const symbols =
-  'Plus Settings2 Play Link2 Mouse Keyboard LockKeyhole Unlink ChevronDown X Monitor Laptop MousePointer2 MousePointerClick ArrowLeftRight Check CircleStop Pin CornerUpLeft Copy RefreshCw Network ShieldCheck Trash2 Moon Wallpaper Power Minus ArrowUp ArrowRight ArrowDown ArrowLeft CircleHelp CheckCheck Wifi Pencil ChevronRight Info Undo2 Dot Grip Ellipsis LayoutGrid TriangleAlert Plug LogOut Cable ArrowDownToLine Scan Redo2 Pause Move LocateFixed'.split(
+  'Plus Settings2 Play Link2 Mouse Keyboard LockKeyhole Unlink ChevronDown X Monitor Laptop MousePointer2 MousePointerClick ArrowLeftRight Check CircleStop Pin CornerUpLeft Copy RefreshCw Network ShieldCheck Trash2 Moon Wallpaper Power Minus ArrowUp ArrowRight ArrowDown ArrowLeft CircleHelp CheckCheck Wifi Pencil ChevronRight Info Undo2 Dot Grip Ellipsis LayoutGrid TriangleAlert Plug LogOut Cable ArrowDownToLine Scan Redo2 Pause Move LocateFixed BookOpen Languages Activity AppWindow Repeat2 PanelsTopLeft CalendarCheck'.split(
     ' ',
   )
 const atlas = Buffer.alloc(64 * 64 * Math.ceil(symbols.length / 8) * 8 * 4)

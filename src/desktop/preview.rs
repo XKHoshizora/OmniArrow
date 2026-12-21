@@ -8,6 +8,44 @@ pub(super) fn scene() -> String {
     std::env::var("OA_PREVIEW").unwrap_or_default()
 }
 
+// Read-only presentation data. Never grant or request an actual preview in a scene.
+pub(super) fn sample_choices(mut prefs: crate::config::Continuity) -> crate::config::Continuity {
+    if scene().contains("saved") {
+        for (id, name, mode) in [
+            ("demo0", "MacBook Pro", Mode::Live),
+            ("demo1", "DevBox", Mode::Wallpaper),
+        ] {
+            prefs.views.insert(
+                id.into(),
+                crate::config::ViewChoice {
+                    name: name.into(),
+                    mode,
+                    resume_pin: Some(String::new()),
+                },
+            );
+        }
+    }
+    prefs
+}
+
+pub(super) fn sample_info(peer: &Peer, mut info: crate::preview::Info) -> crate::preview::Info {
+    let scene = scene();
+    if scene.contains("sharing") {
+        let v = Invite {
+            id: peer.session,
+            mode: Mode::Live,
+            mutual: true,
+        };
+        if peer.device.id == "demo1" && scene.contains("mixed") {
+            info.exchange = Exchange::Incoming(v);
+        } else {
+            info.exchange = Exchange::Active(v);
+            info.grant = v.mode;
+        }
+    }
+    info
+}
+
 // Frame-indexed, synthetic layout for visual regression. No input is sent
 // to the native capture backend or another process.
 pub(super) fn sample_drag(ctx: &Context) -> bool {
@@ -110,7 +148,7 @@ impl Window {
         }
         self.prefs.dark = scene.contains("dark");
         skin(ctx, self.prefs.dark);
-        if !movie || scene.contains("reduced") {
+        if (!movie && !scene.contains("checking")) || scene.contains("reduced") {
             ctx.style_mut(|style| style.animation_time = 0.);
         }
         ctx.request_repaint();
@@ -270,6 +308,19 @@ impl Window {
             s.focus.mouse.clone_from(&d.id);
             s.focus.keyboard.clone_from(&d.id);
         }
+        if scene.contains("checking") {
+            self.updater.state = crate::update::State::Checking;
+        }
+        if scene.contains("daily") {
+            self.prefs.auto_check = true;
+            self.prefs.last_check = crate::update::now();
+        }
+        if scene.contains("sharing") && self.app.previews.all().len() == 1 {
+            let out = Arc::new(crate::router::Outbox::default());
+            for device in s.devices.iter().filter(|d| d.online) {
+                self.app.previews.connect(device, &out, true);
+            }
+        }
         if scene.contains("views") && self.app.previews.all().len() == 1 && !s.devices.is_empty() {
             let out = Arc::new(crate::router::Outbox::default());
             let peer = self
@@ -286,7 +337,9 @@ impl Window {
         self.network_options = scene.contains("advanced");
         self.receive_only = scene.contains("oneway");
         let remote = self.app.previews.all().into_iter().find(|p| p.session != 0);
-        self.settings_page = if scene.contains("nettab") {
+        self.settings_page = if scene.contains("devicetab") {
+            SettingsPage::Devices
+        } else if scene.contains("nettab") {
             SettingsPage::Network
         } else if scene.contains("updatetab") {
             SettingsPage::Updates
@@ -294,7 +347,9 @@ impl Window {
             SettingsPage::General
         };
         self.guided = scene.contains("guided");
-        self.panel = if scene.contains("actions") {
+        self.panel = if scene.contains("manager") {
+            Panel::Sharing
+        } else if scene.contains("actions") {
             Panel::Main
         } else if scene.contains("welcome") {
             Panel::Welcome

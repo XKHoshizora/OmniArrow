@@ -27,6 +27,7 @@ impl Window {
                     self.panel,
                     Panel::Main
                         | Panel::Views
+                        | Panel::Sharing
                         | Panel::Peer(_)
                         | Panel::Device(_)
                         | Panel::Target(_)

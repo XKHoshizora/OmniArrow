@@ -62,6 +62,10 @@ impl Cable {
     /// Monotonic in both axes. Restrict repetitions to the clipped portion,
     /// even when the link is hundreds of thousands of points long.
     fn visible(&self, clip: Rect) -> Option<(f32, f32)> {
+        // Beyond 2^24 points the arc table cannot resolve adjacent points.
+        if !(0.0..=16_777_216.).contains(&self.arc[STEPS]) {
+            return None;
+        }
         let mut lo = f32::INFINITY;
         let mut hi = 0_f32;
         for i in 1..=STEPS {
@@ -71,7 +75,7 @@ impl Cable {
                 hi = hi.max(lerp(arc, to));
             }
         }
-        (hi > lo).then_some((lo, hi))
+        (hi > lo && hi - lo <= MAX_VISIBLE_LENGTH).then_some((lo, hi))
     }
 
     fn stroke(&self, c: &Painter, start: f32, end: f32, width: f32, color: Color32) {
@@ -129,12 +133,11 @@ impl Cable {
         if let Some((lo, hi)) = self.visible(c.clip_rect().expand(6.)) {
             let end = hi.min(self.arc[STEPS] - 4.);
             if end > lo.max(4.) {
-                c.extend(Shape::dashed_line(
+                dashes(
+                    c,
                     &self.section(lo.max(4.), end),
-                    Stroke::new(1.4_f32, tint(p.grid, p.muted, 0.36)),
-                    4.,
-                    5.,
-                ));
+                    tint(p.grid, p.muted, 0.36),
+                );
             }
         }
     }
@@ -282,6 +285,21 @@ impl Cable {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decorations_require_a_bounded_visible_interval() {
+        let screen = rect(0., 0., 7680., 4320.);
+        for offset in [f32::NAN, f32::INFINITY, f32::MAX, 1e9] {
+            let cable = Cable::new(Pos2::ZERO, pos2(offset, 10.), true);
+            assert!(cable.visible(screen).is_none());
+        }
+        let wide = Cable::new(pos2(-500_000., 20.), pos2(500_000., 20.), true);
+        let (lo, hi) = wide.visible(screen).unwrap();
+        assert!((hi - lo - screen.width()).abs() < 1.);
+        for bad in [Rect::NOTHING, Rect::EVERYTHING, rect(0., 0., 1e9, 1e9)] {
+            assert!(wide.visible(bad).is_none());
+        }
+    }
 
     #[test]
     fn cables_meet_both_ports_without_reversing_or_overshooting() {

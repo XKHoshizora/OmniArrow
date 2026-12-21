@@ -6,7 +6,9 @@ use super::*;
 pub(super) struct Menu {
     pub id: String,
     pub opened: f64,
-    pub focus: Option<usize>,
+    pub keyboard: bool,
+    // Keep the action identity through focus changes and device reconnects.
+    pub selected: Option<&'static str>,
 }
 
 impl Window {
@@ -206,17 +208,30 @@ impl Window {
             true,
             p.muted,
         );
-        let step =
-            ui.input(|i| i.key_pressed(Key::ArrowDown) as i32 - i.key_pressed(Key::ArrowUp) as i32);
-        let len = items.len();
-        let changed = menu.focus.is_none() || step != 0;
-        let current = (menu.focus.unwrap_or(0) as i32 + step).rem_euclid(len as i32) as usize;
-        menu.focus = Some(current);
-        self.workspace.menu = Some(menu);
+        // Resolve the complete menu before painting. A stationary pointer must
+        // not undo a keyboard move, nor should Enter invoke a different row.
+        // Capture activation before a row can consume it through egui's
+        // previous-frame focus. Opening the menu must not activate item one.
+        let activate = menu.selected.is_some()
+            && ui.input_mut(|i| {
+                let repeat = i.events.iter().any(|e| {
+                    matches!(
+                        e,
+                        Event::Key {
+                            key: Key::Enter | Key::Space,
+                            repeat: true,
+                            ..
+                        }
+                    )
+                });
+                let pressed = i.consume_key(Modifiers::NONE, Key::Enter)
+                    || i.consume_key(Modifiers::NONE, Key::Space);
+                pressed && !repeat
+            });
+        let mut rows = Vec::with_capacity(items.len());
         let mut y = box_r.top() + 38.;
-        for (idx, (mark, name, action, tip)) in items.into_iter().enumerate() {
-            let disconnect = action == "disconnect";
-            if disconnect {
+        for &(_, name, action, _) in &items {
+            if action == "disconnect" {
                 c.hline(
                     left + 13. ..=left + width - 13.,
                     y + 3.,
@@ -225,32 +240,64 @@ impl Window {
                 y += 8.;
             }
             let row = rect(left + 7., y, width - 14., row_h);
-            let mut resp = target(
+            rows.push(button_response(
                 ui,
                 row,
                 ("card-action", &d.id, action),
                 name,
                 true,
                 Sense::click(),
-            );
-            if changed && idx == current {
-                resp.request_focus();
-            }
-            if !tip.is_empty() {
-                resp = resp.on_hover_text(tip);
-            }
-            let hot = resp.hovered() || resp.has_focus();
-            if resp.has_focus() {
+            ));
+            y += row_h;
+        }
+        let len = rows.len();
+        let focused = items.iter().position(|item| Some(item.2) == menu.selected);
+        let hovered = rows.iter().position(Response::hovered);
+        let (movement, next, previous) = ui.input(|i| {
+            let tab = i.key_pressed(Key::Tab);
+            (
+                i.pointer.delta() != Vec2::ZERO || i.pointer.any_pressed(),
+                i.key_pressed(Key::ArrowDown) || (tab && !i.modifiers.shift),
+                i.key_pressed(Key::ArrowUp) || (tab && i.modifiers.shift),
+            )
+        });
+        let current = if next || previous {
+            menu.keyboard = true;
+            Some(if next {
+                focused.map_or(0, |i| (i + 1) % len)
+            } else {
+                focused.map_or(len - 1, |i| (i + len - 1) % len)
+            })
+        } else if !menu.keyboard || movement {
+            menu.keyboard = false;
+            hovered
+        } else {
+            Some(focused.unwrap_or(0))
+        };
+        let keyboard = menu.keyboard;
+        menu.selected = current.map(|idx| items[idx].2);
+        self.workspace.menu = Some(menu);
+        for (idx, (resp, (mark, name, action, tip))) in rows.into_iter().zip(items).enumerate() {
+            let row = resp.rect;
+            let disconnect = action == "disconnect";
+            let hot = Some(idx) == current;
+            if hot {
+                if !resp.has_focus() {
+                    resp.request_focus();
+                }
                 ui.memory_mut(|m| {
                     m.set_focus_lock_filter(
                         resp.id,
                         EventFilter {
+                            tab: true,
                             vertical_arrows: true,
                             horizontal_arrows: true,
                             ..Default::default()
                         },
                     )
                 });
+            } else if resp.has_focus() {
+                resp.surrender_focus();
             }
             let color = if disconnect {
                 p.red
@@ -260,8 +307,11 @@ impl Window {
                 p.ink
             };
             if hot {
+                // No dead gaps in hit testing. The painted surface is inset
+                // on both sides so the focus stroke cannot touch its neighbour.
+                let fill = row.shrink2(vec2(1., 2.));
                 c.rect_filled(
-                    row,
+                    fill,
                     8,
                     if disconnect {
                         tint(p.surface, p.red, 0.09)
@@ -269,6 +319,11 @@ impl Window {
                         p.wash
                     },
                 );
+                if keyboard {
+                    outline(&c, fill, 8, color);
+                } else if !tip.is_empty() {
+                    resp.clone().on_hover_text(tip);
+                }
             }
             icon(&c, mark, row.left_center() + vec2(19., 0.), 17., color);
             text(
@@ -280,7 +335,9 @@ impl Window {
                 false,
                 color,
             );
-            if resp.clicked() {
+            if resp.clicked_by(PointerButton::Primary)
+                || (hot && (resp.clicked() || (activate && focused == current)))
+            {
                 match action {
                     "details" => self.navigate(Panel::Device(d.id.clone()), s),
                     "view" => {
@@ -292,7 +349,6 @@ impl Window {
                 }
                 break;
             }
-            y += row_h;
         }
     }
 }

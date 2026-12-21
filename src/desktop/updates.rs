@@ -1,10 +1,57 @@
 //! Daily checks fetch release metadata on a worker. Download and activation
 //! each require a separate action in the local desktop window.
-use super::dialogs::{action, label, note, toggle};
+use super::dialogs::{action, label, note};
+use super::settings::switch;
 use super::*;
 use crate::update::{self, Problem, State};
 
+// An indeterminate job has no percentage. Paint it as status, not a disabled
+// button. Derive rotation from elapsed time, never the worker's poll rate.
 impl Window {
+    fn pending(&self, ui: &mut Ui, caption: &str, p: Palette) {
+        let (r, res) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::hover());
+        res.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, caption));
+        if !ui.is_rect_visible(r) {
+            return;
+        }
+        let canvas = ui.painter();
+        canvas.rect_filled(r, 9, p.wash);
+        let label = fit(canvas, caption, font(14., true), r.width() - 42.);
+        let middle = r.center() - vec2(measure(canvas, &label, 14., true) * 0.5 + 9., 0.);
+        self.activity_mark(ui, middle, 7., p);
+        text(
+            canvas,
+            r.center() + vec2(13., 0.),
+            Align2::CENTER_CENTER,
+            label,
+            14.,
+            true,
+            p.blue,
+        );
+    }
+
+    pub(super) fn activity_mark(&self, ui: &Ui, middle: Pos2, radius: f32, p: Palette) {
+        let canvas = ui.painter();
+        let motion = !self.background.get()
+            && !ui.input(|i| i.viewport().minimized == Some(true))
+            && ui.style().animation_time > 0.;
+        if motion {
+            use std::f32::consts::TAU;
+            let phase = ui.input(|i| i.time.rem_euclid(1.0) as f32) * TAU;
+            canvas.circle_stroke(
+                middle,
+                radius,
+                Stroke::new(2.0_f32, tint(p.wash, p.blue, 0.18)),
+            );
+            let arc = (0..=24)
+                .map(|i| middle + Vec2::angled(phase + i as f32 * TAU / 36.) * radius)
+                .collect();
+            canvas.add(Shape::line(arc, Stroke::new(2.0_f32, p.blue)));
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
+        } else {
+            icon(canvas, Glyph::Refresh, middle, radius * 2.5, p.blue);
+        }
+    }
     fn check_release(&mut self) {
         if self.save(Preferences {
             last_check: update::now(),
@@ -65,7 +112,17 @@ impl Window {
         let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 64.), Sense::hover());
         let mark = Rect::from_center_size(header.left_center() + vec2(25., 0.), Vec2::splat(46.));
         ui.painter().rect_filled(mark, 12, p.wash);
-        icon(ui.painter(), Glyph::Refresh, mark.center(), 23., p.blue);
+        if let Some(brand) = ui
+            .ctx()
+            .data(|d| d.get_temp::<TextureHandle>(Id::new("brand")))
+        {
+            ui.painter().image(
+                brand.id(),
+                mark.shrink(10.),
+                rect(0., 0., 1., 1.),
+                Color32::WHITE,
+            );
+        }
         let origin = header.left_center() + vec2(63., 0.);
         text(
             ui.painter(),
@@ -112,16 +169,7 @@ impl Window {
                     self.check_release();
                 }
             }
-            State::Checking => {
-                action(
-                    ui,
-                    tr!(update_busy),
-                    Some(Glyph::Refresh),
-                    Kind::Line,
-                    false,
-                    p,
-                );
-            }
+            State::Checking => self.pending(ui, tr!(update_busy), p),
             State::Available(release) => {
                 label(ui, &tr!(version_new, release.version), p);
                 let mb = format!("{:.1}", release.size() as f64 / 1_048_576.);
@@ -170,14 +218,12 @@ impl Window {
                     self.updater.cancel();
                 }
             }
-            State::Installing => {
-                label(ui, tr!(update_progress), p);
-            }
+            State::Installing => return,
         }
         ui.add_space(6.);
         ui.separator();
         let mut on = self.prefs.auto_check;
-        if toggle(ui, tr!(auto_update), &mut on, p)
+        if switch(ui, tr!(auto_update), Glyph::Calendar, &mut on, p)
             && self.save(Preferences {
                 auto_check: on,
                 ..self.prefs

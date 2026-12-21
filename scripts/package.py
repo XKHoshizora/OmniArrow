@@ -140,6 +140,7 @@ def documentation(version):
                 "locales/README.md", "locales/fonts/OFL.txt",
                 "docs/board-demo.gif", "docs/desktop-dark.png", "docs/close-window.png", "docs/device-views.png",
                 "docs/connection-code.png", "docs/create-invite.png",
+                "docs/sharing.png", "docs/sharing-manager.png", "docs/settings-devices.png",
                 "docs/network-options.png", "docs/settings-dark.png", "docs/network.png", "docs/tray.png",
                 "docs/view-options.png", "docs/view-invitation.png",
                 "docs/view-oneway.png", "docs/view-confirm.png", "docs/view-covers.png"]:

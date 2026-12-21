@@ -369,6 +369,219 @@ fn click(w: &mut Window, ctx: &Context, pos: Pos2) {
 }
 
 #[test]
+fn card_menu_paints_and_activates_one_row_at_a_time() {
+    let (_dir, ctx, mut w) = fixture();
+    let mut s = w.app.snapshot();
+    let d = Device {
+        preview: true,
+        view_invites: true,
+        online: true,
+        name: "Menu test".into(),
+        id: "menu-test".into(),
+        os: "Linux".into(),
+        side: "down".into(),
+        w: 1920,
+        h: 1080,
+    };
+    let out = Arc::new(crate::router::Outbox::default());
+    let peer = w.app.previews.connect(&d, &out, true).unwrap();
+    s.devices.push(d);
+    s.positions = crate::layout::aligned(&s.devices);
+    let mut draw = |events| {
+        ctx.run(
+            RawInput {
+                screen_rect: Some(rect(0., 0., 1100., 722.)),
+                events,
+                ..Default::default()
+            },
+            |ctx| w.draw(ctx, &s),
+        )
+    };
+    let center = |out: &FullOutput, name: &str| {
+        out.shapes
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                Shape::Text(t) if t.galley.text() == name => {
+                    Some(t.pos + t.galley.rect.center().to_vec2())
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing menu label {name}"))
+    };
+    draw(vec![]);
+    let tile = center(&draw(vec![]), "Menu test");
+    draw(vec![Event::PointerMoved(tile)]);
+    for pressed in [true, false] {
+        draw(vec![pointer_event(tile, PointerButton::Secondary, pressed)]);
+    }
+    for _ in 0..12 {
+        draw(vec![]);
+    }
+    let menu = draw(vec![]);
+    let pause = center(&menu, tr!(pause_input));
+    let preview = center(&menu, tr!(configure_view));
+    for (event, expected) in [
+        (Event::PointerMoved(pause), pause),
+        (Event::PointerMoved(preview), preview),
+        (key_event(Key::ArrowUp), pause),
+        (key_event(Key::ArrowDown), preview),
+    ] {
+        let result = draw(vec![event.clone()]);
+        let fills = result
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                Shape::Rect(r)
+                    if r.fill == Palette::new(false).wash
+                        && (r.rect.contains(pause) || r.rect.contains(preview)) =>
+                {
+                    Some(r.rect)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(fills.len(), 1, "{event:?}");
+        assert!(
+            fills[0].contains(expected),
+            "{event:?} expected {expected:?} got {fills:?}"
+        );
+        assert!(fills[0].height() <= preview.y - pause.y - 3.);
+    }
+    draw(vec![key_event(Key::Enter)]);
+    assert_eq!(w.panel, Panel::Peer(peer.session));
+    assert!(w.workspace.active_menu().is_none());
+}
+
+#[test]
+fn update_status_animates_only_while_visible_and_busy() {
+    use crate::update::{Problem, State};
+    let (_dir, ctx, mut window) = fixture();
+    window.panel = Panel::Settings;
+    window.settings_page = SettingsPage::Updates;
+    window.updater.state = State::Checking;
+    ctx.style_mut(|style| style.animation_time = 0.14);
+    let mut t = 0.;
+    let mut draw = |w: &mut Window| {
+        t += 0.125;
+        let output = ctx.run(
+            RawInput {
+                screen_rect: Some(rect(0., 0., 840., 568.)),
+                time: Some(t),
+                ..Default::default()
+            },
+            |ctx| w.draw(ctx, &w.app.snapshot()),
+        );
+        output
+            .shapes
+            .into_iter()
+            .find_map(|shape| match shape.shape {
+                Shape::Path(path) if path.points.len() == 25 && !path.closed => {
+                    Some(path.points[0])
+                }
+                _ => None,
+            })
+    };
+    for _ in 0..4 {
+        draw(&mut window);
+    }
+    let a = draw(&mut window).unwrap();
+    let b = draw(&mut window).unwrap();
+    assert!(a.distance(b) > 3.);
+    window.settings_page = SettingsPage::Network;
+    assert!(draw(&mut window).is_none());
+    window.settings_page = SettingsPage::Updates;
+    ctx.style_mut(|style| style.animation_time = 0.);
+    assert!(draw(&mut window).is_none());
+    ctx.style_mut(|style| style.animation_time = 0.14);
+    window.background.set(true);
+    assert!(draw(&mut window).is_none());
+    window.background.set(false);
+    window.updater.state = State::Installing;
+    assert!(draw(&mut window).is_some());
+    for state in [State::Failed(Problem::Network), State::Current, State::Idle] {
+        window.updater.state = state;
+        assert!(draw(&mut window).is_none());
+    }
+}
+
+#[test]
+fn one_strip_manages_multiple_views_without_ending_receive_only_sessions() {
+    let (_dir, ctx, mut w) = fixture();
+    let out = Arc::new(crate::router::Outbox::default());
+    let peer = |name: &str| {
+        w.app
+            .previews
+            .connect(
+                &Device {
+                    preview: true,
+                    view_invites: true,
+                    name: name.into(),
+                    id: name.into(),
+                    ..Default::default()
+                },
+                &out,
+                true,
+            )
+            .unwrap()
+    };
+    let (a, b, c, d, e) = (
+        peer("Desk"),
+        peer("Lab"),
+        peer("View"),
+        peer("Pending"),
+        peer("Invite"),
+    );
+    a.resume_mutual(Mode::Live);
+    b.resume_mutual(Mode::Live);
+    let summary = tr!(mutual_count, 2, Mode::Live.label());
+    let top = painted_center(&mut w, &ctx, &summary);
+    click(&mut w, &ctx, top);
+    assert_eq!(w.panel, Panel::Sharing);
+    painted_center(&mut w, &ctx, "Desk");
+    painted_center(&mut w, &ctx, "Lab");
+    click_label(&mut w, &ctx, tr!(end_mutual));
+    assert_ne!(
+        a.info().exchange == Exchange::Idle,
+        b.info().exchange == Exchange::Idle
+    );
+    w.dismiss();
+    a.resume_mutual(Mode::Live);
+    b.resume_mutual(Mode::Live);
+    assert!(c.request(Mode::Live, false));
+    let accept = |p: &Peer| {
+        let v = p.info().exchange.invite().unwrap();
+        let mut yes = vec![0, 0, 0, 6, 2, v.mode as u8, u8::from(v.mutual)];
+        yes.extend(v.id.to_le_bytes());
+        yes
+    };
+    c.receive(&accept(&c)).unwrap();
+    assert!(d.request(Mode::Wallpaper, true));
+    let late = accept(&d);
+    let mut incoming = vec![0, 0, 0, 6, 1, 2, 1];
+    incoming.extend(123u64.to_le_bytes());
+    e.receive(&incoming).unwrap();
+    let stop = painted_center(&mut w, &ctx, tr!(stop_all_sends));
+    assert!((top.y - stop.y).abs() < 3.);
+    click(&mut w, &ctx, stop);
+    d.receive(&late).unwrap();
+    for p in [a, b, d] {
+        assert_eq!(p.info().exchange, Exchange::Idle);
+        assert_eq!(p.info().grant, Mode::Static);
+    }
+    assert_eq!(c.info().selected, Mode::Live);
+    assert!(matches!(c.info().exchange, Exchange::Active(_)));
+    assert!(matches!(e.info().exchange, Exchange::Incoming(_)));
+    assert_eq!(e.info().grant, Mode::Static);
+    assert_eq!(w.app.previews.all().len(), 6);
+    assert!(e.respond(e.info().exchange.invite().unwrap(), false));
+    assert!(e.request(Mode::Wallpaper, false));
+    e.receive(&accept(&e)).unwrap();
+    painted_center(&mut w, &ctx, &tr!(view_receiving_count, 2));
+    assert_eq!(e.info().grant, Mode::Static);
+}
+
+#[test]
 fn link_motion_can_be_changed_from_the_native_preferences() {
     use crate::activity::LinkEffect;
     let (_dir, ctx, mut w) = fixture();
@@ -384,6 +597,31 @@ fn link_motion_can_be_changed_from_the_native_preferences() {
         assert_eq!(s.role, "idle");
         assert!(s.traffic.is_empty());
     }
+}
+
+// Locate the rendered glyph in the native atlas. Icon-only controls still
+// have to be both visible and actionable at the smallest window size.
+fn painted_icon(ctx: &Context, out: &FullOutput, g: Glyph) -> Rect {
+    let atlas = ctx
+        .data(|data| data.get_temp::<TextureHandle>(Id::new("symbols")))
+        .unwrap();
+    out.shapes
+        .iter()
+        .rev()
+        .find_map(|shape| {
+            let Shape::Mesh(mesh) = &shape.shape else {
+                return None;
+            };
+            if mesh.texture_id != atlas.id() {
+                return None;
+            }
+            let uv = mesh.vertices.first()?.uv;
+            let tile =
+                (uv.x * 8.).round() as usize + 8 * (uv.y * SYMBOL_ROWS as f32).round() as usize;
+            let bounds = mesh.calc_bounds();
+            (tile == g as usize && shape.clip_rect.contains_rect(bounds)).then_some(bounds)
+        })
+        .expect("missing or clipped icon")
 }
 
 #[test]
@@ -432,11 +670,13 @@ fn settings_keep_tabs_refresh_and_footer_fixed_while_the_list_scrolls() {
         };
         let names = [
             tr!(configure),
-            tr!(address_more),
+            tr!(device_prefs),
+            tr!(network_tab),
             tr!(updates),
-            tr!(refresh),
+            tr!(addresses),
             tr!(quit_app),
         ];
+        let refresh = painted_icon(&ctx, &first, Glyph::Refresh);
         let before = names
             .map(|name| locate(&first, name).unwrap_or_else(|| panic!("{lang:?} missing {name}")));
         assert!(locate(&first, "192.168.2.7").is_some());
@@ -451,6 +691,7 @@ fn settings_keep_tabs_refresh_and_footer_fixed_while_the_list_scrolls() {
             run(vec![]);
         }
         let end = run(vec![]);
+        assert_eq!(painted_icon(&ctx, &end, Glyph::Refresh), refresh);
         for (name, r) in names.into_iter().zip(before) {
             assert_eq!(locate(&end, name), Some(r), "{lang:?} moved {name}");
         }
@@ -571,7 +812,19 @@ fn first_run_choices_never_start_sharing_or_request_a_preview() {
     assert_eq!(restored.panel, Panel::Welcome);
     restored.dismiss();
     restored.navigate(Panel::Settings, &restored.app.snapshot());
-    click_label(&mut restored, &ctx, tr!(replay));
+    for _ in 0..4 {
+        frame(&mut restored, &ctx, vec![]);
+    }
+    let input = RawInput {
+        screen_rect: Some(rect(0., 0., 1100., 722.)),
+        ..Default::default()
+    };
+    let rendered = ctx.run(input, |ctx| restored.draw(ctx, &restored.app.snapshot()));
+    click(
+        &mut restored,
+        &ctx,
+        painted_icon(&ctx, &rendered, Glyph::Guide).center(),
+    );
     assert_eq!(restored.panel, Panel::Welcome);
     assert_eq!(w.app.snapshot().role, "idle");
     let peers = w.app.previews.all();
@@ -606,7 +859,7 @@ fn quick_start_footer_and_close_actions_fit_all_locales_at_minimum_size() {
             ),
             (
                 Panel::Settings,
-                vec![tr!(quit_app), tr!(replay), tr!(always_ask)],
+                vec![tr!(quit_app), tr!(link_motion), tr!(always_ask)],
             ),
             (
                 Panel::Close,
@@ -969,7 +1222,8 @@ fn advanced_networks_fit_small_windows_and_bad_codes_stay_local() {
         if frame < 3 {
             continue;
         }
-        for name in ["刷新网络地址", "创建邀请"] {
+        assert!(screen.contains_rect(painted_icon(&ctx, &out, Glyph::Refresh).expand(6.)));
+        for name in [tr!(auto_network), "创建邀请"] {
             assert!(out.shapes.iter().any(|shape|matches!(&shape.shape,Shape::Text(t) if t.galley.text()==name && shape.clip_rect.intersect(screen).contains_rect(t.galley.rect.translate(t.pos.to_vec2()).expand2(vec2(0.,9.))))),"clipped {name}");
         }
     }
@@ -1062,6 +1316,70 @@ fn pointer_event(pos: Pos2, button: PointerButton, pressed: bool) -> Event {
         pressed,
         modifiers: Modifiers::NONE,
     }
+}
+
+#[test]
+fn minimize_and_tiny_resize_preserve_the_last_usable_camera() {
+    let (_dir, ctx, mut w) = fixture();
+    let mut s = w.app.snapshot();
+    for (side, os) in [("left", "macOS"), ("down", "Linux")] {
+        s.devices.push(Device {
+            id: side.into(),
+            name: os.into(),
+            os: os.into(),
+            side: side.into(),
+            w: 1440,
+            h: 900,
+            ..Default::default()
+        });
+    }
+    s.positions = crate::layout::aligned(&s.devices);
+    let normal = vec2(1100., 722.);
+    let draw = |w: &mut Window, size, minimized, events| {
+        let mut input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        input
+            .viewports
+            .get_mut(&ViewportId::ROOT)
+            .unwrap()
+            .minimized = minimized;
+        ctx.run(input, |ctx| w.draw(ctx, &s))
+    };
+    for _ in 0..3 {
+        draw(&mut w, normal, None, vec![]);
+    }
+    draw(
+        &mut w,
+        normal,
+        None,
+        vec![Event::PointerMoved(pos2(400., 320.)), Event::Zoom(1.25)],
+    );
+    let camera = w.workspace.camera().unwrap();
+    for (size, minimized) in [
+        (vec2(159., 27.), Some(false)),
+        (vec2(310., 620.), None),
+        (vec2(1100., 210.), None),
+        (vec2(1100., 278.), None),
+        (normal, Some(true)),
+    ] {
+        w.drag = Some((LOCAL.into(), Vec2::ZERO));
+        draw(&mut w, size, minimized, vec![]);
+        assert!(w.drag.is_none());
+        assert_eq!(w.workspace.camera(), Some(camera));
+        let restored = draw(&mut w, normal, Some(false), vec![]);
+        assert_eq!(w.workspace.camera(), Some(camera));
+        assert!(
+            restored
+                .shapes
+                .iter()
+                .any(|shape| matches!(&shape.shape, Shape::Text(t) if t.galley.text() == "Studio"))
+        );
+    }
+    draw(&mut w, normal, None, vec![key_event(Key::F)]);
+    assert!(w.workspace.camera().is_none());
 }
 
 #[test]

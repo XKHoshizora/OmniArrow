@@ -1,5 +1,4 @@
 use super::*;
-use crate::activity::LinkEffect;
 
 pub(super) fn label(ui: &mut Ui, t: &str, p: Palette) {
     ui.label(RichText::new(t).font(font(14., true)).color(p.ink));
@@ -18,7 +17,7 @@ pub(super) fn action(
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::hover());
     button(ui, r, t, mark, kind, enabled, p).clicked() && enabled
 }
-fn field(ui: &mut Ui, content: &mut String, hint: &str, on: bool) -> bool {
+pub(super) fn field(ui: &mut Ui, content: &mut String, hint: &str, on: bool) -> bool {
     let response = ui.add_enabled(
         on,
         TextEdit::singleline(content)
@@ -32,6 +31,10 @@ fn field(ui: &mut Ui, content: &mut String, hint: &str, on: bool) -> bool {
 }
 pub(super) fn row(ui: &mut Ui, t: &str, g: Glyph, selected: bool, p: Palette) -> bool {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
+    row_at(ui, r, t, g, selected, p)
+}
+
+fn row_at(ui: &mut Ui, r: Rect, t: &str, g: Glyph, selected: bool, p: Palette) -> bool {
     let desc = match g {
         Glyph::Copy => tr!(copy_value, t),
         _ => t.to_owned(),
@@ -73,7 +76,11 @@ pub(super) fn row(ui: &mut Ui, t: &str, g: Glyph, selected: bool, p: Palette) ->
         17.,
         if hot { p.blue } else { p.muted },
     );
-    resp.clicked()
+    if matches!(g, Glyph::Copy) || measure(c, t, 14., selected) > r.width() - 52. {
+        resp.on_hover_text(desc).clicked()
+    } else {
+        resp.clicked()
+    }
 }
 pub(super) fn toggle(ui: &mut Ui, t: &str, v: &mut bool, p: Palette) -> bool {
     let width = ui.available_width();
@@ -191,6 +198,7 @@ impl Window {
             #[cfg(target_os = "macos")]
             Panel::Permission(..) => tr!(permit_help),
             Panel::Peer(_) => tr!(share_views),
+            Panel::Sharing => tr!(manage_views),
             Panel::Settings => tr!(settings),
             Panel::Guide => tr!(follow_guide),
             Panel::Close => tr!(close_app),
@@ -210,9 +218,12 @@ impl Window {
         let w = match page {
             Panel::Settings => 468.,
             Panel::Welcome => 480.,
-            Panel::Grant(..) | Panel::Reply(..) | Panel::Peer(_) | Panel::Views | Panel::Close => {
-                440.
-            }
+            Panel::Grant(..)
+            | Panel::Reply(..)
+            | Panel::Peer(_)
+            | Panel::Views
+            | Panel::Sharing
+            | Panel::Close => 440.,
             _ => 418.,
         };
         let frame = Frame::window(&ctx.style())
@@ -252,20 +263,16 @@ impl Window {
                     p.ink,
                 );
                 if page == Panel::Settings {
-                    let help = tr!(replay);
-                    let help_w = measure(ui.painter(), help, 14., true) + 46.;
-                    let at = rect(r.right() - help_w - 42., r.top(), help_w, 32.);
-                    if button(ui, at, help, Some(Glyph::Info), Kind::Quiet, true, p).clicked() {
+                    let at =
+                        Rect::from_center_size(r.right_center() - vec2(56., 0.), Vec2::splat(32.));
+                    if icon_action(ui, at, Glyph::Guide, tr!(replay), p).clicked() {
                         self.navigate(Panel::Welcome, s);
                         return;
                     }
                 }
                 let cross =
-                    Rect::from_center_size(r.right_center() - vec2(12., 0.), Vec2::splat(31.));
-                if button(ui, cross, "", Some(Glyph::Cross), Kind::Quiet, true, p)
-                    .on_hover_text(tr!(cancel))
-                    .clicked()
-                {
+                    Rect::from_center_size(r.right_center() - vec2(14., 0.), Vec2::splat(32.));
+                if icon_action(ui, cross, Glyph::Cross, tr!(dismiss), p).clicked() {
                     self.dismiss();
                     return;
                 }
@@ -295,7 +302,7 @@ impl Window {
         }
     }
 
-    fn dialog_error(&self, ui: &mut Ui, p: Palette) {
+    pub(super) fn dialog_error(&self, ui: &mut Ui, p: Palette) {
         if !self.error.is_empty() {
             ui.add_space(6.);
             ui.label(RichText::new(&self.error).color(p.red).size(14.));
@@ -306,6 +313,7 @@ impl Window {
         match page {
             Panel::Welcome => self.welcome(ui, s, p),
             Panel::Views => self.views(ui, s, p),
+            Panel::Sharing => self.manage_views(ui, p),
             Panel::Grant(id, mode) => self.grant_view(ui, *id, *mode, None, p),
             Panel::Reply(id, invite) => self.grant_view(ui, *id, invite.mode, Some(*invite), p),
             #[cfg(target_os = "macos")]
@@ -804,66 +812,70 @@ impl Window {
             if !s.addresses.contains(&self.address) {
                 self.address = s.addresses.first().cloned().unwrap_or_default();
             }
+            let expanded = self.network_options || s.addresses.is_empty();
+            let (mut line, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
+            if expanded {
+                let refresh =
+                    Rect::from_center_size(line.right_center() - vec2(19., 0.), Vec2::splat(38.));
+                if icon_action(ui, refresh, Glyph::Refresh, tr!(refresh), p).clicked() {
+                    self.address.clear();
+                    self.simple("refresh");
+                }
+                line.max.x = refresh.left() - 8.;
+            }
             if s.addresses.is_empty() {
-                note(ui, tr!(no_network), p);
+                ui.scope_builder(UiBuilder::new().max_rect(line), |ui| {
+                    note(ui, tr!(no_network), p)
+                });
             } else {
-                let automatic = s.addresses.first() == Some(&self.address);
-                let caption = if automatic {
+                let caption = if s.addresses.first() == Some(&self.address) {
                     tr!(auto_network).into()
                 } else {
                     tr!(network_selected, self.address)
                 };
-                if row(
+                if row_at(
                     ui,
+                    line,
                     &caption,
-                    if self.network_options {
-                        Glyph::Up
-                    } else {
-                        Glyph::Down
-                    },
+                    if expanded { Glyph::Up } else { Glyph::Down },
                     false,
                     p,
                 ) {
-                    self.network_options = !self.network_options
+                    self.network_options = !self.network_options;
                 }
             }
-            if self.network_options || s.addresses.is_empty() {
-                if action(ui, tr!(refresh), Some(Glyph::Refresh), Kind::Line, true, p) {
-                    self.address.clear();
-                    self.simple("refresh");
+            if expanded && !s.addresses.is_empty() {
+                if !compact {
+                    note(ui, tr!(network_hint), p);
                 }
-                if !s.addresses.is_empty() {
-                    if !compact {
-                        note(ui, tr!(network_hint), p);
-                    }
-                    ScrollArea::vertical()
-                        .id_salt("networks")
-                        .max_height(if ui.ctx().content_rect().height() < 635. {
-                            74.
-                        } else {
-                            132.
-                        })
-                        .show(ui, |ui| {
-                            for (i, a) in s.addresses.iter().enumerate() {
-                                let chosen = *a == self.address;
-                                let t = if i == 0 {
-                                    tr!(recommended_address, a)
-                                } else {
-                                    a.clone()
-                                };
-                                if row(
-                                    ui,
-                                    &t,
-                                    if chosen { Glyph::Check } else { Glyph::Network },
-                                    chosen,
-                                    p,
-                                ) {
-                                    self.address = a.clone();
-                                    self.network_options = false
-                                }
+                ScrollArea::vertical()
+                    .id_salt("networks")
+                    .max_height(if ui.ctx().content_rect().height() < 635. {
+                        74.
+                    } else {
+                        132.
+                    })
+                    .show(ui, |ui| {
+                        for (i, a) in s.addresses.iter().enumerate() {
+                            let chosen = *a == self.address;
+                            let t = if i == 0 {
+                                tr!(recommended_address, a)
+                            } else {
+                                a.clone()
+                            };
+                            if row(
+                                ui,
+                                &t,
+                                if chosen { Glyph::Check } else { Glyph::Network },
+                                chosen,
+                                p,
+                            ) {
+                                self.address = a.clone();
+                                self.network_options = false
                             }
-                        });
-                }
+                        }
+                    });
             }
         }
         ui.add_space(12.);
@@ -890,324 +902,6 @@ impl Window {
         }
         if !add && action(ui, tr!(new_device), Some(Glyph::Plus), Kind::Quiet, true, p) {
             self.navigate(Panel::Add, s);
-        }
-    }
-
-    fn settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
-        let compact = ui.ctx().content_rect().height() < 635.;
-        ui.spacing_mut().item_spacing.y = if compact { 6. } else { 8. };
-        let pages = [
-            SettingsPage::General,
-            SettingsPage::Network,
-            SettingsPage::Updates,
-        ];
-        let active = pages
-            .iter()
-            .position(|v| *v == self.settings_page)
-            .unwrap_or(0);
-        if let Some(tab) = welcome::segments(
-            ui,
-            "settings-pages",
-            &[tr!(configure), tr!(address_more), tr!(updates)],
-            active,
-            p,
-            |_, active| font(13., active),
-        ) {
-            self.settings_page = pages[tab];
-            self.error.clear();
-        }
-        // The outer modal never scrolls. Each page keeps its own independent
-        // offset and the header, refresh action and footer stay under the pointer.
-        let height = (ui.ctx().content_rect().height() - 272.).clamp(245., 356.);
-        let top = ui.cursor().top();
-        if self.settings_page == SettingsPage::Network {
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
-            text(
-                ui.painter(),
-                r.left_center(),
-                Align2::LEFT_CENTER,
-                tr!(addresses),
-                14.,
-                true,
-                p.ink,
-            );
-            let refresh = tr!(refresh);
-            let width =
-                (measure(ui.painter(), refresh, 14., true) + 51.).clamp(100., r.width() * 0.52);
-            if button(
-                ui,
-                rect(r.right() - width, r.top() + 2., width, 34.),
-                refresh,
-                Some(Glyph::Refresh),
-                Kind::Line,
-                true,
-                p,
-            )
-            .clicked()
-            {
-                self.simple("refresh");
-            }
-        } else {
-            ui.add_space(5.);
-        }
-        let available = height - (ui.cursor().top() - top);
-        let scroll = &mut ui.spacing_mut().scroll;
-        scroll.floating = true;
-        scroll.floating_width = 4.;
-        scroll.bar_width = 7.;
-        scroll.dormant_handle_opacity = 0.50;
-        scroll.active_handle_opacity = 0.68;
-        scroll.foreground_color = true;
-        ScrollArea::vertical()
-            .id_salt(("settings-body", self.settings_page))
-            .max_height(available)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                ui.set_width((ui.available_width() - 12.).max(200.));
-                match self.settings_page {
-                    SettingsPage::General => self.preferences(ui, s, p),
-                    SettingsPage::Network => self.network_settings(ui, s, p),
-                    SettingsPage::Updates => self.update_settings(ui, s, p),
-                }
-                self.dialog_error(ui, p);
-            });
-        self.settings_footer(ui, p);
-    }
-
-    fn preferences(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
-        let idle = s.role == "idle";
-        label(ui, tr!(language), p);
-        self.language_picker(ui, s, p);
-        label(ui, tr!(link_motion), p);
-        let effects = [LinkEffect::Breathe, LinkEffect::Static, LinkEffect::Traffic];
-        let selected = effects
-            .iter()
-            .position(|&v| v == s.link_effect)
-            .unwrap_or(0);
-        if let Some(next) = welcome::segments(
-            ui,
-            "link-motion",
-            &[tr!(link_breathe), tr!(link_static), tr!(link_traffic)],
-            selected,
-            p,
-            |_, active| font(13., active),
-        ) {
-            self.command(Command {
-                action: "linkEffect".into(),
-                link_effect: Some(effects[next]),
-                ..Default::default()
-            });
-        }
-        note(
-            ui,
-            match s.link_effect {
-                LinkEffect::Breathe => tr!(link_breathe_hint),
-                LinkEffect::Static => tr!(link_static_hint),
-                LinkEffect::Traffic => tr!(link_traffic_hint),
-            },
-            p,
-        );
-        ui.separator();
-        label(ui, tr!(on_close), p);
-        let mut choice = self.prefs.close;
-        let bg = if self.tray_available && crate::i18n::current() != crate::i18n::Language::Zh {
-            tr!(background_short)
-        } else {
-            self.background_name()
-        };
-        let name = |v| match v {
-            CloseChoice::Ask => tr!(always_ask),
-            CloseChoice::Background => bg,
-            CloseChoice::Quit => tr!(quit),
-        };
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
-        let w = (r.width() - 12.) / 3.;
-        for (i, v) in [CloseChoice::Ask, CloseChoice::Background, CloseChoice::Quit]
-            .into_iter()
-            .enumerate()
-        {
-            let b = rect(r.left() + i as f32 * (w + 6.), r.top(), w, r.height());
-            if button(
-                ui,
-                b,
-                name(v),
-                None,
-                if v == choice { Kind::Solid } else { Kind::Line },
-                true,
-                p,
-            )
-            .clicked()
-            {
-                choice = v
-            }
-        }
-        if choice != self.prefs.close {
-            self.save(Preferences {
-                close: choice,
-                ..self.prefs
-            });
-        }
-        let mut dark = self.prefs.dark;
-        if toggle(ui, tr!(dark), &mut dark, p) && self.save(Preferences { dark, ..self.prefs }) {
-            skin(ui.ctx(), dark);
-        }
-        #[cfg(windows)]
-        if let Some(mut enabled) = self.launch_at_login
-            && toggle(ui, tr!(setup_login), &mut enabled, p)
-        {
-            if !setup::set_login(enabled) {
-                self.error = tr!(save_device_error).into();
-            }
-            self.launch_at_login = setup::login_enabled();
-        }
-        ui.separator();
-        label(ui, tr!(computer_name), p);
-        let enter = field(ui, &mut self.name, tr!(device_name), idle);
-        if !idle {
-            note(ui, tr!(stop_to_edit), p);
-        }
-        if idle
-            && self.name != s.local.name
-            && (action(ui, tr!(save_name), None, Kind::Solid, true, p) || enter)
-            && self.command(Command {
-                action: "rename".into(),
-                name: self.name.trim().into(),
-                ..Default::default()
-            })
-        {
-            self.name = self.name.trim().into();
-        }
-        ui.add_space(3.);
-        ui.separator();
-        label(ui, tr!(saved_connections), p);
-        let prefs = self.app.continuity();
-        let (mut retry, mut launch) = (!prefs.no_retry, prefs.on_launch);
-        let changed = toggle(ui, tr!(retry_connection), &mut retry, p);
-        if (toggle(ui, tr!(resume_connection), &mut launch, p) || changed)
-            && let Err(e) = self.app.set_continuity(retry, launch)
-        {
-            self.error = e.to_string();
-        }
-        note(ui, tr!(resume_tip), p);
-        for (id, saved) in &prefs.views {
-            if saved.resume_pin.is_none() {
-                continue;
-            }
-            let name = fit(
-                ui.painter(),
-                &saved.name,
-                font(14., true),
-                ui.available_width() - 154.,
-            );
-            label(ui, &format!("{name} · {}", saved.mode.label()), p);
-            if action(
-                ui,
-                tr!(revoke_resume),
-                Some(Glyph::Stop),
-                Kind::Danger,
-                true,
-                p,
-            ) && let Err(e) = self.app.revoke_view(id)
-            {
-                self.error = e.to_string();
-            }
-        }
-    }
-
-    fn network_settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
-        let idle = s.role == "idle";
-        if s.addresses.is_empty() {
-            note(ui, tr!(unavailable), p);
-        }
-        for (i, addr) in s.addresses.iter().enumerate() {
-            let confirmation = tr!(copied_address, addr);
-            let copied = self
-                .notice
-                .as_ref()
-                .is_some_and(|(text, end)| text == &confirmation && ui.input(|i| i.time) < *end);
-            let t = if copied {
-                confirmation.clone()
-            } else if s.address == *addr && s.role == "host" {
-                tr!(active_address, addr)
-            } else if i == 0 && idle {
-                tr!(preferred_address, addr)
-            } else {
-                addr.clone()
-            };
-            if row(
-                ui,
-                &t,
-                if copied { Glyph::Check } else { Glyph::Copy },
-                copied,
-                p,
-            ) {
-                ui.ctx().copy_text(addr.clone());
-                self.toast(ui.ctx(), confirmation);
-            }
-        }
-        if !s.hosts.is_empty() {
-            ui.separator();
-            label(ui, tr!(trusted_hosts), p);
-            for a in &s.hosts {
-                let (r, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 38.), Sense::hover());
-                text(
-                    ui.painter(),
-                    r.left_center(),
-                    Align2::LEFT_CENTER,
-                    a,
-                    14.,
-                    false,
-                    p.ink,
-                );
-                if button(
-                    ui,
-                    rect(r.right() - 115., r.top(), 115., r.height()),
-                    tr!(forget),
-                    Some(Glyph::Unlink),
-                    Kind::Danger,
-                    idle,
-                    p,
-                )
-                .clicked()
-                    && idle
-                {
-                    self.panel = Panel::ForgetHost(a.clone());
-                }
-            }
-        }
-        ui.separator();
-        label(ui, tr!(security), p);
-        note(ui, tr!(security_details), p);
-        note(ui, tr!(network_trust_tip), p);
-    }
-
-    // Keep quit reachable even with a large system font or many interfaces.
-    fn settings_footer(&mut self, ui: &mut Ui, p: Palette) {
-        ui.separator();
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::hover());
-        text(
-            ui.painter(),
-            row.left_center(),
-            Align2::LEFT_CENTER,
-            concat!("Omni Arrow   ·   ", env!("CARGO_PKG_VERSION")),
-            13.,
-            false,
-            p.muted,
-        );
-        let exit = rect(row.right() - 178., row.top(), 178., 40.);
-        if button(
-            ui,
-            exit,
-            tr!(quit_app),
-            Some(Glyph::Power),
-            Kind::Danger,
-            true,
-            p,
-        )
-        .clicked()
-        {
-            self.quit(ui.ctx());
         }
     }
 }

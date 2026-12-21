@@ -471,8 +471,15 @@ pub enum Glyph {
     Pause,
     Move,
     Locate,
+    Guide,
+    Language,
+    Activity,
+    Window,
+    Retry,
+    Startup,
+    Calendar,
 }
-const SYMBOL_ROWS: usize =
+pub(super) const SYMBOL_ROWS: usize =
     include_bytes!("../../web/dist-native/symbols.rgba").len() / (512 * 64 * 4);
 pub fn icon(p: &Painter, g: Glyph, center: Pos2, size: f32, col: Color32) {
     let i = g as usize;
@@ -541,19 +548,68 @@ pub fn target(
     enabled: bool,
     sense: Sense,
 ) -> Response {
+    let resp = button_response(ui, r, id, name, enabled, sense);
+    if resp.has_focus() {
+        outline(ui.painter(), r.expand(3.), 10, hex(0x548bff));
+    }
+    resp
+}
+
+// Grouped controls resolve focus across all rows before painting a single ring.
+pub fn button_response(
+    ui: &mut Ui,
+    r: Rect,
+    id: impl std::hash::Hash,
+    name: &str,
+    enabled: bool,
+    sense: Sense,
+) -> Response {
     let resp = ui.interact(
         r,
         ui.make_persistent_id(id),
         if enabled { sense } else { Sense::hover() },
     );
     resp.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name));
-    if resp.has_focus() {
-        outline(ui.painter(), r.expand(3.), 10, hex(0x548bff));
-    }
     if enabled {
         resp.on_hover_cursor(CursorIcon::PointingHand)
     } else {
         resp
+    }
+}
+
+// Every compact action keeps its full name for assistive technology. Pointer
+// users can hover, keyboard users can Tab, and a touch on an info mark works too.
+pub fn icon_action(ui: &mut Ui, r: Rect, glyph: Glyph, label: &str, p: Palette) -> Response {
+    let res = button_response(
+        ui,
+        r,
+        ("icon", glyph as usize, label),
+        label,
+        true,
+        Sense::click(),
+    );
+    let focused = res.has_focus();
+    let hot = res.hovered() || focused;
+    if hot {
+        ui.painter().rect_filled(r, 8, p.wash);
+    }
+    if focused {
+        outline(ui.painter(), r, 8, p.blue);
+    }
+    icon(
+        ui.painter(),
+        glyph,
+        r.center(),
+        r.width().min(18.),
+        if hot { p.blue } else { p.muted },
+    );
+    if (focused && !res.hovered() && !ui.input(|i| i.pointer.is_moving()))
+        || res.clicked() && matches!(glyph, Glyph::Info)
+    {
+        res.show_tooltip_text(label);
+        res
+    } else {
+        res.on_hover_text(label)
     }
 }
 #[derive(Clone, Copy, PartialEq)]

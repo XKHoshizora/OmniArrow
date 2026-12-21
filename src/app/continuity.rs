@@ -263,11 +263,30 @@ impl App {
         Ok(())
     }
 
+    // Cancel all current grants (including dormant outgoing proposals) before
+    // doing disk I/O. Receive-only sessions, local-only previews and stored
+    // choices for unrelated devices are not part of this action.
+    pub fn stop_connected_sends(&self) -> Result<()> {
+        let mut i = self.inner.lock();
+        let mut changed = false;
+        for peer in self.previews.all().into_iter().filter(|p| p.session != 0) {
+            if peer.allow(Mode::Static)
+                && let Some(choice) = i.cfg.continuity.views.get_mut(&peer.device.id)
+            {
+                changed |= choice.resume_pin.take().is_some();
+            }
+        }
+        if changed {
+            i.cfg.save(&self.path).context(tr!(save_device_error))?;
+        }
+        Ok(())
+    }
+
     #[cfg(any(windows, target_os = "macos"))]
     pub fn revoke_views(&self) {
         let mut i = self.inner.lock();
         for peer in self.previews.all().into_iter().filter(|p| p.session != 0) {
-            peer.allow(Mode::Static)
+            peer.allow(Mode::Static);
         }
         let mut changed = false;
         for v in i.cfg.continuity.views.values_mut() {

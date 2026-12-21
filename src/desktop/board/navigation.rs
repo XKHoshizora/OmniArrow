@@ -1,30 +1,9 @@
 //! The camera lives only in this window. Dragging a screen changes the
 //! layout once on release; moving the camera never writes a configuration.
-use super::{space::Space, *};
-
-#[derive(Clone, Copy, Debug)]
-struct View {
-    origin: Pos2,
-    scale: f32,
-}
-
-impl View {
-    fn of(space: &Space) -> Self {
-        Self {
-            origin: space.origin,
-            scale: space.scale,
-        }
-    }
-    fn zoom(self, anchor: Pos2, scale: f32) -> Self {
-        Self {
-            origin: anchor + (self.origin - anchor) * (scale / self.scale),
-            scale,
-        }
-    }
-    fn apply(self, s: &mut Space) {
-        s.transform(self.origin, self.scale)
-    }
-}
+use super::{
+    space::{Space, View},
+    *,
+};
 
 #[derive(Default)]
 pub(in crate::desktop) struct Workspace {
@@ -40,7 +19,7 @@ pub(in crate::desktop) struct Workspace {
 impl Workspace {
     #[cfg(test)]
     pub(in crate::desktop) fn camera(&self) -> Option<(Pos2, f32)> {
-        self.view.map(|v| (v.origin, v.scale))
+        self.view.map(|v| (v.origin(), v.scale()))
     }
 
     #[cfg(test)]
@@ -52,7 +31,8 @@ impl Workspace {
         self.menu = Some(actions::Menu {
             id: "demo0".into(),
             opened: 0.,
-            focus: Some(0),
+            keyboard: true,
+            selected: None,
         });
     }
     pub(in crate::desktop) fn cancel(&mut self) {
@@ -60,25 +40,31 @@ impl Workspace {
         self.pan = None;
     }
 
-    pub(super) fn grid(r: Rect, p: Palette, origin: Pos2, scale: f32) -> Shape {
-        // Keep the dot field legible during zoom. The same world point stays
-        // under the cursor, including while a card pans along a window edge.
-        let mut dots = Vec::new();
-        let mut pitch = 22. * scale;
-        while pitch < 15. {
-            pitch *= 2.;
+    pub(super) fn grid(r: Rect, p: Palette, view: View) -> Shape {
+        if !r.is_finite() || !r.is_positive() {
+            return Shape::Noop;
         }
-        while pitch > 30. {
-            pitch *= 0.5;
+        let offset = view.origin() - r.min;
+        if !offset.is_finite() {
+            return Shape::Noop;
         }
-        let mut y = r.top() + (origin.y - r.top()).rem_euclid(pitch);
-        while y < r.bottom() {
-            let mut x = r.left() + (origin.x - r.left()).rem_euclid(pitch);
-            while x < r.right() {
+        let pitch = grid_pitch(view);
+        let start = r.min + vec2(offset.x.rem_euclid(pitch), offset.y.rem_euclid(pitch));
+        let cols = ((r.right() - start.x) / pitch).ceil() as usize;
+        let rows = ((r.bottom() - start.y) / pitch).ceil() as usize;
+        // Even an 8K canvas at the smallest spacing fits this budget. Omit
+        // decoration for oversized surfaces rather than stall a window event.
+        let count = cols.saturating_mul(rows);
+        if count == 0 || count > 262_144 {
+            return Shape::Noop;
+        }
+        let mut dots = Vec::with_capacity(count);
+        for row in 0..rows {
+            let y = start.y + row as f32 * pitch;
+            for col in 0..cols {
+                let x = start.x + col as f32 * pitch;
                 dots.push(Shape::circle_filled(pos2(x, y), 1., p.grid));
-                x += pitch;
             }
-            y += pitch;
         }
         Shape::Vec(dots)
     }
@@ -90,14 +76,14 @@ impl Workspace {
     }
 
     pub(super) fn freeze(&mut self, space: &Space) {
-        self.view = Some(View::of(space));
+        self.view = Some(space.view);
         self.transition = None;
     }
 
-    fn glide(&mut self, ui: &Ui, space: &Space, to: Option<View>, fit: View) {
+    fn glide(&mut self, ui: &Ui, space: &Space, to: Option<View>) {
         self.view = to;
         self.transition = (ui.style().animation_time > 0.)
-            .then(|| (View::of(space), to.unwrap_or(fit), ui.input(|i| i.time)));
+            .then(|| (space.view, to.unwrap_or(space.fitted), ui.input(|i| i.time)));
         ui.ctx().request_repaint();
     }
 
@@ -119,21 +105,20 @@ impl Workspace {
         {
             self.cancel();
             self.transition = None;
-            if let Some(view) = self.view {
-                let mut old = Space::fit(viewport(last), &s.positions);
-                view.apply(&mut old);
+            if let Some(view) = self.view
+                && let Some(mut old) = Space::fit(viewport(last), &s.positions)
+            {
+                old.view = view;
                 let pinned = old.position_at(viewport(last).center());
-                let mut resized = Space::fit(viewport(area), &s.positions);
-                resized.transform(resized.origin, view.scale);
-                resized.origin += viewport(area).center() - resized.at(pinned);
-                self.freeze(&resized);
+                space.view = view;
+                space.view = view.pan(viewport(area).center() - space.at(pinned));
+                self.freeze(space);
             }
         }
         self.count = s.positions.len();
         self.past_area = Some(area);
-        let fit = View::of(space);
         if let Some(view) = self.view {
-            view.apply(space);
+            space.view = view;
         }
         if let Some((a, b, since)) = self.transition {
             let t = ui.input(|i| ((i.time - since) / 0.18).clamp(0., 1.) as f32);
@@ -141,7 +126,7 @@ impl Workspace {
                 self.transition = None;
             } else {
                 let k = 1. - (1. - t).powi(4);
-                space.transform(a.origin.lerp(b.origin, k), lerp(a.scale..=b.scale, k));
+                space.view = a.interpolate(b, k);
                 ui.ctx().request_repaint();
             }
         }
@@ -172,10 +157,11 @@ impl Workspace {
             {
                 // Edge scroll while carrying a device. Never change its
                 // logical position until the pointer is actually released.
-                let off = p - area.shrink(22.).clamp(p);
+                let inset = 22_f32.min(area.width() * 0.5).min(area.height() * 0.5);
+                let off = p - area.shrink(inset).clamp(p);
                 if off.length_sq() > 0. {
                     let pixels = off * ui.input(|i| i.stable_dt.min(0.04)) * 12.;
-                    space.origin -= pixels;
+                    space.view = space.view.pan(-pixels);
                     self.freeze(space);
                     ui.ctx().request_repaint();
                 }
@@ -190,12 +176,12 @@ impl Workspace {
             && (special || background.drag_started_by(PointerButton::Primary))
             && let Some(start) = origin.filter(|pt| area.contains(*pt))
         {
-            self.pan = Some((start, View::of(space)));
+            self.pan = Some((start, space.view));
         }
         if let Some((start, view)) = self.pan {
             if let Some(point) = pos {
                 self.transition = None;
-                space.origin = view.origin + (point - start);
+                space.view = view.pan(point - start);
                 self.freeze(space);
             }
             if !ui
@@ -212,7 +198,7 @@ impl Workspace {
         if background.double_clicked()
             || ui.input(|i| i.key_pressed(Key::F) && i.modifiers.is_none())
         {
-            self.glide(ui, space, None, fit);
+            self.glide(ui, space, None);
         } else if hover && let Some(point) = pos {
             let multiplier = ui.input(|i| {
                 let pinch = i.zoom_delta();
@@ -223,13 +209,28 @@ impl Workspace {
                 }
             });
             if multiplier.is_finite() && (multiplier - 1.).abs() > 0.0001 {
-                let next = (space.scale * multiplier).clamp(fit.scale.min(0.25), 2.5);
-                View::of(space).zoom(point, next).apply(space);
+                let next = (space.view.scale() * multiplier)
+                    .clamp(space.fitted.scale().min(0.25), View::MAX_ZOOM);
+                space.view = space.view.zoom(point, next);
                 self.freeze(space);
             }
         }
         false
     }
+}
+
+// Pick a power-of-two subdivision of the 22-point world grid. The result
+// stays in [15, 30] without a loop that depends on floating-point progress.
+fn grid_pitch(view: View) -> f32 {
+    let raw = 22. * f64::from(view.scale());
+    let level = if raw < 15. {
+        (15. / raw).log2().ceil()
+    } else if raw > 30. {
+        (30. / raw).log2().floor()
+    } else {
+        return raw as f32;
+    };
+    (raw * level.exp2()) as f32
 }
 
 pub(super) fn viewport(mut area: Rect) -> Rect {
@@ -249,7 +250,6 @@ impl Window {
         if self.panel != Panel::Main || self.drag.is_some() || self.workspace.menu.is_some() {
             return;
         }
-        let fit = View::of(&Space::fit(viewport(area), &s.positions));
         let show_history = s.can_undo || s.can_redo;
         let size = if area.width() < 570. { 32. } else { 34. };
         let y = area.bottom() - size - 9.;
@@ -264,15 +264,21 @@ impl Window {
             outline(&painter, undo, 12, p.border);
         }
         let active = ui.input(|i| i.focused);
-        let percent = format!("{:.0}%", space.scale * 100.);
+        let cur = space.view;
+        let minimum = space.fitted.scale().min(0.25);
+        let percent = format!("{:.0}%", cur.scale() * 100.);
         for (index, (glyph, label, enabled)) in [
             (
                 Some(Glyph::Minus),
                 tr!(canvas_out),
-                space.scale > fit.scale.min(0.25) + 0.0001,
+                cur.scale() > minimum + 0.0001,
             ),
             (None, tr!(canvas_actual), true),
-            (Some(Glyph::Plus), tr!(canvas_in), space.scale < 2.50),
+            (
+                Some(Glyph::Plus),
+                tr!(canvas_in),
+                cur.scale() < View::MAX_ZOOM,
+            ),
             (Some(Glyph::Scan), tr!(canvas_fit), true),
             (Some(Glyph::Locate), tr!(canvas_recenter), true),
             (Some(Glyph::Undo), tr!(canvas_undo), s.can_undo),
@@ -348,19 +354,15 @@ impl Window {
             if !enabled || !(resp.clicked() || shortcut) {
                 continue;
             }
-            let cur = View::of(space);
             let dest = match index {
-                0 => Some(cur.zoom(
-                    viewport(area).center(),
-                    (space.scale / 1.2).max(fit.scale.min(0.25)),
-                )),
+                0 => Some(cur.zoom(viewport(area).center(), (cur.scale() / 1.2).max(minimum))),
                 1 => Some(cur.zoom(viewport(area).center(), 1.)),
-                2 => Some(cur.zoom(viewport(area).center(), (space.scale * 1.2).min(2.5))),
+                2 => Some(cur.zoom(
+                    viewport(area).center(),
+                    (cur.scale() * 1.2).min(View::MAX_ZOOM),
+                )),
                 3 => None,
-                4 => Some(View {
-                    origin: space.origin + (viewport(area).center() - space.at(s.positions[LOCAL])),
-                    scale: space.scale,
-                }),
+                4 => Some(cur.pan(viewport(area).center() - space.at(s.positions[LOCAL]))),
                 _ => {
                     if self.simple(if index == 5 {
                         "undoLayout"
@@ -372,7 +374,7 @@ impl Window {
                     break;
                 }
             };
-            self.workspace.glide(ui, space, dest, fit);
+            self.workspace.glide(ui, space, dest);
         }
     }
 }
@@ -380,17 +382,57 @@ impl Window {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_spacing_is_bounded_at_every_zoom() {
+        for scale in [0.125, 0.25, 0.5, 1., 2.] {
+            assert_eq!(grid_pitch(View::new(Pos2::ZERO, scale).unwrap()), 22.);
+        }
+        for exp in 0..255 {
+            for mantissa in [1, 0x3fffff, 0x7fffff] {
+                let scale = f32::from_bits((exp << 23) | mantissa);
+                if let Some(view) = View::new(Pos2::ZERO, scale) {
+                    assert!((15.0..=30.0).contains(&grid_pitch(view)));
+                } else {
+                    assert!(!scale.is_normal() || scale > View::MAX_ZOOM);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grid_uses_finite_counts_even_when_float_addition_would_stall() {
+        let p = Palette::new(false);
+        let normal = rect(0., 0., 44., 44.);
+        let large = pos2(1e10, 1e10);
+        for area in [Rect::NOTHING, Rect::EVERYTHING, rect(0., 0., 1e8, 1e8)] {
+            assert!(matches!(
+                Workspace::grid(area, p, View::new(Pos2::ZERO, 1.).unwrap()),
+                Shape::Noop
+            ));
+        }
+        let dots = |r: Rect| match Workspace::grid(r, p, View::new(r.min, 1.).unwrap()) {
+            Shape::Vec(v) => v.len(),
+            _ => panic!("missing grid"),
+        };
+        assert_eq!(dots(normal), 4);
+        assert_eq!(large.x + 22., large.x);
+        assert_eq!(
+            dots(Rect::from_min_size(large, Vec2::splat(1024.))),
+            47 * 47
+        );
+    }
+
     #[test]
     fn pointer_anchor_survives_repeated_inverse_zoom() {
-        let start = View {
-            origin: pos2(-124., 210.),
-            scale: 1.,
-        };
+        let start = View::new(pos2(-124., 210.), 1.).unwrap();
         let anchor = pos2(450., 108.);
         let mut v = start;
         for factor in [1.2, 2.5, 0.25, 1.5, 0.6, 1.] {
             v = v.zoom(anchor, factor);
-            assert!(((anchor - v.origin) / v.scale - (anchor - start.origin)).length() < 0.001);
+            assert!(
+                ((anchor - v.origin()) / v.scale() - (anchor - start.origin())).length() < 0.001
+            );
         }
     }
 }

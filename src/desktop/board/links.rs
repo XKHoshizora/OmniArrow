@@ -123,16 +123,31 @@ pub(super) fn dashed(c: &Painter, a: Pos2, b: Pos2, p: Palette) {
     }
     let (a, b) = (a + delta * lo, a + delta * hi);
     let margin = delta.normalized() * 4.;
-    c.extend(Shape::dashed_line(
-        &[a + margin, b - margin],
-        Stroke::new(1.4_f32, tint(p.grid, p.muted, 0.28)),
-        4.,
-        5.,
-    ));
+    dashes(c, &[a + margin, b - margin], tint(p.grid, p.muted, 0.28));
+}
+
+// Budget the *visible* part only. Covers the diagonal of a 32K surface.
+// egui advances dash positions with f32 additions. Never pass unbounded
+// distances, including after subtracting very large world coordinates.
+const MAX_VISIBLE_LENGTH: f32 = 65_536.;
+fn dashes(c: &Painter, points: &[Pos2], color: Color32) {
+    let length: f32 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
+    if (0.0..=MAX_VISIBLE_LENGTH).contains(&length) {
+        c.extend(Shape::dashed_line(
+            points,
+            Stroke::new(1.4_f32, color),
+            4.,
+            5.,
+        ));
+    }
 }
 
 fn clipped(a: Pos2, b: Pos2, clip: Rect) -> Option<(f32, f32)> {
     let delta = b - a;
+    if !clip.is_finite() || !clip.is_positive() || !a.is_finite() || !delta.length_sq().is_finite()
+    {
+        return None;
+    }
     // Clip before tessellation. At 250% a disconnected screen can sit
     // hundreds of thousands of points off-camera.
     let (mut lo, mut hi) = (0_f32, 1_f32);

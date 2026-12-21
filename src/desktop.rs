@@ -25,8 +25,10 @@ mod paint;
 mod permissions;
 #[cfg(feature = "ui-preview")]
 mod preview;
+mod settings;
 #[cfg(windows)]
 pub mod setup;
+mod sharing;
 mod shell;
 #[cfg(test)]
 mod tests;
@@ -100,6 +102,7 @@ impl Preferences {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 enum SettingsPage {
     General,
+    Devices,
     Network,
     Updates,
 }
@@ -108,6 +111,7 @@ enum Panel {
     Main,
     Welcome,
     Views,
+    Sharing,
     Peer(u64),
     Grant(u64, Mode),
     Reply(u64, Invite),
@@ -330,8 +334,7 @@ impl Window {
             })
         );
         self.error.clear();
-        self.drag = None;
-        self.workspace.cancel();
+        self.cancel_canvas_gesture();
         if s.role == "idle" && matches!(panel, Panel::Add | Panel::Host | Panel::Join) {
             self.simple("refresh");
             let updated = self.app.snapshot();
@@ -503,13 +506,7 @@ impl Window {
                 .frame(Frame::NONE.fill(p.surface))
                 .show(ctx, |ui| {
                     let at = ui.max_rect().center();
-                    icon(
-                        ui.painter(),
-                        Glyph::Refresh,
-                        at - vec2(0., 25.),
-                        32.,
-                        p.blue,
-                    );
+                    self.activity_mark(ui, at - vec2(0., 25.), 14., p);
                     text(
                         ui.painter(),
                         at + vec2(0., 21.),
@@ -525,6 +522,12 @@ impl Window {
         self.sync_panel(s);
         self.first_connection_hint(ctx, s);
         self.refresh_views(ctx);
+        // Run the session and consent logic above even when there is no
+        // drawable surface. Never commit a drop from a minimized window.
+        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+            self.cancel_canvas_gesture();
+            return;
+        }
         #[cfg(feature = "ui-preview")]
         if preview::scene().contains("covers") {
             self.sample_covers(ctx, s);

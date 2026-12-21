@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
   <a href="#linux-选包"><img src="docs/get-linux.svg" alt="选择 Linux x64 或 ARM 安装包" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2">v0.9.2</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.3">v0.9.3</a> ·
   <a href="#安装与启动">全部下载</a> ·
   <a href="docs/quick-start.zh-Hans.md">快速上手</a> ·
   <a href="#看懂屏幕之间的连线">连线动效</a>
@@ -38,11 +38,11 @@ Omni Arrow 是一款开源的局域网键鼠共享工具，支持 Windows、macO
 
 | 平台 | 下载方式 |
 | --- | --- |
-| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64.zip) |
-| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.zip) |
+| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64.zip) |
+| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.zip) |
 | **Linux** x64 和 ARM | [按系统架构选择安装包](#linux-选包) |
 
-[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
+[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
 
 Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示「发布者未知」。请核对下载来源和校验值。
 
@@ -70,9 +70,9 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 | 系统架构 | 安装包 |
 | --- | --- |
-| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-x64.tar.gz) |
-| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-arm64.tar.gz) |
-| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-armv7hf.tar.gz) |
+| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-x64.tar.gz) |
+| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-arm64.tar.gz) |
+| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-armv7hf.tar.gz) |
 
 在 Debian、Ubuntu 或 Raspberry Pi OS 上，用系统软件安装器打开对应的 `.deb`，安装后从应用菜单启动。其他发行版请解压 `.tar.gz`，在图形会话中运行 `./omniarrow`。
 
@@ -103,7 +103,7 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 **主机点一次，全桌一起停。** 两端都使用 0.8.4 或更新版本时，在主机点 **停止共享**，所有接收端都会释放按键和鼠标按钮，停止画面传输。保持应用打开，在主机点 **启动共享**，等待中的设备会重新核验身份并自动连回。
 
-断线重连默认开启。某台电脑暂时不想加入，在那台电脑点 **断开连接** 或 **取消重连**。下次需要时手动连接。主机地址变化也要手动连接。若希望退出应用后再打开就恢复，请在各台电脑的 **设置 → 偏好设置** 中开启 **启动应用时恢复上次共享**。此项默认关闭，手动停止会清除本机的启动目标。
+断线重连默认开启。某台电脑暂时不想加入，在那台电脑点 **断开连接** 或 **取消重连**。下次需要时手动连接。主机地址变化也要手动连接。若希望退出应用后再打开就恢复，请在各台电脑的 **设置 → 设备与连接** 中开启 **启动应用时恢复上次共享**。此项默认关闭，手动停止会清除本机的启动目标。
 
 在 Mac 上选择 **后台运行** 后，连接继续，菜单栏图标保留，应用的运行图标从 Dock 隐藏。从菜单栏打开窗口即可恢复。如果你把图标固定在了 Dock，固定的快捷方式仍会保留。
 
@@ -161,7 +161,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 **记住互看选择**　互看成功后，应用会记住上次选择的设备和画面类型。默认仍要确认。两台电脑在各自的确认页都勾选 **重连后自动互看**，下次身份和画面类型都匹配时才会自动恢复。壁纸和实时屏幕不能互相替代，单向查看不会获得自动发送权限。
 
-**结束互看** 会撤销本机对这台设备的自动互看许可，键鼠连接保留。离线时可以在 **设置 → 偏好设置** 中逐台撤销。Windows 托盘和 Mac 菜单栏的 **停止发送画面** 会撤销所有自动互看许可。窗口隐藏后停止请求画面，已允许的发送仍可继续。图像只在内存中处理。
+多台设备共用一条[画面横幅](docs/sharing.png)。点设备数量可[逐台管理](docs/sharing-manager.png)。**停止全部发送** 会停止本机发送并取消对应设备的自动互看，保留只看对方的画面和键鼠连接。
+
+**结束互看** 会撤销本机对这台设备的自动互看许可，键鼠连接保留。离线时可以在 **设置 → 设备与连接** 中逐台撤销。Windows 托盘和 Mac 菜单栏的 **停止发送画面** 会撤销所有自动互看许可。窗口隐藏后停止请求画面，已允许的发送仍可继续。图像只在内存中处理。
 
 无法读取壁纸时保留默认图，绝不自动切换到截屏。Windows 上，检测到 Wallpaper Engine 时会尝试读取主屏项目声明的本地静态封面，不执行壁纸项目，也不播放视频。没有可用封面就显示默认图。在 macOS 上，Dynamic Wallpaper 运行时，如果系统当前 JPEG 与它的视频目录内的同名 MP4 能严格匹配，会尝试从本地视频选一张细节清晰的静态封面。极暗的视频封面会适度提亮暗部，原文件保持不变。不会遍历素材库。其他动态壁纸可能只提供系统底图。要查看桌面当前状态，请另行选择并授权实时屏幕。Linux 支持常见 GNOME、Cinnamon、MATE 和 Xfce 配置，需要可用的桌面设置工具和能通过系统服务确认解锁状态的本地 X11 会话。检测到锁屏或无法确认会话状态时暂停。系统休眠时无法继续采集，预览超时会恢复默认图。Linux 检测到显示器进入节能休眠时会暂停发送。仅关闭显示器的物理开关时，系统可能仍在提供画面。
 
@@ -169,7 +171,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ## 键盘应该跟到哪里
 
-**Windows 做主机时，建议把主机和接收端都更新到 0.9.2。** 如果按住键时键盘失去响应，即使鼠标或画面仍在更新，接收端也能主动松键。若看到松键提示，松开实体按键后再按一次。
+**Windows 做主机时，建议把主机和接收端都更新到 0.9.3。** 如果按住键时键盘失去响应，即使鼠标或画面仍在更新，接收端也能主动松键。若看到松键提示，松开实体按键后再按一次。
 
 | 模式 | 鼠标跨屏时 | 键盘什么时候跟过去 |
 | --- | --- | --- |
@@ -192,9 +194,11 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ## 使用偏好与更新
 
+设置顶部的书本图标可以重新打开引导。鼠标停在图标上可查看用途。**偏好设置** 调整连线动效和外观，**[设备与连接](docs/settings-devices.png)** 管理名称、重连和自动互看，**网络** 顶部可以刷新地址。
+
 ### 应用内更新
 
-首次使用 0.9.2 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
+新用户默认每天自动检查更新，升级时保留原选择。打开「设置 → 软件更新」，检查期间会显示旋转进度环，完成后直接显示结果。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
 
 **已经在用支持应用内更新的版本？** 打开 **设置 → 软件更新**，点 **检查更新**。升级会保留原有偏好。如果旧版保存的是关闭状态，想收到提醒就勾选 **每天自动检查更新**。
 
@@ -209,9 +213,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 <details>
 <summary><strong>从 0.5、0.6 或 0.7 升级</strong></summary>
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.9.2。之后可以在应用中更新。
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.9.3。之后可以在应用中更新。
 
-**从 0.6、0.7 或 0.8 系列升级时可以保留原配对。** 0.9 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt)。
+**从 0.6、0.7 或 0.8 系列升级时可以保留原配对。** 0.9 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.3) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/SHA256SUMS.txt)。
 
 从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 
@@ -241,6 +245,8 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 | macOS 12+，Apple Silicon 和 Intel | Quartz Event Tap、CGEventPost | 接收端需要辅助功能权限。主机还需要输入监控权限。请为「应用程序」里的 Omni Arrow 授权后重启应用。当前使用主显示器逻辑尺寸 |
 | Linux x64、ARM64、ARMv7 硬浮点 | XInput 2.1、XTest、X11 指针和键盘抓取 | 在 X11 图形会话中运行。系统若已占用 F11 或 F12，可能需要调整冲突快捷键 |
 
+[0.9.3 窗口回归](docs/verification-0.9.3.zh-CN.md)记录了旧版卡死的原因和修复后的验收方法。
+
 [0.9.2 三机连线动效实测](docs/verification-0.9.2.zh-CN.md)对比了实时互看时的画布更新、CPU 占用和内存。
 
 [0.9.1 键盘与画布回归](docs/verification-0.9.1.zh-CN.md)记录了丢失松键、长按、切换和连线的隔离复测。
@@ -261,7 +267,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 - **macOS**　`~/Library/Application Support/OmniArrow/device-v2.json`
 - **Linux**　`$XDG_CONFIG_HOME/OmniArrow/device-v2.json`，未设置时使用 `~/.config/OmniArrow/device-v2.json`。
 
-主机点开设备选择 **移除设备**。接收端断开后可在 **设置 → 网络与信任** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
+主机点开设备选择 **移除设备**。接收端断开后可在 **设置 → 网络** 中移除信任。更换主机或重新安装后，如果同一地址的身份发生变化，先核实设备，再移除旧记录并重新配对。
 
 遇到网络、权限、语言、屏幕或键盘问题，请查阅[常见问题与排查](docs/troubleshooting.md)。
 

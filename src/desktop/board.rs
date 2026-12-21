@@ -28,6 +28,11 @@ fn caption_shade(c: &Painter, face: Rect, height: f32) {
 }
 
 impl Window {
+    pub(super) fn cancel_canvas_gesture(&mut self) {
+        self.drag = None;
+        self.workspace.cancel();
+    }
+
     pub(super) fn main_view(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         let full = ui.max_rect();
         let (w, h) = (full.width(), full.height());
@@ -36,6 +41,10 @@ impl Window {
         let panel = (w * 0.305).clamp(300., 364.);
         let split = w - panel;
         let canvas = rect(0., header, split, h - header - footer);
+        if !canvas.is_finite() || !canvas.is_positive() {
+            self.cancel_canvas_gesture();
+            return;
+        }
         self.header(ui, rect(0., 0., w, header), s, p);
         self.board(ui, canvas, s, p);
         self.controls(ui, rect(split, header, panel, canvas.height()), s, p);
@@ -391,148 +400,14 @@ impl Window {
             self.side.clear();
             self.navigate(Panel::Add, s);
         }
-        let mut top = r.top() + 77.;
-        // The device list never changes which way an invitation goes. An
-        // incoming request stays visible without stealing keyboard focus.
         let peers = self.app.previews.all();
-        let first = peers
-            .iter()
-            .filter(|v| v.session != 0)
-            .filter_map(|peer| {
-                let info = peer.info();
-                let rank = match info.exchange {
-                    Exchange::Incoming(_) => 0,
-                    Exchange::Outgoing(_) => 1,
-                    Exchange::Active(_) => 2,
-                    Exchange::Idle => return None,
-                };
-                Some((rank, peer, info))
-            })
-            .min_by_key(|x| x.0);
-        if let Some((_, peer, info)) = first {
-            let name = fit(
-                &canvas,
-                &peer.device.name,
-                font(14., true),
-                (r.width() - 317.).max(84.),
-            );
-            let (caption, btn) = match info.exchange {
-                Exchange::Incoming(v) if v.mutual => {
-                    (tr!(incoming_mutual, name, v.mode.label()), tr!(open_invite))
-                }
-                Exchange::Incoming(v) => {
-                    (tr!(incoming_view, name, v.mode.label()), tr!(open_invite))
-                }
-                Exchange::Outgoing(v) => {
-                    (tr!(outgoing_view, name, v.mode.label()), tr!(cancel_invite))
-                }
-                Exchange::Active(v) if v.mutual => {
-                    (tr!(mutual_now, name, v.mode.label()), tr!(end_mutual))
-                }
-                Exchange::Active(v) if info.grant != Mode::Static => {
-                    (tr!(sending_to, name, v.mode.label()), tr!(stop_sending))
-                }
-                Exchange::Active(v) => (tr!(viewing_from, name, v.mode.label()), tr!(stop_viewing)),
-                Exchange::Idle => unreachable!(),
-            };
-            let caption = if let Some(problem) = info.problem
-                && matches!(info.exchange, Exchange::Active(_))
-            {
-                format!("{name} · {problem}")
-            } else {
-                caption
-            };
-            let stripe = rect(r.left() + 23., top, r.width() - 46., 46.);
-            // Keep "Stop sharing" reachable even while macOS needs permission.
-            // Reserve space for the translated labels before fitting the status.
-            let stop_width = (measure(&canvas, btn, 14., true) + 22.).max(97.);
-            let stop = Rect::from_center_size(
-                stripe.right_center() - vec2(stop_width / 2. + 9., 0.),
-                vec2(stop_width, 32.),
-            );
-            #[cfg(target_os = "macos")]
-            let help = info.permission.map(|mode| {
-                let w = measure(&canvas, tr!(permit_help), 14., true) + 24.;
-                (mode, rect(stop.left() - w - 6., stop.top(), w, 32.))
-            });
-            #[cfg(target_os = "macos")]
-            let buttons_left = help.map_or(stop.left(), |(_, r)| r.left());
-            #[cfg(not(target_os = "macos"))]
-            let buttons_left = stop.left();
-            // Keep the peer and direction available even if the painted title
-            // must be shortened in a narrow window.
-            ui.interact(
-                Rect::from_min_max(stripe.min, pos2(buttons_left - 5., stripe.bottom())),
-                ui.id().with("view-status"),
-                Sense::hover(),
-            )
-            .on_hover_text(&caption)
-            .widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &caption));
-            let incoming = matches!(info.exchange, Exchange::Incoming(_));
-            let active = matches!(info.exchange, Exchange::Active(_));
-            let accent = if active && info.problem.is_some() {
-                p.red
-            } else if active {
-                p.green
-            } else {
-                p.blue
-            };
-            canvas.rect_filled(stripe, 11, tint(p.surface, accent, 0.07));
-            outline(&canvas, stripe, 11, tint(p.surface, accent, 0.24));
-            icon(
-                &canvas,
-                if active && info.problem.is_some() {
-                    Glyph::Warning
-                } else if active {
-                    Glyph::Checks
-                } else {
-                    Glyph::Monitor
-                },
-                stripe.left_center() + vec2(23., 0.),
-                19.,
-                accent,
-            );
-            text(
-                &canvas,
-                stripe.left_center() + vec2(43., 0.),
-                Align2::LEFT_CENTER,
-                fit(
-                    &canvas,
-                    &caption,
-                    font(14., true),
-                    buttons_left - stripe.left() - 51.,
-                ),
-                14.,
-                true,
-                p.ink,
-            );
-            #[cfg(target_os = "macos")]
-            if let Some((mode, r)) = help
-                && button(ui, r, tr!(permit_help), None, Kind::Solid, true, p).clicked()
-            {
-                self.begin_confirmation(Panel::Permission(peer.session, mode));
-                return;
-            }
-            if button(
-                ui,
-                stop,
-                btn,
-                None,
-                if incoming { Kind::Solid } else { Kind::Line },
-                true,
-                p,
-            )
-            .clicked()
-            {
-                if let Exchange::Incoming(v) = info.exchange {
-                    self.begin_confirmation(Panel::Reply(peer.session, v));
-                } else if let Some(v) = info.exchange.invite() {
-                    self.stop_view(peer, v);
-                }
-            }
-            top += 50.;
-        }
+        let stripe = rect(r.left() + 23., r.top() + 77., r.width() - 46., 38.);
+        let top = stripe.top() + self.sharing_strip(ui, stripe, &peers, s, p);
         let area = rect(r.left() + 16., top, r.width() - 32., r.bottom() - top - 15.);
+        if !area.is_finite() || !area.is_positive() {
+            self.cancel_canvas_gesture();
+            return;
+        }
         let mid = area.center();
         let links = links::Links {
             canvas: &canvas,
@@ -542,7 +417,9 @@ impl Window {
                 && self.workspace.menu.is_none(),
         };
         if recv {
-            canvas.set(dots, Workspace::grid(r, p, r.min + vec2(14., 14.), 1.));
+            if let Some(view) = space::View::new(r.min + vec2(14., 14.), 1.) {
+                canvas.set(dots, Workspace::grid(r, p, view));
+            }
             if let Some(d) = &s.controller {
                 let [controller, own] = links::receiver(area, s.receiver_offset);
                 if let Some(peer) = peers.iter().find(|v| v.session != 0 && v.device.id == d.id) {
@@ -622,7 +499,11 @@ impl Window {
             }
             return;
         }
-        let (origin, scale) = ui
+        let Some(space) = space::Space::fit(navigation::viewport(area), &s.positions) else {
+            self.cancel_canvas_gesture();
+            return;
+        };
+        let view = ui
             .scope(|ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(area));
                 let clipped = ui.painter().clone();
@@ -630,10 +511,10 @@ impl Window {
                     canvas: &clipped,
                     ..links
                 };
-                self.edit_layout(ui, area, s, &links)
+                self.edit_layout(ui, area, s, &links, space)
             })
             .inner;
-        canvas.set(dots, Workspace::grid(r, p, origin, scale));
+        canvas.set(dots, Workspace::grid(r, p, view));
     }
 
     fn edit_layout(
@@ -642,10 +523,10 @@ impl Window {
         area: Rect,
         s: &Snapshot,
         links: &links::Links<'_>,
-    ) -> (Pos2, f32) {
+        mut space: space::Space,
+    ) -> space::View {
         let canvas = links.canvas;
         let p = links.palette;
-        let mut space = space::Space::fit(navigation::viewport(area), &s.positions);
         let interactive = self.panel == Panel::Main;
         let panning =
             self.workspace
@@ -678,7 +559,7 @@ impl Window {
             // The exposed + targets remain convenient drop targets as well.
             if id != LOCAL {
                 for slot in &space.base.slots {
-                    let radius = (space.base.radius * space.scale).max(17.);
+                    let radius = (space.base.radius * space.view.scale()).max(17.);
                     let center = space.plus(home, slot);
                     let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
                     if center.distance(pt) <= radius + 6.
@@ -725,7 +606,7 @@ impl Window {
         }
         let local = screens[0].2;
         if active.is_none() {
-            let radius = (space.base.radius * space.scale).max(17.);
+            let radius = (space.base.radius * space.view.scale()).max(17.);
             for slot in &space.base.slots {
                 let side = slot.side;
                 let center = space.plus(home, slot);
@@ -804,10 +685,12 @@ impl Window {
                 if d.id == LOCAL {
                     self.navigate(Panel::Views, s);
                 } else {
+                    response.surrender_focus();
                     self.workspace.menu = Some(actions::Menu {
                         id: d.id.clone(),
                         opened: ui.input(|i| i.time),
-                        focus: None,
+                        keyboard: !ui.input(|i| i.pointer.any_released()),
+                        selected: None,
                     });
                     ui.ctx().request_repaint();
                 }
@@ -956,7 +839,7 @@ impl Window {
             self.tools(ui, area, s, &space, p);
             self.card_menu(ui, area, s, &space, p);
         }
-        (space.origin, space.scale)
+        space.view
     }
 
     fn screen(&mut self, ui: &mut Ui, r: Rect, d: &Device, s: &Snapshot, p: Palette) {

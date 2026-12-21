@@ -603,14 +603,18 @@ impl Peer {
         Ok(())
     }
 
-    pub fn allow(self: &Arc<Self>, mode: Mode) {
+    /// Return whether the grant changed. Callers revoking a batch can update
+    /// just the matching saved choices, without racing a separate info read.
+    pub fn allow(self: &Arc<Self>, mode: Mode) -> bool {
         let mut s = self.state.lock();
+        let previous = s.grant;
         // The tray's global revoke must also cancel a pending invitation. It
         // cannot leave a matching late acceptance capable of starting a view.
         if self.session != 0 && mode == Mode::Static && self.revoke_invite(&mut s) {
-            return;
+            return true;
         }
         self.permit(&mut s, mode);
+        previous != s.grant
     }
 
     // A file panel can outlive the invitation. Bind the user's confirmation
