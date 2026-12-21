@@ -2,7 +2,7 @@
 
 ## For users
 
-Install 0.9.1 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.9.2 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 ![The Updates panel with daily checks enabled](updates.png)
 

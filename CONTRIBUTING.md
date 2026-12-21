@@ -28,6 +28,12 @@ For a synthetic motion sequence, point `OA_PREVIEW_TO` at an empty directory. Us
 
 Movie capture forces repaints. To assess real frame pacing, measure elapsed time between updates in an isolated window with a fixed synthetic layout, no pointer movement and no screenshot requests. Compare a visible active route with reduced motion and an open dialog. Only the active route should add frames to the normal status refresh.
 
+### Measure live link motion
+
+With the owner's consent, launch the native app with `--config-dir PATH --session-stats --compare-links` and keep the canvas visible. Start sharing and approve previews through the ordinary interface. The comparison changes only the local visualization. It cycles through Still, Breathe and Traffic in 30-second Unix time slots, so machines with synchronized clocks can be compared. Choosing a style manually cancels the override. The comparison never writes the temporary style to preferences.
+
+The one-second JSON reports on standard output include `display.frame_us`, the time between consecutive native canvas updates in microseconds, not monitor presentation times. Skip the first samples of each phase, hidden windows, intervals marked `changed` or `dropped`, and sessions without advancing preview counters. The `bidirectional` field counts recent two-way picture indicators only in Traffic. An idle Still canvas needs few redraws. Compare CPU and memory separately and report both the rate of preview delivery and the pacing of the canvas.
+
 ### Local build and test cleanup
 
 Use `python -B scripts/target_cache.py run <command> [arguments...]` for local tests, builds and packaging. The dedicated Windows WSL launcher below already manages its own storage. A plain Cargo or shell command outside these entry points has no cleanup hook.
@@ -88,9 +94,9 @@ Each build takes an exclusive lock and checks free space. Allow 8 GiB on C, 24 G
 
 ### Windows setup
 
-Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.1-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
+Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.2-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
 
-On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.1-windows-x64-setup.exe dist/OmniArrow-0.9.1-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
+On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.2-windows-x64-setup.exe dist/OmniArrow-0.9.2-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
 
 
 To assemble a local archive after building, use `python scripts/package.py TARGET PATH_TO_BINARY` with the Rust target triple. The script checks the embedded assets and collects notices for installed dependencies. Packaging does not sign or publish binaries.

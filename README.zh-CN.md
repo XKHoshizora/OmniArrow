@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="下载 Windows x64 安装程序" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="下载 macOS 通用 DMG" width="196"></a>
   <a href="#linux-选包"><img src="docs/get-linux.svg" alt="选择 Linux x64 或 ARM 安装包" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.1">v0.9.1</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2">v0.9.2</a> ·
   <a href="#安装与启动">全部下载</a> ·
   <a href="docs/quick-start.zh-Hans.md">快速上手</a>
 </p>
@@ -37,11 +37,11 @@ Omni Arrow 是一款开源的局域网键鼠共享工具，支持 Windows、macO
 
 | 平台 | 下载方式 |
 | --- | --- |
-| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64.zip) |
-| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.zip) |
+| **Windows** x64 | [安装程序](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe) · [便携 ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64.zip) |
+| **macOS** 12 及以上 | [公证版 DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.zip) |
 | **Linux** x64 和 ARM | [按系统架构选择安装包](#linux-选包) |
 
-[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
+[SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt) · [校验方法](docs/troubleshooting.md#checksums)
 
 Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示「发布者未知」。请核对下载来源和校验值。
 
@@ -69,9 +69,9 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 | 系统架构 | 安装包 |
 | --- | --- |
-| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-x64.tar.gz) |
-| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-arm64.tar.gz) |
-| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-armv7hf.tar.gz) |
+| **x64** | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-x64.tar.gz) |
+| **ARM64** | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-arm64.tar.gz) |
+| **ARMv7 硬浮点** | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-armv7hf.tar.gz) |
 
 在 Debian、Ubuntu 或 Raspberry Pi OS 上，用系统软件安装器打开对应的 `.deb`，安装后从应用菜单启动。其他发行版请解压 `.tar.gz`，在图形会话中运行 `./omniarrow`。
 
@@ -129,6 +129,10 @@ Windows 安装版和便携版均未做 Authenticode 签名，系统可能显示�
 
 Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留在当前窗口。移回或按 **F12** 可收回指针。Mac 上，后台应用无法保证完全隐藏其他应用的光标。Omni Arrow 会把闲置指针停在主屏底边、避开四角，使用触控板可直接移走。断开共享时，如果指针仍在停靠位置，程序会尝试恢复原位。
 
+### 看懂屏幕之间的连线
+
+在每台电脑的 **设置 → 偏好设置 → 连线动效** 中单独选择。默认 **呼吸** 会让亮纹向两边舒展再收回，表示可以跨屏。选择 **静态** 后，只有拖动屏幕或交接键鼠时才有动效。选择 **传输方向** 后，蓝色单箭头表示近期键鼠消息，青绿色双箭头表示预览图的收发方向。箭头速度与网速无关。切换动效不会开启画面共享。
+
 ## 用壁纸分辨设备
 
 如果 Mac 提示「数据访问被阻止」或没有可用封面，在发送端打开 **权限引导**，点 **选择图片或视频…**，选择本地文件或导出的副本。先看静态缩略图，核对接收设备或「仅在本机显示」再确认。应用只在内存中保留本次封面，不发送原文件或路径。也可以保留默认图，或在 **隐私与安全性 → 文件与文件夹** 中检查原壁纸的权限。只有实时屏幕需要录屏权限。 [各项权限的用途](docs/quick-start.zh-Hans.md#mac-提示需要权限时)
@@ -156,7 +160,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ## 键盘应该跟到哪里
 
-**Windows 做主机时，建议把主机和接收端都更新到 0.9.1。** 如果按住键时键盘失去响应，即使鼠标或画面仍在更新，接收端也能主动松键。若看到松键提示，松开实体按键后再按一次。
+**Windows 做主机时，建议把主机和接收端都更新到 0.9.2。** 如果按住键时键盘失去响应，即使鼠标或画面仍在更新，接收端也能主动松键。若看到松键提示，松开实体按键后再按一次。
 
 | 模式 | 鼠标跨屏时 | 键盘什么时候跟过去 |
 | --- | --- | --- |
@@ -181,7 +185,7 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ### 应用内更新
 
-首次使用 0.9.1 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
+首次使用 0.9.2 时，应用默认每天检查更新。「设置」图标出现蓝点时，点开即可查看新版本。下载和安装分别由你确认。
 
 **已经在用支持应用内更新的版本？** 打开 **设置 → 软件更新**，点 **检查更新**。升级会保留原有偏好。如果旧版保存的是关闭状态，想收到提醒就勾选 **每天自动检查更新**。
 
@@ -196,9 +200,9 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 <details>
 <summary><strong>从 0.5、0.6 或 0.7 升级</strong></summary>
 
-从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.9.1。之后可以在应用中更新。
+从 0.6.1 或更早版本升级，先退出旧版，手动安装一次 0.9.2。之后可以在应用中更新。
 
-**从 0.6、0.7 或 0.8 系列升级时可以保留原配对。** 0.9 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.1) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/SHA256SUMS.txt)。
+**从 0.6、0.7 或 0.8 系列升级时可以保留原配对。** 0.9 与 0.5 及更早版本无法直接联机。请先退出旧程序。可在 [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2) 下载完整发行包和 [SHA-256 校验清单](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt)。
 
 从 [0.5.0 历史版](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) 升级时，应用会保留名称、布局、原有设备身份和跟随偏好，生成独立的签名密钥。**第一次重连要再核对一次配对码**。只有两台电脑显示的三组码都相同、设备名也正确，才分别确认。以后会自动检查两种身份。不要把旧配置复制到另一台电脑。
 

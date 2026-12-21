@@ -24,6 +24,7 @@ use std::{
 };
 
 const PORT: u16 = 44171;
+mod cadence;
 mod continuity;
 type Factory = Arc<dyn Fn() -> Result<Box<dyn Desktop>> + Send + Sync>;
 
@@ -134,6 +135,7 @@ impl Snapshot {
 pub struct App {
     pub previews: crate::preview::Hub,
     pub measure_link: AtomicBool,
+    cadence: Mutex<cadence::Cadence>,
     path: PathBuf,
     open: Factory,
     inner: Mutex<Inner>,
@@ -141,6 +143,7 @@ pub struct App {
 }
 struct Inner {
     cfg: Config,
+    comparison: Option<LinkEffect>,
     history: layout::History,
     local: Device,
     addresses: Vec<String>,
@@ -255,11 +258,13 @@ impl App {
         Ok(Arc::new(Self {
             previews: Default::default(),
             measure_link: AtomicBool::new(false),
+            cadence: Default::default(),
             path,
             open,
             finished: Condvar::new(),
             inner: Mutex::new(Inner {
                 cfg,
+                comparison: None,
                 history: Default::default(),
                 local,
                 problem,
@@ -308,7 +313,8 @@ impl App {
             .filter(|p| p.session != 0)
             .map(|p| p.counts())
             .collect();
-        serde_json::json!({"crossings":crossings,"ready":ready,"inviting":inviting,"pending":pending,"peers":peers})
+        let display = self.cadence.lock().take();
+        serde_json::json!({"crossings":crossings,"ready":ready,"inviting":inviting,"pending":pending,"peers":peers,"display":display})
     }
     pub fn snapshot(&self) -> Snapshot {
         let i = self.inner.lock();
@@ -335,7 +341,7 @@ impl App {
             focus: Focus::default(),
             problem: i.problem.clone(),
             mode: i.cfg.follow,
-            link_effect: i.cfg.link_effect,
+            link_effect: i.link_effect(),
             traffic: BTreeMap::new(),
             invite: String::new(),
             remaining: 0,
@@ -453,15 +459,15 @@ impl App {
         match c.action.as_str() {
             "linkEffect" => {
                 let effect = c.link_effect.context(tr!(invalid_request))?;
+                let previous = i.link_effect();
                 if effect != i.cfg.link_effect {
                     let mut cfg = i.cfg.clone();
                     cfg.link_effect = effect;
                     self.commit(&mut i, cfg)?;
-                    if let Some(run) = &i.run {
-                        for out in run.connections.values().filter_map(Weak::upgrade) {
-                            out.activity.enable(effect == LinkEffect::Traffic);
-                        }
-                    }
+                }
+                i.comparison = None;
+                if effect != previous {
+                    i.refresh_activity();
                 }
             }
             "language" => {
@@ -939,8 +945,7 @@ impl App {
             r.host_paused = false;
             r.ready = true;
         }
-        out.activity
-            .enable(i.cfg.link_effect == LinkEffect::Traffic);
+        out.activity.enable(i.link_effect() == LinkEffect::Traffic);
         let connections = &mut i.run.as_mut().unwrap().connections;
         connections.retain(|_, weak| weak.strong_count() != 0);
         connections.insert(id.clone(), Arc::downgrade(&out));

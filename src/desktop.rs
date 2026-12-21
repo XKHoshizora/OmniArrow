@@ -579,6 +579,24 @@ impl eframe::App for Window {
             }));
         }
         self.draw(ctx, &state);
+        if self
+            .app
+            .measure_link
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            let visible =
+                self.panel == Panel::Main && ctx.input(|i| i.viewport().minimized != Some(true));
+            self.app.record_frame(
+                ctx.cumulative_frame_nr(),
+                visible.then_some(state.link_effect),
+                ctx.style().animation_time > 0.,
+                state
+                    .traffic
+                    .values()
+                    .filter(|v| v.sent && v.received)
+                    .count(),
+            );
+        }
         if ctx.input(|i| {
             i.pointer.any_released() || i.events.iter().any(|e| matches!(e, Event::Key { .. }))
         }) {

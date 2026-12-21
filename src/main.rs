@@ -58,6 +58,7 @@ async fn launch() -> Result<()> {
     let login = false;
     let mut interactive = true;
     let mut stats = false;
+    let mut compare_links = false;
     let mut previous = None;
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
@@ -66,6 +67,7 @@ async fn launch() -> Result<()> {
             #[cfg(windows)]
             Some("--on-login") => login = true,
             Some("--session-stats") => stats = true,
+            Some("--compare-links") => compare_links = true,
             Some("--after-update") => {
                 previous = Some(args.next().context("missing update reference")?);
             }
@@ -80,12 +82,16 @@ async fn launch() -> Result<()> {
             }
             Some("-h" | "--help") => {
                 println!("omniarrow [--no-open] [--config-dir PATH] [--version]");
+                println!("omniarrow --config-dir PATH --session-stats [--compare-links]");
                 return Ok(());
             }
             #[cfg(target_os = "macos")]
             Some(s) if s.starts_with("-psn_") => {}
             _ => bail!("unknown option, use --help"),
         }
+    }
+    if compare_links && !stats {
+        bail!("--compare-links requires --session-stats")
     }
     if stats && (!interactive || dir.is_none()) {
         bail!("--session-stats requires the native UI and --config-dir PATH")
@@ -111,6 +117,9 @@ async fn launch() -> Result<()> {
     if stats {
         app.measure_link
             .store(true, std::sync::atomic::Ordering::Relaxed);
+        if compare_links {
+            app.compare_links(true);
+        }
         let test = std::sync::Arc::downgrade(&app);
         tokio::spawn(async move {
             use std::io::Write;
@@ -118,7 +127,11 @@ async fn launch() -> Result<()> {
                 tokio::time::sleep(std::time::Duration::from_secs(1)).await;
                 let Some(app) = test.upgrade() else { break };
                 if writeln!(std::io::stdout(), "{}", app.session_stats()).is_err() {
+                    app.end_comparison();
                     break;
+                }
+                if compare_links {
+                    app.compare_links(false);
                 }
             }
         });

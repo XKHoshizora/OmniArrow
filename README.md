@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
   <a href="#install"><img src="docs/get-linux.svg" alt="Choose a Linux package for x64 or ARM" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.1">v0.9.1</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2">v0.9.2</a> ·
   <a href="#install">All downloads</a> ·
   <a href="#pair-two-computers">Quick start</a>
 </p>
@@ -63,9 +63,13 @@ With 0.8.3 or later on both computers, the receiver shows its position relative 
 
 [Watch a switch](docs/board-demo.gif) · [Host in the middle](docs/console.en.png) · [Dark theme](docs/desktop-dark.png) · [Layout guide](docs/README.en.md#arrange-your-desk)
 
+### Read the lines between screens
+
+Choose **Settings → Preferences → Link motion** on each computer. **Breathe** is the default. Highlights glide apart and back together where you can cross. **Still** keeps lines quiet until you drag a screen or switch input. **Traffic** shows recent input with single blue arrows and preview images with paired teal arrows. Arrow speed does not indicate bandwidth. Changing this setting never starts a preview.
+
 ## Control where you type
 
-**Using Windows as the host?** Update both ends to 0.9.1. If the keyboard stops responding during a hold, the receiver can release the key even while the pointer and previews are still moving.
+**Using Windows as the host?** Update both ends to 0.9.2. If the keyboard stops responding during a hold, the receiver can release the key even while the pointer and previews are still moving.
 
 | When you want to… | Keyboard mode |
 | --- | --- |
@@ -85,13 +89,13 @@ When a Windows host controls a Linux desktop, holding a key uses the Linux deskt
 
 | Platform | Downloads |
 | --- | --- |
-| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64.zip) |
-| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-macos-universal-notarized.zip) |
-| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-x64.tar.gz) |
-| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-arm64.tar.gz) |
-| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/omniarrow_0.9.1_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-linux-armv7hf.tar.gz) |
+| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-windows-x64.zip) |
+| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-macos-universal-notarized.zip) |
+| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-x64.tar.gz) |
+| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-arm64.tar.gz) |
+| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/omniarrow_0.9.2_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/OmniArrow-0.9.2-linux-armv7hf.tar.gz) |
 
-[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
+[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.2/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
 
 <details>
 <summary><strong>Installation notes for Windows, macOS and Linux</strong></summary>
