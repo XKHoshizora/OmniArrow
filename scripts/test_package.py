@@ -55,6 +55,27 @@ class DocumentationTests(unittest.TestCase):
         self.assertIn(b"](updates.png)", files["docs/updates.md"])
         self.assertIn(b"/blob/v1.2.3/src/update/public-key.hex", files["docs/updates.md"])
 
+    def test_link_motion_examples_are_available_offline_in_each_language(self):
+        files = package.documentation("1.2.3")
+        for mode in ("breathe", "still", "traffic"):
+            path = f"docs/link-{mode}.svg"
+            svg = files[path].decode()
+            if mode == "still":
+                self.assertNotIn("@keyframes", svg)
+            else:
+                self.assertIn("@media (prefers-reduced-motion: no-preference)", svg)
+                self.assertIn("@keyframes", svg)
+                fallback = path.replace(".svg", "-still.svg")
+                self.assertNotIn(b"@keyframes", files[fallback])
+            for name in ("README.md", "README.zh-CN.md", "docs/README.en.md", "docs/README.ja.md"):
+                with self.subTest(mode=mode, guide=name):
+                    html = ReadmeLinks()
+                    html.feed(files[name].decode())
+                    base = posixpath.dirname(name) or "."
+                    self.assertIn(posixpath.relpath(path, base), html.targets)
+                    if mode != "still":
+                        self.assertIn(posixpath.relpath(fallback, base), html.stills)
+
     def test_static_desk_illustration_matches_the_animated_one(self):
         # Redirects can lose SVG fragment state. Keep an independent, motion-free image.
         art = (package.ROOT / "docs/desk.svg").read_text(encoding="utf-8")

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" role="img" aria-labelledby="title">
+  <title id="title">Input travels right, previews travel both ways</title>
+  <style>
+    .device { fill: #edf3ff; stroke: #50688f; stroke-width: 1.6 }
+    .track { stroke: #9ab8ff; stroke-width: 1.8 }
+    .input { color: #2158e8 }
+    .preview { color: #00876e }
+    @media (prefers-color-scheme: dark) {
+      .device { fill: #1b2a44; stroke: #a6bad5 }
+      .track { stroke: #526c9c }
+      .input { color: #84afff }
+      .preview { color: #42d9bb }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .packets { animation: transfer .82s linear infinite }
+      @keyframes transfer { to { transform: translateX(60px) } }
+    }
+  </style>
+  <path class="track" d="M26 22H158"/>
+  <defs>
+    <linearGradient id="edges">
+      <stop stop-color="white" stop-opacity="0"/>
+      <stop offset=".12" stop-color="white"/>
+      <stop offset=".88" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="fade"><rect x="29" y="5" width="126" height="34" fill="url(#edges)"/></mask>
+  </defs>
+  <g mask="url(#fade)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.1">
+    <path class="packets input" d="M-2 18l4 4-4 4 M58 18l4 4-4 4 M118 18l4 4-4 4"/>
+    <path class="packets preview" d="M20 8l3 3-3 3m5-6 3 3-3 3 M80 8l3 3-3 3m5-6 3 3-3 3 M140 8l3 3-3 3m5-6 3 3-3 3"/>
+    <g transform="translate(184 44) rotate(180)">
+      <path class="packets preview" d="M20 8l3 3-3 3m5-6 3 3-3 3 M80 8l3 3-3 3m5-6 3 3-3 3 M140 8l3 3-3 3m5-6 3 3-3 3"/>
+    </g>
+  </g>
+  <g class="device" stroke-linecap="round">
+    <rect x="2" y="13" width="24" height="16" rx="3"/>
+    <rect x="158" y="13" width="24" height="16" rx="3"/>
+    <path d="M14 29v4m-6 0h12m150-4v4m-6 0h12"/>
+  </g>
+</svg>

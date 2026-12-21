@@ -28,7 +28,8 @@
 <p align="center">
   <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2">v0.9.2</a> ·
   <a href="#install">All downloads</a> ·
-  <a href="#pair-two-computers">Quick start</a>
+  <a href="#pair-two-computers">Quick start</a> ·
+  <a href="#read-the-lines-between-screens">Link motion</a>
 </p>
 
 **Type on one computer. Scroll on another.** Move the pointer across a screen edge to switch computers. Press <kbd>F11</kbd> to keep typing on your PC while you read on your Mac. Press <kbd>F12</kbd> to bring both inputs home.
@@ -65,7 +66,15 @@ With 0.8.3 or later on both computers, the receiver shows its position relative 
 
 ### Read the lines between screens
 
-Choose **Settings → Preferences → Link motion** on each computer. **Breathe** is the default. Highlights glide apart and back together where you can cross. **Still** keeps lines quiet until you drag a screen or switch input. **Traffic** shows recent input with single blue arrows and preview images with paired teal arrows. Arrow speed does not indicate bandwidth. Changing this setting never starts a preview.
+Choose **Settings → Preferences → Link motion**. Each computer remembers its own style. Changing it never starts a preview.
+
+| Preview | Link motion |
+| :---: | --- |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/link-breathe-still.svg"><img src="docs/link-breathe.svg" width="350" alt=""></picture> | **Breathe** (default) · Highlights move apart and back together to show where you can cross. A dot shows where your input moves when you switch. |
+| <img src="docs/link-still.svg" width="350" alt=""> | **Still** · Reduce CPU use. Lines move only when you drag a screen or switch input. |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/link-traffic-still.svg"><img src="docs/link-traffic.svg" width="350" alt=""></picture> | **Traffic** · Blue arrows show where input goes. Teal double arrows show where previews go. They appear with activity and move at a fixed speed. |
+
+[Three-computer test](docs/verification-0.9.2.zh-CN.md) · With live previews on, Breathe and active Traffic averaged about 60 canvas updates per second in steady use. Preview images still update at most once a second. On the six-core Jetson we tested, switching from Breathe to Still reduced average app CPU use from 12.74% to 0.49% of total capacity.
 
 ## Control where you type
 
@@ -150,4 +159,4 @@ Run `target/release/omniarrow` or `target\release\omniarrow.exe`. The published 
 
 [User guide](docs/README.en.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-**Test reports** (in Chinese) · [Interrupted holds and canvas routing](docs/verification-0.9.1.zh-CN.md) · [Canvas and pause controls](docs/verification-0.9.0.zh-CN.md) · [Three-computer keyboard handoff](docs/verification-0.8.7.zh-CN.md) · [Keyboard return and Wi-Fi latency](docs/verification-0.8.6.zh-CN.md) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)
+**Test reports** (in Chinese) · [Live preview performance](docs/verification-0.9.2.zh-CN.md) · [Interrupted holds and canvas routing](docs/verification-0.9.1.zh-CN.md) · [Canvas and pause controls](docs/verification-0.9.0.zh-CN.md) · [Three-computer keyboard handoff](docs/verification-0.8.7.zh-CN.md) · [Keyboard return and Wi-Fi latency](docs/verification-0.8.6.zh-CN.md) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)

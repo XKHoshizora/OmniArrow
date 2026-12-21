@@ -10,7 +10,7 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**New in 0.9.2** · Choose Breathe, Still or Traffic in **Settings → Preferences → Link motion**. Each computer remembers its own choice. [Keyboard and layout checks](verification-0.9.1.zh-CN.md) · [Canvas checks](verification-0.9.0.zh-CN.md) · [Three-computer keyboard test](verification-0.8.7.zh-CN.md) (in Chinese)
+**New in 0.9.2** · [Compare the three link styles](#read-the-lines-between-screens) · [Three-computer performance test](verification-0.9.2.zh-CN.md) (in Chinese)
 
 Blue links mark active routes. A bright dot moves in the direction of a focus change. A dashed line marks an empty slot or a paused or offline neighbour. [See the animation](board-demo.gif).
 
@@ -85,7 +85,17 @@ Move any screen, including the host. Drag near a neighbour to snap, drop on its 
 
 ### Read the lines between screens
 
-Choose **Settings → Preferences → Link motion** on each computer. **Breathe** is the default. Highlights glide apart and back together where you can cross. **Still** keeps lines quiet until you drag a screen or switch input. **Traffic** shows recent input with single blue arrows and preview images with paired teal arrows. Arrow speed does not indicate bandwidth. Changing this setting never starts a preview.
+Choose **Settings → Preferences → Link motion**. Each computer remembers its own style. Changing it never starts a preview.
+
+| Preview | Link motion |
+| :---: | --- |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="link-breathe-still.svg"><img src="link-breathe.svg" width="350" alt=""></picture> | **Breathe** (default) · Highlights move apart and back together to show where you can cross. A dot shows where your input moves when you switch. |
+| <img src="link-still.svg" width="350" alt=""> | **Still** · Reduce CPU use. Lines move only when you drag a screen or switch input. |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="link-traffic-still.svg"><img src="link-traffic.svg" width="350" alt=""></picture> | **Traffic** · Blue arrows show where input goes. Teal double arrows show where previews go. They appear with activity and move at a fixed speed. |
+
+[Three-computer test](verification-0.9.2.zh-CN.md) · With live previews on, Breathe and active Traffic averaged about 60 canvas updates per second in steady use. Preview images still update at most once a second. On the six-core Jetson we tested, switching from Breathe to Still reduced average app CPU use from 12.74% to 0.49% of total capacity.
+
+[Keyboard and layout checks](verification-0.9.1.zh-CN.md) · [Canvas checks](verification-0.9.0.zh-CN.md) · [Three-computer keyboard test](verification-0.8.7.zh-CN.md) (in Chinese)
 
 ## Decide where typing goes
 

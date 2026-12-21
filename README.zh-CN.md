@@ -22,7 +22,8 @@
 <p align="center">
   <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.2">v0.9.2</a> ·
   <a href="#安装与启动">全部下载</a> ·
-  <a href="docs/quick-start.zh-Hans.md">快速上手</a>
+  <a href="docs/quick-start.zh-Hans.md">快速上手</a> ·
+  <a href="#看懂屏幕之间的连线">连线动效</a>
 </p>
 
 **在 Windows 上打字，在 Mac 上滚动文档。** 鼠标移过屏幕边缘就能操作另一台电脑。按 <kbd>F11</kbd> 可以固定键盘，按 <kbd>F12</kbd> 随时收回键鼠。
@@ -131,7 +132,15 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 
 ### 看懂屏幕之间的连线
 
-在每台电脑的 **设置 → 偏好设置 → 连线动效** 中单独选择。默认 **呼吸** 会让亮纹向两边舒展再收回，表示可以跨屏。选择 **静态** 后，只有拖动屏幕或交接键鼠时才有动效。选择 **传输方向** 后，蓝色单箭头表示近期键鼠消息，青绿色双箭头表示预览图的收发方向。箭头速度与网速无关。切换动效不会开启画面共享。
+在 **设置 → 偏好设置 → 连线动效** 中选择。每台电脑单独记住设置，切换样式不会开启画面共享。
+
+| 示例 | 连线动效 |
+| :---: | --- |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/link-breathe-still.svg"><img src="docs/link-breathe.svg" width="350" alt=""></picture> | **呼吸**（默认）· 两道亮纹舒展再收回，表示可以跨屏。交接键鼠时，光点移向目标。 |
+| <img src="docs/link-still.svg" width="350" alt=""> | **静态** · 平时连线静止，减少干扰和 CPU 占用。拖动屏幕或交接键鼠时仍有动效。 |
+| <picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/link-traffic-still.svg"><img src="docs/link-traffic.svg" width="350" alt=""></picture> | **传输方向** · 有新活动时才显示箭头。蓝色单箭头表示键鼠，青绿色双箭头表示预览图。箭头速度与网速无关。 |
+
+[三机实测](docs/verification-0.9.2.zh-CN.md) · Windows 同时与 Mac 和 Jetson 实时互看。「呼吸」和「传输方向」稳定时画布每秒约更新 60 次，缩略图每秒最多更新一次。六核 Jetson 从「呼吸」切到「静态」后，应用平均 CPU 占用从整机的 12.74% 降至 0.49%。
 
 ## 用壁纸分辨设备
 
@@ -231,6 +240,8 @@ Windows 做主机时，鼠标离开后本机指针暂时隐藏，键盘仍可留
 | Windows x64 | Win32 低级输入钩子、SendInput | 普通桌面会话。权限较高的窗口、系统安全桌面和受保护的快捷键可能无法操作 |
 | macOS 12+，Apple Silicon 和 Intel | Quartz Event Tap、CGEventPost | 接收端需要辅助功能权限。主机还需要输入监控权限。请为「应用程序」里的 Omni Arrow 授权后重启应用。当前使用主显示器逻辑尺寸 |
 | Linux x64、ARM64、ARMv7 硬浮点 | XInput 2.1、XTest、X11 指针和键盘抓取 | 在 X11 图形会话中运行。系统若已占用 F11 或 F12，可能需要调整冲突快捷键 |
+
+[0.9.2 三机连线动效实测](docs/verification-0.9.2.zh-CN.md)对比了实时互看时的画布更新、CPU 占用和内存。
 
 [0.9.1 键盘与画布回归](docs/verification-0.9.1.zh-CN.md)记录了丢失松键、长按、切换和连线的隔离复测。
 
