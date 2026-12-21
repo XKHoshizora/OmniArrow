@@ -22,7 +22,7 @@ A **solid blue line** marks an available crossing. When the mouse or keyboard sw
 
 On versions with **Settings → Preferences → Link motion**, choose a style on each computer.
 
-- **Breathe** is the default. Stationary highlights gently pulse to show available routes.
+- **Breathe** is the default. Pairs of highlights glide apart and back together on available routes. Only the handoff dot points to the device taking control.
 - **Still** only animates when you drag a screen or switch input.
 - **Traffic** shows recent transfers. Single blue arrows indicate input and double teal arrows indicate previews. Arrow speed is independent of network speed. If there is no direct crossing, arrows beside the remote computer point down for transfers to it and up for transfers from it.
 

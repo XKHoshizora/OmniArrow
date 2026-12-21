@@ -96,7 +96,10 @@ export function Wire({ link, from, to, status, live, editing, pending, quiet }: 
   const span = Math.hypot(dx, dy)
   // Let a new crest enter through a port as the path grows. Rounding the
   // repeat count mid-drag would move every highlight at the same time.
-  const repeats = Math.max(1, editing ? span / 70 : Math.ceil(span / 80))
+  const repeats = editing ? span / 70 : Math.ceil(span / 80)
+  const pairs = Math.round(span / 168)
+  const pattern = !editing && status.link_effect === 'breathe' ? pairs : repeats
+  const pathLength = 100 * Math.max(1, pattern)
   const style = !live ? 'inactive' : pending ? 'pending' : editing ? 'proposed' : 'live'
   const lit = [link.a, link.b].some((id) => focus.mouse === id || focus.keyboard === id)
 
@@ -155,8 +158,8 @@ export function Wire({ link, from, to, status, live, editing, pending, quiet }: 
             <Transfers status={status} link={link} d={d} span={span} />
           ) : (
             <>
-              <path className="signal" d={d} pathLength={100 * repeats} />
-              <path className="crest" d={d} pathLength={100 * repeats} />
+              <path className="signal" d={d} pathLength={pathLength} />
+              <path className="crest" d={d} pathLength={pathLength} />
             </>
           )}
           {!editing && (

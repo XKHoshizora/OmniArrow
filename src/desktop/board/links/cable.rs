@@ -1,16 +1,16 @@
 //! A single centreline for the proposed drop, connected state and handoff.
-//! All distances are in painted points, so zooming changes the number of
-//! highlights, never their speed or the logical crossing range.
+//! All distances are in painted points. Zoom never changes the logical
+//! crossing range.
 use super::*;
 
 const STEPS: usize = 24;
-// Keep every highlight in phase. A travelling wave would read as a transfer,
-// even when no input or preview data is moving between the two devices.
 const BREATH_SECONDS: f64 = 2.8;
 
-fn brightness(now: f64) -> f32 {
-    let angle = std::f64::consts::TAU * now / BREATH_SECONDS;
-    0.72 + 0.28 * angle.cos() as f32
+// Split and rejoin at the same point. The two crests always have opposite
+// velocities, so an available route never suggests a particular sender.
+fn expansion(now: f64) -> f32 {
+    let phase = (now / BREATH_SECONDS).fract();
+    (0.5 - 0.5 * (std::f64::consts::TAU * phase).cos()) as f32
 }
 
 pub(in crate::desktop::board) struct Cable {
@@ -91,8 +91,7 @@ impl Cable {
         center: f32,
         half: f32,
         limits: std::ops::Range<f32>,
-        color: Color32,
-        preview: bool,
+        stroke: Stroke,
     ) {
         let start = (center - half).max(limits.start);
         let end = (center + half).min(limits.end);
@@ -105,8 +104,8 @@ impl Cable {
             let intensity = (1. - ((s - center) / half).powi(2)).max(0.).powi(2);
             let at = self.at(s);
             let normal = (self.at(s + 0.5) - self.at(s - 0.5)).normalized().rot90();
-            let width = 0.55 + intensity * if preview { 1.5 } else { 0.95 };
-            let ink = color.gamma_multiply(intensity);
+            let width = 0.55 + intensity * (0.5 * stroke.width - 0.55);
+            let ink = stroke.color.gamma_multiply(intensity);
             for (r, col) in [
                 (-width - 0.95, Color32::TRANSPARENT),
                 (-width, ink),
@@ -229,28 +228,40 @@ impl Cable {
             }
             return;
         }
-        // Only a proposed route sweeps. Anchor its wave to distance so a
-        // new crest enters at the port without shifting the other crests.
-        let (pitch, phase, color) = if preview {
-            let phase = motion.map_or(0.5, |t| (t * 0.8).fract() as f32);
-            let ink = if p.dark { hex(0x73ddff) } else { hex(0x006bf2) };
-            (span.min(70.), phase, ink)
+        if let (Pattern::Idle, Some(now)) = (pattern, motion) {
+            // Measure in arc length so both sides meet at the same time
+            // even on a bend. Bound the work to visible pairs at high zoom.
+            let open = expansion(now);
+            let count = (span / 168.).round().max(1.);
+            let pitch = span / count;
+            let offset = pitch * (0.055 + 0.285 * open);
+            let half = pitch * (0.12 + 0.075 * open);
+            let stroke = Stroke::new(3.1 + 1.9 * open, accent.gamma_multiply(0.56 + 0.44 * open));
+            let first = ((lo - pad) / pitch).floor().max(0.) as usize;
+            let last = ((hi - pad) / pitch).ceil().min(count) as usize;
+            for i in first..last {
+                let mid = pad + (i as f32 + 0.5) * pitch;
+                for center in [mid - offset, mid + offset] {
+                    self.crest(c, center, half, pad..end, stroke);
+                }
+            }
         } else {
-            let ink = accent.gamma_multiply(motion.map_or(1., brightness));
-            (span / (span / 80.).ceil(), 0.5, ink)
-        };
-        let first = ((lo - pad) / pitch).floor() as i32 - 1;
-        let last = ((hi - pad) / pitch).ceil() as i32 + 1;
-        for i in first..last {
-            let center = pad + (i as f32 + phase) * pitch;
-            self.crest(
-                c,
-                center,
-                pitch * if preview { 0.34 } else { 0.29 },
-                pad..end,
-                color,
-                preview,
-            );
+            // Anchor the drag preview to distance, so a new crest enters
+            // at the port without shifting all the other crests.
+            let (pitch, phase, stroke) = if preview {
+                let phase = motion.map_or(0.5, |t| (t * 0.8).fract() as f32);
+                let ink = if p.dark { hex(0x73ddff) } else { hex(0x006bf2) };
+                (span.min(70.), phase, Stroke::new(4.1_f32, ink))
+            } else {
+                (span / (span / 80.).ceil(), 0.5, Stroke::new(3_f32, accent))
+            };
+            let first = ((lo - pad) / pitch).floor() as i32 - 1;
+            let last = ((hi - pad) / pitch).ceil() as i32 + 1;
+            for i in first..last {
+                let center = pad + (i as f32 + phase) * pitch;
+                let half = pitch * if preview { 0.34 } else { 0.29 };
+                self.crest(c, center, half, pad..end, stroke);
+            }
         }
         if preview {
             let radius = (length * 0.36).min(5.4);
@@ -263,8 +274,7 @@ impl Cable {
         if motion.is_some() {
             // egui subtracts one predicted frame from this delay. Coalesced
             // across all visible links, independent of the 300 ms status poll.
-            let delay = if preview { 32 } else { 50 };
-            c.ctx().request_repaint_after(Duration::from_millis(delay));
+            c.ctx().request_repaint_after(Duration::from_millis(32));
         }
     }
 }
@@ -302,7 +312,7 @@ mod tests {
     }
 
     #[test]
-    fn long_links_gain_visible_highlights_and_only_dragged_edges_sweep() {
+    fn breathing_links_open_symmetrically_and_still_links_do_not_move() {
         let ctx = Context::default();
         let render = |start, end, time, preview| {
             let out = ctx.run(RawInput::default(), |ctx| {
@@ -335,15 +345,25 @@ mod tests {
         let short = render(0., 60., None, false);
         let long = render(0., 640., None, false);
         assert!(long.len() > short.len() && long.len() >= 8);
-        // Each crest dims together, without shifting along the route or
-        // vanishing. Reduced motion keeps the fully legible steady state.
-        let dim = render(0., 640., Some(BREATH_SECONDS / 2.), false);
-        assert_eq!(long, render(0., 640., Some(BREATH_SECONDS), false));
-        assert_eq!(long.len(), dim.len());
-        for (bright, faint) in long.iter().zip(&dim) {
-            assert!(bright.iter().map(|v| v.pos).eq(faint.iter().map(|v| v.pos)));
-            let peak = faint.iter().map(|v| v.color.a()).max().unwrap();
-            assert!((110..=114).contains(&peak));
+        assert_eq!(long, render(0., 640., None, false));
+        // Sample a bend at rest, at full expansion and after the wrap.
+        for end in [60., 640.] {
+            let closed = render(0., end, Some(0.), false);
+            let open = render(0., end, Some(BREATH_SECONDS / 2.), false);
+            assert_eq!(closed, render(0., end, Some(BREATH_SECONDS), false));
+            assert_eq!(closed.len(), if end == 60. { 2 } else { 8 });
+            assert_eq!(closed.len(), open.len());
+            for (i, (a, b)) in closed.iter().zip(&open).enumerate() {
+                let peak = |m: &[epaint::Vertex]| {
+                    let v = m.iter().max_by_key(|v| v.color.a()).unwrap();
+                    (v.pos, v.color.a())
+                };
+                let (at, dim) = peak(a);
+                let (to, bright) = peak(b);
+                assert!(dim > 120 && bright > dim + 80);
+                assert!(at.distance(to) > 20.);
+                assert_eq!(at.x > to.x, i % 2 == 0);
+            }
         }
         let fixed = render(0., 640., None, true);
         assert_eq!(fixed, render(0., 640., None, true));
@@ -355,17 +375,26 @@ mod tests {
         let clipped = render(-1e6, 1e6, Some(1.), true);
         assert!((8..=14).contains(&clipped.len()));
         assert!(clipped.iter().flatten().all(|v| v.pos.is_finite()));
+        let clipped = render(-1e6, 1e6, Some(1.), false);
+        assert!((6..=12).contains(&clipped.len()));
+        assert!(clipped.iter().flatten().all(|v| v.pos.is_finite()));
     }
 
     #[test]
-    fn brightness_stays_smooth_across_cycles_and_long_uptimes() {
+    fn breathing_eases_at_both_turns_and_across_long_uptimes() {
         for start in [0., 86400.] {
-            let mut previous = brightness(start);
-            for step in 1..=120 {
-                let current = brightness(start + step as f64 / 24.);
-                assert!((current - previous).abs() < 0.027);
+            let mut previous = expansion(start);
+            for step in 1..=336 {
+                let time = start + step as f64 / 60.;
+                let current = expansion(time);
+                assert!((current - previous).abs() < 0.019);
+                assert!((current - expansion(time + BREATH_SECONDS)).abs() < 1e-6);
                 previous = current;
             }
+        }
+        for turn in [BREATH_SECONDS / 2., BREATH_SECONDS] {
+            assert!((expansion(turn) - expansion(turn - 1. / 60.)).abs() < 0.0004);
+            assert_eq!(expansion(turn + 1. / 60.), expansion(turn - 1. / 60.));
         }
     }
 }

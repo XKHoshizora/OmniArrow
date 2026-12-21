@@ -22,6 +22,8 @@ const wireCycle = (path) =>
         return {
           offset: parseFloat(style.strokeDashoffset),
           ink: parseFloat(style.strokeOpacity),
+          width: parseFloat(style.strokeWidth),
+          strokes: style.strokeDasharray.split(',').map(parseFloat),
         }
       })
     } finally {
@@ -250,12 +252,19 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
     const band = mac.locator('.receiver-board .wire .' + layer)
     await expect(band).toHaveCSS('animation-name', 'route-breathe')
     const cycle = await wireCycle(band)
-    expect(new Set(cycle.map((frame) => frame.offset)).size).toBe(1)
-    expect(cycle[0].ink).toBeGreaterThan(cycle[1].ink)
-    expect(cycle[1].ink).toBeGreaterThan(cycle[2].ink)
-    expect(cycle[2].ink).toBeGreaterThan(0)
-    expect(cycle[1].ink).toBeCloseTo(cycle[3].ink)
-    expect(cycle[0].ink).toBeCloseTo(cycle[4].ink)
+    for (const frame of cycle) {
+      const [left, gap, right, outer] = frame.strokes
+      expect(left).toBeCloseTo(right)
+      expect(left + gap + right + outer).toBeCloseTo(100)
+      // The two crests must remain centred through the whole breath.
+      expect(frame.offset * -2 + left + gap + right).toBeCloseTo(100)
+    }
+    expect(cycle[0].ink).toBeGreaterThan(0)
+    expect(cycle[2].ink).toBeGreaterThan(cycle[0].ink)
+    expect(cycle[2].width).toBeGreaterThan(cycle[0].width)
+    expect(cycle[2].offset - cycle[0].offset).toBeGreaterThan(25)
+    expect(cycle[1].offset).toBeCloseTo(cycle[3].offset)
+    expect(cycle[0]).toEqual(cycle[4])
   }
   await mac.emulateMedia({ reducedMotion: 'reduce' })
   await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS('animation-name', 'none')

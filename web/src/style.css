@@ -309,6 +309,9 @@ p {
   opacity: 0.1;
 }
 .wire .signal {
+  --open-pair: 24 44 24 8;
+  --open-start: -4px;
+  --open-width: 3.5px;
   --center: -32px;
   stroke-dasharray: 36 64;
   stroke-dashoffset: var(--center);
@@ -316,6 +319,9 @@ p {
   opacity: 0.46;
 }
 .wire .crest {
+  --open-pair: 12 56 12 20;
+  --open-start: -10px;
+  --open-width: 5px;
   --center: -43px;
   stroke-dasharray: 14 86;
   stroke-dashoffset: var(--center);
@@ -408,9 +414,20 @@ body:has([role='dialog'], dialog[open]) .wire .handoff {
     stroke-opacity: var(--exit);
   }
 }
+/* One repeat is 100 units along the curve. Two equal strokes open
+   from its centre to 16 and 84, then glide back without a direction. */
 @keyframes route-breathe {
+  0%,
+  100% {
+    stroke-dasharray: 11 0 11 78;
+    stroke-dashoffset: -39px;
+    stroke-opacity: 0.56;
+  }
   50% {
-    stroke-opacity: 0.44;
+    stroke-dasharray: var(--open-pair);
+    stroke-dashoffset: var(--open-start);
+    stroke-width: var(--open-width);
+    stroke-opacity: 1;
   }
 }
 @keyframes preview-sweep {

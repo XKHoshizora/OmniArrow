@@ -366,7 +366,7 @@ mod tests {
     }
 
     #[test]
-    fn handoff_moves_in_each_direction_then_returns_to_a_quiet_link() {
+    fn breathing_moves_both_ways_but_only_handoffs_show_a_direction_dot() {
         let dir = tempfile::tempdir().unwrap();
         let app = crate::app::tests::window_fixture(dir.path());
         let ctx = Context::default();
@@ -418,10 +418,18 @@ mod tests {
             dots[1].0
         };
         let idle = frame(0., &s, true);
-        assert_eq!(idle.0.len(), 2);
+        assert_eq!(idle.0.len(), 3);
         assert!(idle.1.is_empty());
-        // Brightness can change, but no geometry should drift before input moves.
-        assert_eq!(frame(0.1, &s, true), frame(0.4, &s, true));
+        // One fixed track and two crests travelling equally far apart,
+        // even on a 64-point route. No ownership change or handoff dot.
+        let opening = frame(0.7, &s, true);
+        assert!(opening.1.is_empty());
+        assert_eq!(idle.0[0], opening.0[0]);
+        let travel = |i: usize| opening.0[i][0].x - idle.0[i][0].x;
+        let left = Rect::from_points(&opening.0[1]).center().x;
+        let right = Rect::from_points(&opening.0[2]).center().x;
+        assert!(travel(1) < 0. && travel(2) > 0.);
+        assert!((left + right - 64.).abs() < 0.01);
         s.focus.mouse.clone_from(&peer.id);
         assert_eq!(pulse(1., &s), 6.);
         assert!((pulse(1.215, &s) - 32.).abs() < 0.01);
@@ -507,7 +515,7 @@ mod tests {
         let preview = delay(true, true, false, false, 12., true);
         let steady = delay(false, true, false, false, 12., true);
         assert!(preview <= Duration::from_millis(32));
-        assert!(preview < steady && steady <= Duration::from_millis(50));
+        assert!(steady <= Duration::from_millis(32));
         for editing in [false, true] {
             for quiet in [
                 delay(editing, false, false, false, 12., true),
