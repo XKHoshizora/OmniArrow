@@ -134,6 +134,22 @@ impl Window {
             }
         }
         s.positions = crate::layout::aligned(&s.devices);
+        if scene.contains("branches") && s.devices.len() >= 2 {
+            for (index, y) in [-660, 660].into_iter().enumerate() {
+                let id = &s.devices[index].id;
+                s.positions
+                    .insert(id.clone(), crate::layout::Position { x: 1380, y });
+            }
+            s.can_undo = true;
+        }
+        if scene.contains("input-off") {
+            s.paused.insert("demo0".into());
+            s.receiver_paused = true;
+        }
+        if scene.contains("actions") {
+            ctx.input_mut(|i| i.focused = true);
+            self.workspace.sample_menu();
+        }
         if scene.contains("stagger")
             && let Some(at) = s.positions.get_mut("demo0")
         {
@@ -201,7 +217,9 @@ impl Window {
             SettingsPage::General
         };
         self.guided = scene.contains("guided");
-        self.panel = if scene.contains("welcome") {
+        self.panel = if scene.contains("actions") {
+            Panel::Main
+        } else if scene.contains("welcome") {
             Panel::Welcome
         } else if scene.contains("request") && scene.contains("confirm") {
             let peer = remote.unwrap();

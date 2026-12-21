@@ -312,11 +312,29 @@ fn encrypted_bidirectional_fixture_input_and_grant_isolation() {
     assert_eq!(b.info().grant, Mode::Static);
     a.allow(Mode::Wallpaper);
     b.allow(Mode::Live);
+    // Generate the first synthetic frames only *after* the receiver sees
+    // the pause, so cached thumbnails can't mask a paused transport.
+    let control = |action: &str| {
+        host.command(crate::app::Command {
+            action: action.into(),
+            id: a.device.id.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    };
+    control("pauseInput");
+    wait_for(|| client.snapshot().receiver_paused);
+    assert!(a.visible(true).is_none() && b.visible(true).is_none());
     let start = Instant::now();
     tick(&a);
     tick(&b);
     wait_for(|| a.visible(true).is_some() && b.visible(true).is_some());
     eprintln!("Two encrypted test thumbnails {:?}", start.elapsed());
+    assert!(client.snapshot().receiver_paused);
+    assert_eq!(a.info().grant, Mode::Wallpaper);
+    assert_eq!(b.info().grant, Mode::Live);
+    control("resumeInput");
+    wait_for(|| !client.snapshot().receiver_paused);
     let r = router(&host);
     let cmd = crate::app::Command {
         action: "target".into(),

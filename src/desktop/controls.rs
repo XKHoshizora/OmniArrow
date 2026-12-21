@@ -111,7 +111,9 @@ impl Window {
                 }
                 y += 13.;
             }
-            let msg = if s.ready {
+            let msg = if s.receiver_paused {
+                tr!(controls_paused)
+            } else if s.ready {
                 tr!(receiver_info)
             } else if s.reconnecting {
                 tr!(wait_resume_help)
@@ -140,7 +142,10 @@ impl Window {
             } else {
                 device(s, id).map_or(tr!(not_connected), |d| d.name.as_str())
             };
-            let can = active && s.devices.iter().any(|d| d.online);
+            let can = active
+                && s.devices
+                    .iter()
+                    .any(|d| d.online && !s.paused.contains(&d.id));
             let res = target(
                 ui,
                 row_rect,
@@ -247,6 +252,7 @@ impl Window {
             let item = rect(left - 5., y, width + 10., hh);
             let res = target(ui, item, title, title, true, Sense::click());
             let chosen = s.mode == mode;
+            res.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, chosen, title));
             let t = ui
                 .ctx()
                 .animate_bool_with_time(res.id.with("active"), chosen, 0.14);

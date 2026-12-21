@@ -416,7 +416,11 @@ impl Window {
                     p,
                 );
                 ui.add_space(5.);
-                for d in std::iter::once(&s.local).chain(s.devices.iter().filter(|d| d.online)) {
+                for d in std::iter::once(&s.local).chain(
+                    s.devices
+                        .iter()
+                        .filter(|d| d.online && !s.paused.contains(&d.id)),
+                ) {
                     let current = if mouse {
                         &s.focus.mouse
                     } else {

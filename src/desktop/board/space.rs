@@ -4,7 +4,7 @@ use super::*;
 use crate::layout::{Position, Positions, UNIT};
 
 pub(super) struct Space {
-    origin: Pos2,
+    pub(super) origin: Pos2,
     pitch: Vec2,
     home: Vec2,
     peer: Vec2,
@@ -48,6 +48,11 @@ impl Space {
         space
     }
 
+    pub fn transform(&mut self, origin: Pos2, scale: f32) {
+        self.origin = origin;
+        self.pitch *= scale / self.scale;
+        self.scale = scale;
+    }
     pub fn at(&self, p: Position) -> Pos2 {
         self.origin + self.pitch * vec2(p.x as f32, p.y as f32) / UNIT as f32
     }
@@ -63,12 +68,10 @@ impl Space {
     pub fn screen(&self, id: &str, p: Position, home: Position) -> Rect {
         let size = if id == LOCAL {
             self.home
-        } else if p.y == home.y {
-            self.peer
         } else {
-            // Keep the same width across rows until vertical space is tight.
-            let height = self.vertical.y.min(self.peer.y);
-            vec2(self.vertical.x.min(self.peer.x), height)
+            // Avoid a visible size jump on the first pixel of vertical drag.
+            let amount = ((p.y - home.y).abs() as f32 / UNIT as f32).min(1.);
+            self.peer + (self.vertical.min(self.peer) - self.peer) * amount
         };
         Rect::from_center_size(self.at(p), size * self.scale)
     }
@@ -78,21 +81,39 @@ impl Space {
     }
 }
 
-// Keep a straight path on the overlapping part of two offset edges. When
-// glyphs are smaller than the logical display, join their nearest corners.
-pub(super) fn endpoints(a: Rect, b: Rect, side: &str, os: (&str, &str)) -> (Pos2, Pos2) {
-    let mut start = links::edge(a, side, os.0);
-    let mut end = links::inward(b, side, os.1);
-    let mid = a.center() + (b.center() - a.center()) * 0.5;
-    let inner = |v: f32, l: f32, r: f32| v.clamp(l + 8., (r - 8.).max(l + 8.));
-    if matches!(side, "left" | "right") {
-        start.y = inner(mid.y, a.top(), a.bottom());
-        end.y = inner(mid.y, b.top(), b.bottom());
-    } else {
-        start.x = inner(mid.x, a.left(), a.right());
-        end.x = inner(mid.x, b.left(), b.right());
+// Use the centres of the actual crossing segments for the cable and
+// illuminate precisely the part that will accept a crossing while dragging.
+pub(super) fn port(
+    r: Rect,
+    side: &str,
+    os: &str,
+    range: (f32, f32),
+    hint: Option<(&Painter, Color32)>,
+) -> Pos2 {
+    let anchor = links::edge(r, side, os);
+    let inset = 7_f32.min(r.height().min(r.width()) * 0.2);
+    let at = |f| {
+        if matches!(side, "left" | "right") {
+            pos2(anchor.x, lerp(r.top() + inset..=r.bottom() - inset, f))
+        } else {
+            pos2(lerp(r.left() + inset..=r.right() - inset, f), anchor.y)
+        }
+    };
+    if let Some((c, color)) = hint {
+        let delta = match side {
+            "left" => vec2(-5., 0.),
+            "right" => vec2(5., 0.),
+            "up" => vec2(0., -5.),
+            _ => vec2(0., 5.),
+        };
+        let a = at(range.0) + delta;
+        let b = at(range.1) + delta;
+        let pad = (b - a).normalized() * 2.;
+        if a.distance(b) > 6. {
+            c.line_segment([a + pad, b - pad], Stroke::new(3_f32, color));
+        }
     }
-    (start, end)
+    at((range.0 + range.1) * 0.5)
 }
 
 #[cfg(test)]

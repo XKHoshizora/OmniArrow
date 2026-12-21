@@ -16,7 +16,7 @@ pub(super) struct Layout {
 }
 
 pub(super) fn layout(area: Rect) -> Layout {
-    let width = (area.width() * 0.36).min(area.height() * 0.56).min(296.);
+    let width = (area.width() * 0.36).min(area.height() * 0.62).min(296.);
     let size = vec2(width, width * 0.595);
     // Centre the display including the space occupied by its stand.
     let mid = area.center() - vec2(0., 8.);
@@ -113,6 +113,29 @@ pub(super) fn dashed(c: &Painter, a: Pos2, b: Pos2, p: Palette) {
     if delta.length() < 12. {
         return;
     }
+    // Clip before tessellation. At 250% a disconnected screen can sit
+    // hundreds of thousands of points off-camera.
+    let clip = c.clip_rect().expand(5.);
+    let (mut lo, mut hi) = (0_f32, 1_f32);
+    for (x, step, range) in [
+        (a.x, delta.x, clip.x_range()),
+        (a.y, delta.y, clip.y_range()),
+    ] {
+        if step.abs() < f32::EPSILON {
+            if !range.contains(x) {
+                return;
+            }
+        } else {
+            let u = (range.min - x) / step;
+            let v = (range.max - x) / step;
+            lo = lo.max(u.min(v));
+            hi = hi.min(u.max(v));
+        }
+    }
+    if (hi - lo) * delta.length() < 12. {
+        return;
+    }
+    let (a, b) = (a + delta * lo, a + delta * hi);
     let margin = delta.normalized() * 4.;
     c.extend(Shape::dashed_line(
         &[a + margin, b - margin],

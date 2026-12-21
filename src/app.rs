@@ -75,6 +75,10 @@ pub struct Snapshot {
     pub local: Device,
     pub devices: Vec<Device>,
     pub positions: Positions,
+    pub paused: std::collections::BTreeSet<String>,
+    pub receiver_paused: bool,
+    pub can_undo: bool,
+    pub can_redo: bool,
     pub addresses: Vec<String>,
     pub hosts: Vec<String>,
     pub role: &'static str,
@@ -95,6 +99,32 @@ pub struct Snapshot {
     pub receiver_offset: Option<Position>,
 }
 
+impl Snapshot {
+    pub fn accepts_input(&self, id: &str) -> bool {
+        id == LOCAL
+            || (!self.paused.contains(id) && self.devices.iter().any(|d| d.id == id && d.online))
+    }
+
+    /// Draw inactive links only as hints. A paused or offline machine must
+    /// never become an intermediate stop in the active routing graph.
+    pub fn connections(&self, map: &Positions) -> Vec<layout::Link> {
+        if self.role == "receiver" {
+            return Vec::new();
+        }
+        let active = |id: &str| self.accepts_input(id);
+        let mut links = layout::Routes::from(map, active).links;
+        if map.keys().any(|id| !active(id)) {
+            links.extend(
+                layout::Routes::from(map, |_| true)
+                    .links
+                    .into_iter()
+                    .filter(|l| !active(&l.a) || !active(&l.b)),
+            );
+        }
+        links
+    }
+}
+
 pub struct App {
     pub previews: crate::preview::Hub,
     pub measure_link: AtomicBool,
@@ -105,6 +135,7 @@ pub struct App {
 }
 struct Inner {
     cfg: Config,
+    history: layout::History,
     local: Device,
     addresses: Vec<String>,
     problem: String,
@@ -220,6 +251,7 @@ impl App {
             finished: Condvar::new(),
             inner: Mutex::new(Inner {
                 cfg,
+                history: Default::default(),
                 local,
                 problem,
                 addresses,
@@ -235,7 +267,11 @@ impl App {
         self.previews.local(i.local.clone());
     }
     pub fn state(&self) -> Value {
-        json!(self.snapshot())
+        let s = self.snapshot();
+        let mut state = json!(s);
+        state["links"] = json!(s.connections(&s.positions));
+        state["custom_layout"] = json!(s.positions != layout::aligned(&s.devices));
+        state
     }
 
     // Both front ends see the same public state. The device key stays private.
@@ -273,6 +309,10 @@ impl App {
             local: i.local.clone(),
             devices: i.cfg.peers.clone(),
             positions: i.cfg.positions.clone(),
+            paused: i.cfg.paused.clone(),
+            receiver_paused: false,
+            can_undo: i.history.can_undo(),
+            can_redo: i.history.can_redo(),
             addresses: i.addresses.clone(),
             hosts: i.cfg.hosts.keys().cloned().collect(),
             role: "idle",
@@ -324,6 +364,7 @@ impl App {
                 && let Some(board) = *r.live.received.lock()
             {
                 s.receiver_offset = Some(board.offset);
+                s.receiver_paused = board.paused;
                 s.focus = board.focus(&controller.id);
                 s.mode = board.mode;
             }
@@ -402,7 +443,40 @@ impl App {
                 self.commit(&mut i, cfg)?;
                 i.local.name = i.cfg.name.clone();
             }
-            "layout" | "resetLayout" | "forget" => {
+            "disconnect" => {
+                let r = i
+                    .run
+                    .as_ref()
+                    .filter(|r| r.live.host && r.ready)
+                    .context(tr!(start_first))?;
+                let mut router = r.live.router.lock();
+                ensure!(router.online(&c.id), tr!(not_online));
+                router.finish_peer(&c.id);
+            }
+            "pauseInput" | "resumeInput" => {
+                ensure!(
+                    i.run.as_ref().is_none_or(|r| r.live.host),
+                    tr!(layout_locked)
+                );
+                ensure!(
+                    i.cfg.peers.iter().any(|p| p.id == c.id),
+                    tr!(device_missing)
+                );
+                let mut cfg = i.cfg.clone();
+                if c.action == "pauseInput" {
+                    cfg.paused.insert(c.id);
+                } else {
+                    cfg.paused.remove(&c.id);
+                }
+                self.commit(&mut i, cfg)?;
+                if let Some(r) = &i.run {
+                    r.live
+                        .router
+                        .lock()
+                        .layout(i.cfg.positions.clone(), i.cfg.paused.clone());
+                }
+            }
+            "layout" | "nudge" | "resetLayout" | "undoLayout" | "redoLayout" | "forget" => {
                 ensure!(
                     i.run
                         .as_ref()
@@ -410,7 +484,14 @@ impl App {
                     tr!(layout_locked)
                 );
                 let mut cfg = i.cfg.clone();
-                if c.action == "resetLayout" {
+                let previous = cfg.positions.clone();
+                if matches!(c.action.as_str(), "undoLayout" | "redoLayout") {
+                    cfg.positions = i
+                        .history
+                        .peek(&c.action)
+                        .context(tr!(layout_locked))?
+                        .clone();
+                } else if c.action == "resetLayout" {
                     cfg.positions = layout::aligned(&cfg.peers);
                 } else if c.action == "forget" {
                     let idx = cfg
@@ -421,6 +502,7 @@ impl App {
                     cfg.peers.remove(idx);
                     cfg.continuity.views.remove(&c.id);
                     cfg.positions.remove(&c.id);
+                    cfg.paused.remove(&c.id);
                     cfg.prune_signatures();
                 } else {
                     ensure!(cfg.positions.contains_key(&c.id), tr!(device_missing));
@@ -433,8 +515,12 @@ impl App {
                         );
                         cfg.positions[LOCAL].step(&c.side)
                     };
-                    cfg.positions =
-                        layout::place(&cfg.positions, &c.id, point).context(tr!(layout_overlap))?;
+                    if c.action == "nudge" {
+                        cfg.positions.insert(c.id.clone(), point);
+                    } else {
+                        cfg.positions = layout::place(&cfg.positions, &c.id, point)
+                            .context(tr!(layout_overlap))?;
+                    }
                 }
                 ensure!(
                     layout::valid(&cfg.positions, &cfg.peers),
@@ -444,15 +530,18 @@ impl App {
                     d.side = cfg.positions[LOCAL].direction(cfg.positions[&d.id]).into();
                 }
                 self.commit(&mut i, cfg)?;
+                if previous != i.cfg.positions {
+                    i.history.record(&c.action, previous);
+                }
                 let positions = i.cfg.positions.clone();
+                let paused = i.cfg.paused.clone();
                 if let Some(r) = &mut i.run {
                     r.invite = None;
                     let mut router = r.live.router.lock();
                     if c.action == "forget" {
                         router.finish_peer(&c.id)
                     }
-                    router.home();
-                    router.positions(positions);
+                    router.layout(positions, paused);
                 }
             }
             "host" | "join" | "invite" => {
@@ -632,7 +721,7 @@ impl App {
         let view = self.open_view(l, &s, &out);
         let result = s.run(&out, view.as_deref(), None, |_| bail!(tr!(reverse_input)));
         self.previews.disconnect(view);
-        l.router.lock().disconnect(&s.peer.id);
+        l.router.lock().disconnected(&s.peer.id, &out);
         result.map(|_| ())
     }
 
@@ -764,8 +853,11 @@ impl App {
                 cfg.continuity.last = Some(crate::config::LastConnection::Host(l.ip.to_string()));
             }
             self.commit(&mut i, cfg)?;
+            if !known {
+                i.history = Default::default();
+            }
             let mut router = l.router.lock();
-            router.positions(i.cfg.positions.clone());
+            router.layout(i.cfg.positions.clone(), i.cfg.paused.clone());
             router.connect(s.peer.clone(), out.clone());
         } else {
             let last = crate::config::LastConnection::Receiver {

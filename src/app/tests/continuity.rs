@@ -453,3 +453,24 @@ fn grant_requires_both_saved_keys_and_matching_mode() {
         None
     );
 }
+
+#[test]
+fn disconnect_keeps_trust_but_never_auto_rejoins_on_launch() {
+    let _guard = SERIAL.lock();
+    let mut d = Desk::paired();
+    d.remote.set_continuity(true, true).unwrap();
+    d.host.set_continuity(true, true).unwrap();
+    let id = d.host.snapshot().devices[0].id.clone();
+    assert!(d.remote.continuity().last.is_some());
+    do_it(&d.host, json!({"action":"disconnect","id":id}));
+    wait_for(|| d.remote.snapshot().role == "idle");
+    assert!(d.remote.continuity().on_launch);
+    assert!(d.remote.continuity().last.is_none());
+    d.relaunch();
+    wait_for(|| d.host.snapshot().ready);
+    assert_eq!(d.remote.snapshot().role, "idle");
+    assert_eq!(d.remote.snapshot().hosts.len(), 1);
+    join(&d.remote);
+    d.ready();
+    assert_eq!(d.host.snapshot().devices[0].id, id);
+}

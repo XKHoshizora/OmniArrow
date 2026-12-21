@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react'
 import { useConsole, type Props, type Side } from './api'
-import { Board, Inputs, ReceiverBoard } from './Board'
+import { Inputs, ReceiverBoard } from './Board'
+import { Board } from './Canvas'
 import { t } from './i18n'
 import { Connect, DeviceInfo, Settings, Modal, Pair, Invitation, Guide } from './Dialogs'
 import './style.css'
@@ -49,6 +50,7 @@ function Receiving({ s, send }: Props) {
         {s.address}
       </p>
       {s.ready && !s.receiver_offset && <p>{t('layout_unavailable')}</p>}
+      {s.receiver_paused && <p role="status">{t('controls_paused')}</p>}
       {s.receiver_offset && (
         <p>
           {t('follow')} · {s.focus.split ? t('keyboard_pinned') : t(s.mode)}
@@ -185,7 +187,7 @@ function App() {
                     {t('toolbar_guide')}
                   </button>
                 ) : (
-                  <p>{t('arrange')}</p>
+                  <p title={t('canvas_keys')}>{t('canvas_hint')}</p>
                 )}
               </div>
               <button className="primary" onClick={() => open({ type: 'connect' })}>

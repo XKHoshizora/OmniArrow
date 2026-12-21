@@ -128,6 +128,24 @@ async fn respond(
     }
     match (method, uri.path()) {
         (Method::GET, "/api/state") => {}
+        (Method::POST, "/api/placement") => {
+            // Authenticated, read-only drag preview. It cannot send input,
+            // modify history or honor client-supplied peer graphs.
+            #[derive(serde::Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Placement {
+                id: String,
+                position: crate::layout::Position,
+            }
+            let Ok(proposed) = serde_json::from_slice::<Placement>(&body) else {
+                return (StatusCode::BAD_REQUEST, tr!(invalid_request)).into_response();
+            };
+            let s = c.app.snapshot();
+            let proposal=crate::layout::place(&s.positions,&proposed.id,proposed.position)
+                .filter(|_|s.role!="receiver" && s.pair.is_none())
+                .map(|positions|serde_json::json!({"positions":positions,"links":s.connections(&positions)}));
+            return Json(proposal).into_response();
+        }
         (Method::POST, "/api/action") => {
             let Ok(cmd) = serde_json::from_slice::<Command>(&body) else {
                 return (StatusCode::BAD_REQUEST, tr!(invalid_request)).into_response();
@@ -195,6 +213,26 @@ mod tests {
                 headers.insert(header::ORIGIN, origin.parse().unwrap());
             }
             headers.insert(header::AUTHORIZATION, auth.parse().unwrap());
+            let before = c.app.snapshot().positions;
+            let preview = handle(
+                State(c.clone()),
+                headers.clone(),
+                Method::POST,
+                Uri::from_static("/api/placement"),
+                Bytes::from_static(br#"{"id":"local","position":{"x":1200,"y":0}}"#),
+            )
+            .await;
+            assert_eq!(preview.status(), status);
+            if status == StatusCode::OK {
+                let body = axum::body::to_bytes(preview.into_body(), 8192)
+                    .await
+                    .unwrap();
+                let value: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(value["positions"]["local"]["x"], 1200);
+                assert_eq!(value["links"], serde_json::json!([]));
+                assert_eq!(before, c.app.snapshot().positions);
+                assert!(!c.app.snapshot().can_undo);
+            }
             let res = handle(
                 State(c.clone()),
                 headers,

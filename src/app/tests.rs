@@ -444,7 +444,9 @@ fn layout_persists_a_row_across_reconnect_and_rejects_overlaps_without_mutation(
     let updated = h.snapshot().positions;
     assert_eq!(updated[LOCAL].x, 1000);
     assert_eq!(updated[&mid].x, 0);
-    assert_eq!(r.lock().focus.mouse, LOCAL);
+    // Moving screens must not redirect active input, even across a swap.
+    assert_eq!(r.lock().focus.mouse, lid);
+    assert_eq!(r.lock().focus.keyboard, lid);
     assert!(
         h.command(Command {
             action: "layout".into(),
@@ -465,4 +467,54 @@ fn layout_persists_a_row_across_reconnect_and_rejects_overlaps_without_mutation(
     h.stop();
     m.stop();
     l.stop();
+}
+
+#[test]
+fn spacing_history_pause_and_disconnect_have_independent_lifetimes() {
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let (h, _) = make(dir.path(), "Desk", "Windows", 1920, 1080);
+    let (m, events) = make(dir.path(), "Peer", "Linux", 1280, 720);
+    let id = pair(&h, &m, "right");
+    let r = router(&h);
+    let original = h.snapshot().positions;
+    do_it(
+        &h,
+        json!({"action":"layout","id":id,"position":{"x":5200,"y":0}}),
+    );
+    assert!(r.lock().motion(1919, 540, 6, 0));
+    r.lock().input(Event::Key(57, true));
+    wait_for(|| events.lock().contains(&Event::Key(57, true)));
+    do_it(&h, json!({"action":"pauseInput","id":id}));
+    wait_for(|| m.snapshot().receiver_paused && events.lock().contains(&Event::Key(57, false)));
+    assert!(h.snapshot().devices[0].online && m.snapshot().ready);
+    assert_eq!(r.lock().focus, Focus::default());
+    r.lock().poll();
+    assert!(!r.lock().motion(1919, 540, 6, 0));
+    assert!(r.lock().input(Event::Key(57, false)));
+    assert!(h.snapshot().can_undo);
+    do_it(&h, json!({"action":"undoLayout"}));
+    assert_eq!(h.snapshot().positions, original);
+    assert!(h.snapshot().can_redo);
+    do_it(&h, json!({"action":"redoLayout"}));
+    assert!(Config::load(&h.path).unwrap().paused.contains(&id));
+    let moved = h.snapshot().positions;
+    assert_eq!(moved[&id].x, 5200);
+    do_it(&h, json!({"action":"disconnect","id":id}));
+    wait_for(|| m.snapshot().role == "idle");
+    let state = h.snapshot();
+    assert!(state.ready && !state.devices[0].online);
+    assert_eq!(state.positions, moved);
+    join(&m);
+    wait_for(|| m.snapshot().receiver_paused);
+    assert!(r.lock().target("mouse", &id).is_err());
+    do_it(&h, json!({"action":"resumeInput","id":id}));
+    wait_for(|| !m.snapshot().receiver_paused);
+    assert_eq!(r.lock().focus, Focus::default());
+    assert!(r.lock().motion(1919, 540, 6, 0));
+    do_it(&h, json!({"action":"forget","id":id}));
+    let s = h.snapshot();
+    assert!(!s.can_undo && !s.can_redo && s.paused.is_empty());
+    h.stop();
+    m.stop();
 }

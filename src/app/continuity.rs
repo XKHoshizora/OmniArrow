@@ -122,6 +122,19 @@ impl App {
             let paused = matches!(result, Ok(SessionEnd::HostPaused));
             let mut i = self.inner.lock();
             let r = i.run.as_ref().context(tr!(disconnected))?;
+            if matches!(result, Ok(SessionEnd::Disconnect)) {
+                // Respect a deliberate per-device disconnect across an app
+                // restart. Leave pairing, layout and launch preferences alone.
+                if let Some(LastConnection::Receiver { address, id }) = &i.cfg.continuity.last
+                    && address == &live.ip.to_string()
+                    && r.controller.as_ref().is_some_and(|d| d.id == *id)
+                {
+                    let mut cfg = i.cfg.clone();
+                    cfg.continuity.last = None;
+                    self.commit(&mut i, cfg)?;
+                }
+                return Ok(());
+            }
             // Retry only a verified receiver's transport. Do not turn a failed
             // pairing, changed identity, or an input permission error into a retry.
             let network = result

@@ -1,7 +1,10 @@
 use super::*;
 
+mod actions;
 mod links;
+mod navigation;
 mod space;
+pub(super) use navigation::Workspace;
 
 // Leave the middle of the actual picture untouched. Only the caption needs a
 // gradient, especially for near-black video posters and white editor windows.
@@ -56,7 +59,12 @@ impl Window {
                 .painter()
                 .layout(msg.clone(), font(14., false), col, split - 105.);
             let box_r = Rect::from_min_size(
-                pos2(20., canvas.bottom() - galley.size().y - 45.),
+                pos2(
+                    20.,
+                    canvas.bottom()
+                        - galley.size().y
+                        - if s.role == "receiver" { 45. } else { 98. },
+                ),
                 vec2(galley.size().x + 66., galley.size().y + 26.),
             );
             ui.painter().rect_filled(box_r, 10, p.surface);
@@ -245,15 +253,7 @@ impl Window {
     fn board(&mut self, ui: &mut Ui, r: Rect, s: &Snapshot, p: Palette) {
         let recv = s.role == "receiver";
         let canvas = ui.painter().with_clip_rect(r);
-        let mut y = r.top() + 14.;
-        while y < r.bottom() {
-            let mut x = r.left() + 14.;
-            while x < r.right() {
-                canvas.circle_filled(pos2(x, y), 1., p.grid);
-                x += 22.;
-            }
-            y += 22.;
-        }
+        let dots = canvas.add(Shape::Noop);
         let title = if recv { tr!(connection) } else { tr!(layout) };
         text(
             &canvas,
@@ -279,8 +279,9 @@ impl Window {
             if response.hovered() || response.has_focus() {
                 canvas.rect_filled(reset, 7, p.wash);
             }
-            icon(&canvas, Glyph::Undo, reset.center(), 18., p.blue);
+            icon(&canvas, Glyph::Layout, reset.center(), 18., p.blue);
             if response.clicked() {
+                self.workspace.reset();
                 self.simple("resetLayout");
             }
         }
@@ -324,21 +325,30 @@ impl Window {
                 tr!(connecting)
             } else if recv && s.receiver_offset.is_none() {
                 tr!(layout_unavailable)
+            } else if recv && s.receiver_paused {
+                tr!(controls_paused)
             } else if recv {
                 tr!(linked_hint)
             } else if s.devices.is_empty() {
                 tr!(add_hint)
-            } else if crate::layout::connected(&s.positions, |_| true).len() < s.positions.len() {
-                tr!(layout_gap)
             } else {
-                tr!(layout_hint)
+                tr!(canvas_hint)
             };
             let width = r.width() - if add { 310. } else { 177. };
             let tip = text(
                 &canvas,
                 r.min + vec2(28., 60.),
                 Align2::LEFT_CENTER,
-                fit(&canvas, sub, font(13., false), width),
+                fit(
+                    &canvas,
+                    if sub == tr!(canvas_hint) && measure(&canvas, sub, 13., false) > width {
+                        tr!(canvas_short)
+                    } else {
+                        sub
+                    },
+                    font(13., false),
+                    width,
+                ),
                 13.,
                 false,
                 p.muted,
@@ -530,6 +540,7 @@ impl Window {
             animate: self.panel == Panel::Main && self.drag.is_none() && !self.background.get(),
         };
         if recv {
+            canvas.set(dots, Workspace::grid(r, p, r.min + vec2(14., 14.), 1.));
             if let Some(d) = &s.controller {
                 let [controller, own] = links::receiver(area, s.receiver_offset);
                 if let Some(peer) = peers.iter().find(|v| v.session != 0 && v.device.id == d.id) {
@@ -571,7 +582,7 @@ impl Window {
                     let side = origin.direction(offset);
                     let a = links::edge(controller, side, &d.os);
                     let b = links::inward(own, side, &s.local.os);
-                    if origin.edge(offset).is_some() {
+                    if !s.receiver_paused {
                         links.between(a, b, d, &s.local, s);
                     } else {
                         links::dashed(&canvas, a, b, p);
@@ -605,13 +616,35 @@ impl Window {
             }
             return;
         }
-        self.edit_layout(ui, area, s, &links);
+        let (origin, scale) = ui
+            .scope(|ui| {
+                ui.set_clip_rect(ui.clip_rect().intersect(area));
+                let clipped = ui.painter().clone();
+                let links = links::Links {
+                    canvas: &clipped,
+                    ..links
+                };
+                self.edit_layout(ui, area, s, &links)
+            })
+            .inner;
+        canvas.set(dots, Workspace::grid(r, p, origin, scale));
     }
 
-    fn edit_layout(&mut self, ui: &mut Ui, area: Rect, s: &Snapshot, links: &links::Links<'_>) {
+    fn edit_layout(
+        &mut self,
+        ui: &mut Ui,
+        area: Rect,
+        s: &Snapshot,
+        links: &links::Links<'_>,
+    ) -> (Pos2, f32) {
         let canvas = links.canvas;
         let p = links.palette;
-        let space = space::Space::fit(area, &s.positions);
+        let mut space = space::Space::fit(navigation::viewport(area), &s.positions);
+        let interactive = self.panel == Panel::Main;
+        let panning =
+            self.workspace
+                .prepare(ui, area, s, &mut space, self.drag.is_some(), interactive);
+        let available = interactive && !panning && self.workspace.menu.is_none();
         let home = s.positions[LOCAL];
         let screens: Vec<_> = std::iter::once(&s.local)
             .chain(&s.devices)
@@ -650,17 +683,35 @@ impl Window {
         let placed = proposed.unwrap_or(&s.positions);
         let preview = |d: &Device| space.screen(&d.id, placed[&d.id], placed[LOCAL]);
         let dragging = |d: &Device| active.as_ref().is_some_and(|(id, _)| *id == d.id);
-        for (idx, &(a, _, _)) in screens.iter().enumerate() {
-            for &(b, _, _) in &screens[idx + 1..] {
-                if let Some(side) = placed[&a.id].edge(placed[&b.id]) {
-                    let (start, end) =
-                        space::endpoints(preview(a), preview(b), side, (&a.os, &b.os));
-                    if dragging(a) || dragging(b) {
-                        canvas.line_segment([start, end], Stroke::new(2.5_f32, p.blue));
-                    } else {
-                        links.between(start, end, a, b, s);
-                    }
+        let routes = s.connections(placed);
+        for link in &routes {
+            let (Some(a), Some(b)) = (device(s, &link.a), device(s, &link.b)) else {
+                continue;
+            };
+            let marked = (dragging(a) || dragging(b)) && proposed.is_some();
+            let live = s.accepts_input(&a.id) && s.accepts_input(&b.id);
+            let hint = marked.then_some((canvas, if live { p.blue } else { p.muted }));
+            let start = space::port(preview(a), link.side, &a.os, link.start.fractions(), hint);
+            let end = space::port(
+                preview(b),
+                link.other(&b.id).1,
+                &b.os,
+                link.end.fractions(),
+                hint,
+            );
+            if !area.intersects(Rect::from_two_pos(start, end).expand(12.)) {
+                continue;
+            }
+            if !live {
+                links::dashed(canvas, start, end, p);
+            } else if marked {
+                canvas.line_segment([start, end], Stroke::new(2_f32, p.blue));
+                for at in [start, end] {
+                    canvas.circle_filled(at, 4., p.blue);
+                    canvas.circle_filled(at, 1.8, p.surface);
                 }
+            } else {
+                links.between(start, end, a, b, s);
             }
         }
         let local = screens[0].2;
@@ -670,7 +721,10 @@ impl Window {
                 let side = slot.side;
                 let center = space.plus(home, slot);
                 let add = Rect::from_center_size(center, Vec2::splat(2. * radius));
-                if !area.contains_rect(add.expand(3.))
+                if routes
+                    .iter()
+                    .any(|l| (l.a == LOCAL || l.b == LOCAL) && l.other(LOCAL).1 == side)
+                    || !area.contains_rect(add.expand(3.))
                     || screens[1..].iter().any(|(_, point, r)| {
                         point.overlaps(home.step(side)) || r.expand(9.).intersects(add)
                     })
@@ -690,13 +744,13 @@ impl Window {
                 let t = ui.ctx().animate_bool_with_time(
                     response.id,
                     response.hovered() || response.has_focus(),
-                    0.14,
+                    ui.style().animation_time,
                 );
                 let ring = tint(tint(p.border, p.muted, 0.21), p.blue, t);
                 canvas.circle_filled(center, radius + t * 1.2, tint(p.surface, p.wash, t));
                 canvas.circle_stroke(center, radius + t * 1.2, Stroke::new(1.3_f32, ring));
                 icon(canvas, Glyph::Plus, center, 22., tint(p.muted, p.blue, t));
-                if response.clicked() {
+                if available && response.clicked() {
                     self.side = side.into();
                     self.navigate(Panel::Add, s);
                 }
@@ -724,36 +778,99 @@ impl Window {
                 Sense::click_and_drag(),
             )
             .on_hover_cursor(CursorIcon::Grab)
-            .on_hover_text(tr!(drag_tip, d.name, d.w, d.h));
-            if response.drag_started_by(PointerButton::Primary) {
+            .on_hover_text(if d.id == LOCAL {
+                tr!(drag_tip, d.name, d.w, d.h)
+            } else {
+                format!("{} · {} × {}\n{}", d.name, d.w, d.h, tr!(canvas_keys))
+            });
+            if available && response.drag_started_by(PointerButton::Primary) {
                 let offset =
                     ui.input(|i| i.pointer.press_origin()).unwrap_or(r.center()) - r.center();
+                self.workspace.freeze(&space);
                 self.drag = Some((d.id.clone(), offset));
                 ui.ctx().request_repaint();
             }
-            if response.clicked() {
+            if available && active.is_none() && (response.clicked() || response.secondary_clicked())
+            {
                 if d.id == LOCAL {
                     self.navigate(Panel::Views, s);
-                } else if let Some(peer) = self
-                    .app
-                    .previews
-                    .all()
-                    .iter()
-                    .find(|v| v.session != 0 && v.device.id == d.id)
-                {
-                    self.navigate(Panel::Peer(peer.session), s);
                 } else {
-                    self.navigate(Panel::Device(d.id.clone()), s);
+                    self.workspace.menu = Some(actions::Menu {
+                        id: d.id.clone(),
+                        opened: ui.input(|i| i.time),
+                        focus: None,
+                    });
+                    ui.ctx().request_repaint();
+                }
+            }
+            if available && active.is_none() && response.has_focus() && !response.clicked() {
+                ui.memory_mut(|m| {
+                    m.set_focus_lock_filter(
+                        response.id,
+                        EventFilter {
+                            horizontal_arrows: true,
+                            vertical_arrows: true,
+                            ..Default::default()
+                        },
+                    )
+                });
+                let delta = ui.input_mut(|i| {
+                    let step = if i.modifiers.shift { 250 } else { 50 };
+                    let m = i.modifiers;
+                    let x = i.consume_key(m, Key::ArrowRight) as i32
+                        - i.consume_key(m, Key::ArrowLeft) as i32;
+                    let y = i.consume_key(m, Key::ArrowDown) as i32
+                        - i.consume_key(m, Key::ArrowUp) as i32;
+                    (x * step, y * step)
+                });
+                if delta != (0, 0) {
+                    let at = s.positions[&d.id];
+                    let point = crate::layout::Position {
+                        x: at.x + delta.0,
+                        y: at.y + delta.1,
+                    };
+                    if point.valid()
+                        && !s
+                            .positions
+                            .iter()
+                            .any(|(id, &other)| id != &d.id && point.overlaps(other))
+                    {
+                        self.workspace.freeze(&space);
+                        self.command(Command {
+                            action: "nudge".into(),
+                            id: d.id.clone(),
+                            position: Some(point),
+                            ..Default::default()
+                        });
+                    }
                 }
             }
             let screen = preview(d);
             self.screen(ui, screen, d, s, p);
+            if s.paused.contains(&d.id) && active.is_none() {
+                self.card_resume(ui, d, screen, p, available);
+            }
+            if let Some((id, when)) = &self.workspace.landed
+                && *id == d.id
+                && ui.style().animation_time > 0.
+            {
+                let t = ui.input(|i| ((i.time - *when) / 0.24).clamp(0., 1.)) as f32;
+                if t < 1. {
+                    outline(
+                        canvas,
+                        screen.expand(3. + 4. * t),
+                        13,
+                        tint(p.blue, p.bg, t),
+                    );
+                    ui.ctx().request_repaint();
+                }
+            }
             if (response.hovered() || response.has_focus()) && active.is_none() {
                 outline(canvas, screen.expand(3.), 12, p.blue);
             }
         }
         if let Some((id, offset)) = active {
-            let cancel = ui.input(|i| i.key_pressed(Key::Escape));
+            let cancel = !interactive || ui.input(|i| i.key_pressed(Key::Escape) || !i.focused);
             ui.ctx().set_cursor_icon(if proposed.is_some() {
                 CursorIcon::Grabbing
             } else {
@@ -772,17 +889,44 @@ impl Window {
                     if proposed.is_some() { p.blue } else { p.red },
                 );
                 self.screen(ui, r, d, s, p);
+                let hint = if let Some(new) = proposed {
+                    s.positions
+                        .iter()
+                        .any(|(k, &at)| k != &id && at == new[&id])
+                        .then_some(tr!(canvas_exchange))
+                } else {
+                    Some(tr!(canvas_invalid))
+                };
+                if let Some(label) = hint {
+                    let w = measure(canvas, label, 13., true) + 26.;
+                    let badge = Rect::from_center_size(
+                        area.shrink2(vec2(w * 0.5 + 3., 17.))
+                            .clamp(r.center_top() - vec2(0., 24.)),
+                        vec2(w, 30.),
+                    );
+                    canvas.rect_filled(badge, 9, p.surface);
+                    text(
+                        canvas,
+                        badge.center(),
+                        Align2::CENTER_CENTER,
+                        label,
+                        13.,
+                        true,
+                        if proposed.is_some() { p.blue } else { p.red },
+                    );
+                }
                 if !cancel
                     && ui.input(|i| i.pointer.primary_released())
                     && let Some((raw, next)) = landing
-                    && next.as_ref() != Some(&s.positions)
-                {
-                    self.command(Command {
+                    && next.as_ref().is_some_and(|m| *m != s.positions)
+                    && self.command(Command {
                         action: "layout".into(),
-                        id,
+                        id: id.clone(),
                         position: Some(raw),
                         ..Default::default()
-                    });
+                    })
+                {
+                    self.workspace.landed = Some((id, ui.input(|i| i.time)));
                 }
             }
             if cancel || !ui.input(|i| i.pointer.primary_down()) {
@@ -790,6 +934,11 @@ impl Window {
                 ui.ctx().request_repaint();
             }
         }
+        if !panning {
+            self.tools(ui, area, s, &space, p);
+            self.card_menu(ui, area, s, &space, p);
+        }
+        (space.origin, space.scale)
     }
 
     fn screen(&mut self, ui: &mut Ui, r: Rect, d: &Device, s: &Snapshot, p: Palette) {
@@ -919,6 +1068,30 @@ impl Window {
         let center = face.center();
         let white = Color32::WHITE;
         let preview = picture.is_some();
+        if !main
+            && s.role != "receiver"
+            && s.paused.contains(&d.id)
+            && (r.height() < 94. || r.width() < 110.)
+            && r.width() >= 70.
+            && r.height() >= 52.
+        {
+            c.rect_filled(
+                face,
+                5,
+                Color32::from_black_alpha(if preview { 148 } else { 47 }),
+            );
+            let size = if face.width() < 108. { 11. } else { 13. };
+            text(
+                c,
+                center - vec2(0., 12.),
+                Align2::CENTER_CENTER,
+                fit(c, &d.name, font(size, true), face.width() - 8.),
+                size,
+                true,
+                white,
+            );
+            return;
+        }
         if miniature {
             if preview {
                 c.rect_filled(face, 4, Color32::from_black_alpha(132));
@@ -970,7 +1143,17 @@ impl Window {
             } else {
                 (s.focus.mouse == d.id) as usize + (s.focus.keyboard == d.id) as usize
             };
-            let available = (face.width() - inputs as f32 * 23. - 35.).max(0.);
+            let reserve = if s.role != "receiver" && s.paused.contains(&d.id) {
+                let full = measure(c, tr!(resume_input), 12., true) + 38.;
+                if r.width() >= full + 70. && r.height() >= 97. {
+                    full + 6.
+                } else {
+                    32.
+                }
+            } else {
+                0.
+            };
+            let available = (face.width() - inputs as f32 * 23. - 35. - reserve).max(0.);
             if main {
                 let label = if let Some((_, _, mode)) = picture {
                     tr!(
@@ -1016,7 +1199,9 @@ impl Window {
                     white,
                 );
             } else {
-                let label = if let Some((_, _, mode)) = picture {
+                let label = if s.role != "receiver" && s.paused.contains(&d.id) {
+                    tr!(paused_input)
+                } else if let Some((_, _, mode)) = picture {
                     if *mode == Mode::Live {
                         tr!(live)
                     } else {
@@ -1027,6 +1212,12 @@ impl Window {
                 } else {
                     tr!(offline)
                 };
+                let label =
+                    if label == tr!(paused_input) && measure(c, label, 11., false) > available {
+                        tr!(canvas_paused)
+                    } else {
+                        label
+                    };
                 let caption = fit(c, label, font(11., false), available);
                 if preview {
                     c.rect_filled(
@@ -1178,7 +1369,7 @@ impl Window {
                 13.,
                 white,
             );
-            if resp.clicked() {
+            if resp.clicked() && self.workspace.menu.is_none() && self.drag.is_none() {
                 ui.ctx().copy_text(ip.clone());
                 self.toast(ui.ctx(), tr!(copied_local));
             }

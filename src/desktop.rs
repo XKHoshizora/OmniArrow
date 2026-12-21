@@ -161,6 +161,7 @@ struct Window {
     side: String,
     error: String,
     drag: Option<(String, Vec2)>,
+    workspace: board::Workspace,
     notice: Option<(String, f64)>,
     ending: bool,
     background: Rc<Cell<bool>>,
@@ -267,6 +268,7 @@ impl Window {
             side: String::new(),
             error: String::new(),
             drag: None,
+            workspace: Default::default(),
             notice: None,
             ending: false,
             background: Rc::default(),
@@ -326,6 +328,7 @@ impl Window {
         );
         self.error.clear();
         self.drag = None;
+        self.workspace.cancel();
         if s.role == "idle" && matches!(panel, Panel::Add | Panel::Host | Panel::Join) {
             self.simple("refresh");
             let updated = self.app.snapshot();

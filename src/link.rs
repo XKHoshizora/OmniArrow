@@ -85,6 +85,7 @@ pub struct Session {
     pub signature_pin: String,
     pub resume_view: Option<crate::preview::Mode>,
     pub sync_board: bool,
+    sync_pause: bool,
     wait_for_host: bool,
     pub code: String,
 }
@@ -100,6 +101,8 @@ struct Introduction {
     resume_view: Option<crate::preview::Mode>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     board: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pause_input: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wait_for_host: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,6 +171,7 @@ impl Session {
             measure: false,
             resume_view: None,
             sync_board: false,
+            sync_pause: false,
             wait_for_host: false,
             handshake: started.elapsed(),
             peer: Device {
@@ -219,6 +223,7 @@ impl Session {
                 timing: measure.then_some(true),
                 resume_view: self.resume_view.filter(|_| known && me.view_invites),
                 board: Some(1),
+                pause_input: Some(1),
                 wait_for_host: Some(1),
                 resume_only: resume_only.then_some(true),
             },
@@ -233,6 +238,7 @@ impl Session {
         );
         self.measure = measure && intro.timing == Some(true);
         self.sync_board = intro.board == Some(1);
+        self.sync_pause = self.sync_board && intro.pause_input == Some(1);
         self.wait_for_host = intro.wait_for_host == Some(1);
         // A missing field on an older peer always keeps the new session private.
         self.resume_view = self.resume_view.filter(|m| {
@@ -290,8 +296,11 @@ impl Session {
         }
     }
 
-    fn send_board(&self, state: Board) -> Result<()> {
+    fn send_board(&self, mut state: Board) -> Result<()> {
         ensure!(self.host && self.sync_board, "layout sync not negotiated");
+        // 0.8 readers reject unknown board fields. Only attach pause state
+        // when the receiver explicitly advertised this capability.
+        state.paused &= self.sync_pause;
         let mut bytes = vec![BOARD];
         serde_json::to_writer(&mut bytes, &state)?;
         self.send_raw(&bytes)
@@ -364,6 +373,7 @@ impl Session {
                     ensure!(!self.host && self.sync_board, "unexpected layout");
                     let state: Board = serde_json::from_slice(&buf[1..n])?;
                     ensure!(state.offset.valid_offset(), "invalid layout offset");
+                    ensure!(!state.paused || self.sync_pause, "unexpected pause state");
                     *incoming.context("unexpected layout")?.lock() = Some(state);
                     continue;
                 }

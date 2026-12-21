@@ -15,8 +15,20 @@ export type Device = {
 }
 export type Mode = 'smart' | 'click' | 'always'
 export type Point = { x: number; y: number }
-export type Status = {
-  positions: Record<string, Point>
+export type Cable = {
+  a: string
+  b: string
+  side: Side
+  start: [number, number]
+  end: [number, number]
+}
+export type Plan = { positions: Record<string, Point>; links: Cable[] }
+export type Status = Plan & {
+  paused?: string[]
+  can_undo: boolean
+  can_redo: boolean
+  custom_layout: boolean
+  receiver_paused: boolean
   locale: Locale
   language: Language
   mode: Mode
@@ -61,6 +73,21 @@ const token = location.hash.slice(1) || sessionStorage.getItem('oa.v1')
 if (location.hash) {
   sessionStorage.setItem('oa.v1', token ?? '')
   history.replaceState(null, '', location.pathname)
+}
+
+export async function previewPlacement(
+  id: string,
+  position: Point,
+  signal: AbortSignal,
+): Promise<Plan | null> {
+  const result = await fetch('/api/placement', {
+    method: 'POST',
+    body: JSON.stringify({ id, position }),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+    signal,
+  })
+  if (!result.ok) throw new Error(t('try_again'))
+  return result.json()
 }
 
 async function request(c?: Command): Promise<Status> {

@@ -136,6 +136,12 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     let remote = |w: &Window| w.app.previews.all().into_iter().find(|p| p.session != 0);
     wait_for(|| remote(&host).is_some() && remote(&guest).is_some());
     let (a, b) = (remote(&host).unwrap(), remote(&guest).unwrap());
+    let open_guest_preview = |host: &mut Window| {
+        click_label(host, &hc, "Guest");
+        assert_eq!(host.panel, Panel::Main);
+        click_label(host, &hc, tr!(configure_view));
+        assert_eq!(host.panel, Panel::Peer(a.session));
+    };
     let matches = |w: &Window, id: &str, mode, rgb: [u8; 3]| {
         w.pictures.get(id).is_some_and(|(f, _, m)| {
             *m == mode && f.rgb() == rgb.repeat(crate::preview::W * crate::preview::H)
@@ -159,7 +165,7 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
             [255, 255, 0],
         ),
     ] {
-        click_label(&mut host, &hc, "Guest");
+        open_guest_preview(&mut host);
         assert_eq!(host.panel, Panel::Peer(a.session));
         click_label(&mut host, &hc, ask);
         click_label(
@@ -202,7 +208,32 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
             assert_eq!(counts["drawn"], counts["rx"]);
         }
         let active = a.info().exchange;
+        let tile = painted_center(&mut host, &hc, "Guest");
+        frame(&mut host, &hc, vec![Event::PointerMoved(tile)]);
+        for pressed in [true, false] {
+            frame(
+                &mut host,
+                &hc,
+                vec![pointer_event(tile, PointerButton::Secondary, pressed)],
+            );
+        }
+        assert_eq!(host.workspace.active_menu(), Some(id.as_str()));
+        frame(&mut host, &hc, vec![key_event(Key::Escape)]);
+        assert_eq!(host.workspace.active_menu(), None);
+        assert!(host.app.snapshot().paused.is_empty());
         click_label(&mut host, &hc, "Guest");
+        click_label(&mut host, &hc, tr!(pause_input));
+        wait_for(|| guest.app.snapshot().receiver_paused);
+        assert!(host.app.snapshot().paused.contains(&id));
+        assert!(!router(&host.app).lock().motion(1919, 540, 10, 0));
+        assert_eq!(a.info().exchange, active);
+        assert_eq!(b.info().grant, mode);
+        assert!(matches(&host, &id, mode, from_guest));
+        click_label(&mut host, &hc, tr!(resume_input));
+        wait_for(|| !guest.app.snapshot().receiver_paused);
+        assert_eq!(a.info().exchange, active);
+        assert!(matches(&host, &id, mode, from_guest));
+        open_guest_preview(&mut host);
         click_label(&mut host, &hc, ask);
         assert_eq!(host.panel, Panel::Peer(a.session));
         assert_eq!(a.info().exchange, active);
@@ -214,7 +245,7 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     frame(&mut guest, &gc, vec![]);
     assert!(host.pictures.is_empty() && guest.pictures.is_empty());
     assert!(!host.app.previews.sharing() && !guest.app.previews.sharing());
-    click_label(&mut host, &hc, "Guest");
+    open_guest_preview(&mut host);
     click_label(&mut host, &hc, "只看对方");
     click_label(&mut host, &hc, "请求查看桌面壁纸");
     wait_for(|| matches!(b.info().exchange, Exchange::Incoming(_)));
@@ -230,7 +261,7 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     assert!(!host.app.previews.sharing() && guest.app.previews.sharing());
     assert_eq!(host.pictures.len(), 1);
     assert!(guest.pictures.is_empty());
-    click_label(&mut host, &hc, "Guest");
+    open_guest_preview(&mut host);
     assert!(host.receive_only);
     host.dismiss();
     click_label(&mut host, &hc, "停止查看");
@@ -435,13 +466,40 @@ fn drag_local_on_the_canvas_and_reopen_saved_layout() {
     assert_ne!(saved, initial);
     assert!(saved[LOCAL].x > 0 && saved[LOCAL].y < 0);
     assert_eq!(w.panel, Panel::Main);
+    assert!(w.app.snapshot().can_undo);
+    click_label(&mut w, &ctx, "100%");
+    frame(
+        &mut w,
+        &ctx,
+        vec![Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        }],
+    );
+    assert_eq!(w.app.snapshot().positions, initial);
+    assert!(w.app.snapshot().can_redo);
+    frame(
+        &mut w,
+        &ctx,
+        vec![Event::Key {
+            key: Key::Y,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        }],
+    );
+    assert_eq!(w.app.snapshot().positions, saved);
     assert!(w.simple("resetLayout"));
     assert_eq!(w.app.snapshot().positions, initial);
 }
 
 // Select painted labels, so differences in desktop fonts and DPI do not
 // change the hit test. Input stays inside this egui context.
-fn click_label(w: &mut Window, ctx: &Context, name: &str) {
+fn painted_center(w: &mut Window, ctx: &Context, name: &str) -> Pos2 {
     for _ in 0..4 {
         frame(w, ctx, vec![]);
     }
@@ -450,8 +508,7 @@ fn click_label(w: &mut Window, ctx: &Context, name: &str) {
         ..Default::default()
     };
     let out = ctx.run(input, |ctx| w.draw(ctx, &w.app.snapshot()));
-    let pos = out
-        .shapes
+    out.shapes
         .iter()
         .rev()
         .find_map(|shape| {
@@ -462,7 +519,11 @@ fn click_label(w: &mut Window, ctx: &Context, name: &str) {
             }
             None
         })
-        .unwrap_or_else(|| panic!("label missing: {name}"));
+        .unwrap_or_else(|| panic!("label missing: {name}"))
+}
+
+fn click_label(w: &mut Window, ctx: &Context, name: &str) {
+    let pos = painted_center(w, ctx, name);
     click(w, ctx, pos);
 }
 
@@ -864,7 +925,7 @@ fn desktop_pointer_changes_all_three_policies_and_the_modal_blocks_clicks() {
     assert_eq!(w.app.snapshot().mode, Follow::Smart);
     assert_eq!(w.panel, Panel::Main);
     frame(&mut w, &ctx, vec![]);
-    click(&mut w, &ctx, pos2(382., 232.));
+    click(&mut w, &ctx, pos2(382., 200.));
     assert_eq!(w.panel, Panel::Add);
     assert_eq!(w.side, "up");
     assert_eq!(w.app.snapshot().role, "idle");
@@ -964,4 +1025,90 @@ fn japanese_latin_and_digits_share_a_visual_baseline() {
             "Mixed text at {dpi}x, maximum mean center difference {worst_run:.3} pt, selector offset {worst_label:.3} pt"
         );
     }
+}
+
+fn key_event(key: Key) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+fn pointer_event(pos: Pos2, button: PointerButton, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+#[test]
+fn camera_is_local_and_escape_never_commits_a_drag() {
+    let (_dir, ctx, mut w) = fixture();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let positions = w.app.snapshot().positions;
+    let original = painted_center(&mut w, &ctx, "Studio");
+    let origin = pos2(65., 185.);
+    let delta = vec2(41., -12.);
+    frame(&mut w, &ctx, vec![Event::PointerMoved(origin)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(origin, PointerButton::Primary, true)],
+    );
+    frame(&mut w, &ctx, vec![Event::PointerMoved(origin + delta)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(origin + delta, PointerButton::Primary, false)],
+    );
+    let after = painted_center(&mut w, &ctx, "Studio");
+    assert!(after.distance(original + delta) < 1.);
+    frame(
+        &mut w,
+        &ctx,
+        vec![
+            Event::PointerMoved(after),
+            Event::MouseWheel {
+                unit: MouseWheelUnit::Point,
+                delta: vec2(0., 100.),
+                modifiers: Modifiers::NONE,
+            },
+        ],
+    );
+    let camera = w.workspace.camera().unwrap();
+    assert!(camera.1 > 1.2);
+    w.panel = Panel::Settings;
+    frame(&mut w, &ctx, vec![]);
+    assert_eq!(w.workspace.camera(), Some(camera));
+    w.dismiss();
+    frame(&mut w, &ctx, vec![key_event(Key::F)]);
+    assert!(w.workspace.camera().is_none());
+    let current = painted_center(&mut w, &ctx, "Studio");
+    assert_eq!(current, original);
+    frame(&mut w, &ctx, vec![Event::PointerMoved(current)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(current, PointerButton::Primary, true)],
+    );
+    frame(&mut w, &ctx, vec![Event::PointerMoved(current + delta)]);
+    assert!(w.drag.is_some());
+    frame(&mut w, &ctx, vec![key_event(Key::Escape)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(
+            current + delta,
+            PointerButton::Primary,
+            false,
+        )],
+    );
+    assert!(w.drag.is_none() && !w.app.snapshot().can_undo);
+    assert_eq!(w.app.snapshot().positions, positions);
+    assert_eq!(w.panel, Panel::Main);
 }

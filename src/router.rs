@@ -1,10 +1,10 @@
 //! Physical focus and geometry. No I/O, OS calls or blocking socket writes here.
-use crate::layout::{Position, Positions, UNIT};
+use crate::layout::{Position, Positions, Routes};
 use anyhow::{Result, ensure};
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -38,6 +38,8 @@ enum Owner {
 #[serde(deny_unknown_fields)]
 pub struct Board {
     pub offset: Position,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub paused: bool,
     mouse: Owner,
     keyboard: Owner,
     split: bool,
@@ -153,6 +155,7 @@ struct Buffer {
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
     merge_motion: bool,
+    input_paused: bool,
     last_activity: Option<Instant>,
     last_key: Option<Instant>,
     end: Option<SessionEnd>,
@@ -268,6 +271,23 @@ impl Outbox {
             self.ready.notify_one();
         }
     }
+    // A deliberate pause is a cancellation barrier, even if the writer is
+    // behind. Discard only queued input. Release anything already delivered
+    // and leave frame demand, grants, thumbnails and the session untouched.
+    fn pause_input(&self, paused: bool) {
+        let mut b = self.buffer.lock();
+        if b.closed || b.input_paused == paused {
+            return;
+        }
+        b.input_paused = paused;
+        if paused {
+            b.events.clear();
+            b.merge_motion = false;
+            b.last_key = None;
+            b.events.extend([Event::ReleaseKeys, Event::ReleaseMouse]);
+            self.ready.notify_one();
+        }
+    }
     fn push(&self, e: Event) -> bool {
         self.enqueue(e, false)
     }
@@ -280,6 +300,9 @@ impl Outbox {
         let mut b = self.buffer.lock();
         if b.closed {
             return false;
+        }
+        if b.input_paused {
+            return matches!(e, Event::ReleaseKeys | Event::ReleaseMouse);
         }
         let motion = !entry && matches!(e, Event::Move(..));
         // Never let typematic copies build up behind a stalled writer. A
@@ -371,6 +394,8 @@ pub type Shared = Arc<Mutex<Router>>;
 pub struct Router {
     local: Device,
     positions: Positions,
+    paused: BTreeSet<String>,
+    routes: Routes,
     peers: BTreeMap<String, (Device, Arc<Outbox>)>,
     pub focus: Focus,
     pub crossings: u64,
@@ -383,15 +408,6 @@ pub struct Router {
     pos: Point,
     warp: Option<Point>,
     buttons: HashMap<u16, String>,
-}
-
-fn project(v: i32, from: i32, to: i32, offset: i32) -> Option<i32> {
-    let span = i64::from(from - 1);
-    let den = span * i64::from(UNIT);
-    let num = i64::from(v.clamp(0, from - 1)) * i64::from(UNIT) + span * i64::from(offset);
-    (0..=den)
-        .contains(&num)
-        .then(|| ((num * i64::from(to - 1) + den / 2) / den) as i32)
 }
 
 impl Router {
@@ -413,6 +429,8 @@ impl Router {
             local,
             positions: Positions::from([(LOCAL.into(), Position::default())]),
             peers: BTreeMap::new(),
+            paused: BTreeSet::new(),
+            routes: Routes::default(),
             focus: Focus::default(),
             crossings: 0,
             policy: Follow::default(),
@@ -433,10 +451,11 @@ impl Router {
             .or_insert_with(|| home.step(&d.side));
         // Only the host adds an authenticated peer to the router. Cover
         // its first handoff too, including a reconnect with no input yet.
+        out.pause_input(self.paused.contains(&d.id));
         out.buffer.lock().last_activity = Some(Instant::now());
         out.ready.notify_one();
         self.peers.insert(d.id.clone(), (d, out));
-        self.publish_board();
+        self.rebuild();
     }
     fn publish_board(&self) {
         let home = self.positions[LOCAL];
@@ -457,6 +476,7 @@ impl Router {
                     x: pos.x - home.x,
                     y: pos.y - home.y,
                 },
+                paused: self.paused.contains(id),
                 mouse: owner(&self.focus.mouse),
                 keyboard: owner(&self.focus.keyboard),
                 split: self.focus.split,
@@ -467,24 +487,63 @@ impl Router {
     pub fn online(&self, id: &str) -> bool {
         self.peers.contains_key(id)
     }
-    pub fn disconnect(&mut self, id: &str) {
-        if self.focus.keyboard == id || self.focus.mouse == id {
+    // A late reader from a closed transport must never drop its replacement.
+    pub fn disconnected(&mut self, id: &str, out: &Arc<Outbox>) {
+        if self
+            .peers
+            .get(id)
+            .is_some_and(|(_, current)| Arc::ptr_eq(current, out))
+        {
+            self.disconnect(id);
+        }
+    }
+    fn disconnect(&mut self, id: &str) {
+        if self.focus.keyboard == id
+            || self.focus.mouse == id
+            || !self.routes.reaches_without(LOCAL, &self.focus.mouse, id)
+        {
             self.home()
         }
         if let Some((_, queue)) = self.peers.remove(id) {
             queue.close();
-            if self.focus.mouse != LOCAL && !self.reachable(&self.focus.mouse) {
-                self.home();
-            }
+            self.rebuild();
         }
     }
-    // A middle machine going offline must not strand the pointer on an island.
-    fn reachable(&self, id: &str) -> bool {
-        crate::layout::connected(&self.positions, |key| self.peers.contains_key(key)).contains(&id)
-    }
-    pub fn positions(&mut self, positions: Positions) {
-        self.positions = positions;
+    fn rebuild(&mut self) {
+        self.routes = Routes::from(&self.positions, |id| {
+            id == LOCAL || (self.online(id) && !self.paused.contains(id))
+        });
         self.publish_board();
+    }
+    pub fn layout(&mut self, positions: Positions, paused: BTreeSet<String>) {
+        self.positions = positions;
+        for id in self.paused.symmetric_difference(&paused) {
+            if let Some((_, queue)) = self.peers.get(id) {
+                queue.pause_input(paused.contains(id));
+            }
+        }
+        self.paused = paused;
+        // A pause can target a pinned keyboard without disturbing the mouse
+        // on another computer, or vice versa. Resuming never steals focus.
+        let mouse = self.paused.contains(&self.focus.mouse);
+        let keyboard = self.paused.contains(&self.focus.keyboard);
+        let pinned = self.focus.split;
+        if mouse {
+            self.focus.split = true;
+            self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
+        }
+        if keyboard {
+            self.set_keys(LOCAL);
+        }
+        if mouse || keyboard {
+            self.focus.split = pinned && !keyboard;
+            self.keyboard.clear_typing();
+        }
+        self.rebuild();
+    }
+    #[cfg(test)]
+    fn positions(&mut self, positions: Positions) {
+        self.layout(positions, self.paused.clone());
     }
     pub fn poll(&mut self) -> (bool, bool, Option<Point>) {
         (
@@ -548,6 +607,7 @@ impl Router {
     }
     pub fn target(&mut self, which: &str, id: &str) -> Result<()> {
         ensure!(id == LOCAL || self.online(id), tr!(not_online));
+        ensure!(!self.paused.contains(id), tr!(controls_paused));
         ensure!(matches!(which, "mouse" | "keyboard"), tr!(choose_input));
         if which == "keyboard" {
             self.split(true);
@@ -636,14 +696,14 @@ impl Router {
         let up = b <= -margin && dy < 0;
         let down = b >= p.h - 1 + margin && dy > 0;
         if self.buttons.is_empty() && (left || right || up || down) {
-            let start = self.positions[&self.focus.mouse];
+            let from = self.focus.mouse.as_str();
             let mut target = None;
-            for (id, d) in std::iter::once((LOCAL, &self.local))
-                .chain(self.peers.iter().map(|(id, (d, _))| (id.as_str(), d)))
-            {
-                let end = self.positions[id];
-                let Some(edge) = start.edge(end) else {
-                    continue;
+            for link in self.routes.at(from) {
+                let (id, edge) = link.other(from);
+                let d = if id == LOCAL {
+                    &self.local
+                } else {
+                    &self.peers[id].0
                 };
                 let cross = match edge {
                     "left" if left => (false, d.w - 1 - INSET),
@@ -654,12 +714,12 @@ impl Router {
                 };
                 let (dest, strength) = if cross.0 {
                     (
-                        project(a, p.w, d.w, start.x - end.x).map(|n| (n, cross.1)),
+                        link.project(from, a, p.w, d.w).map(|n| (n, cross.1)),
                         dy.unsigned_abs(),
                     )
                 } else {
                     (
-                        project(b, p.h, d.h, start.y - end.y).map(|n| (cross.1, n)),
+                        link.project(from, b, p.h, d.h).map(|n| (cross.1, n)),
                         dx.unsigned_abs(),
                     )
                 };
@@ -698,7 +758,7 @@ impl Router {
                 code,
                 down,
                 &self.focus.keyboard,
-                !self.peers.is_empty(),
+                !self.routes.links.is_empty(),
                 home,
             ) {
                 Route::Local => return false,

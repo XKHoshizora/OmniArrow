@@ -55,6 +55,8 @@ pub struct Config {
     pub peers: Vec<Device>,
     #[serde(default)]
     pub positions: Positions,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub paused: std::collections::BTreeSet<String>,
     pub hosts: BTreeMap<String, String>,
     #[serde(default)]
     pub follow: Follow,
@@ -73,6 +75,7 @@ impl Config {
                 identity: link::Identity::upgrade(old.key)?,
                 signatures: BTreeMap::new(),
                 positions: Positions::new(),
+                paused: Default::default(),
                 name: old.name,
                 peers: old.peers,
                 hosts: old.hosts,
@@ -89,6 +92,7 @@ impl Config {
                 identity: link::identity()?,
                 signatures: BTreeMap::new(),
                 positions: Positions::new(),
+                paused: Default::default(),
                 name,
                 peers: Vec::new(),
                 hosts: BTreeMap::new(),
@@ -116,6 +120,7 @@ impl Config {
                 "invalid layout"
             );
         }
+        c.paused.retain(|id| c.peers.iter().any(|p| p.id == *id));
         if c.positions.is_empty() {
             c.positions = layout::aligned(&c.peers);
         }

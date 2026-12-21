@@ -478,7 +478,9 @@ fn row_crosses_between_peers_without_a_host_warp_and_recovers_if_bridge_leaves()
         r.disconnect("right");
         assert_eq!(r.focus, Focus::default());
         r.poll();
-        assert!(!r.motion(1919, 540, 6, 0));
+        // Re-entering now takes the next accessible screen on that side.
+        assert!(r.motion(1919, 540, 6, 0));
+        assert_eq!(r.focus.mouse, "left");
     }
 }
 
@@ -486,8 +488,9 @@ fn row_crosses_between_peers_without_a_host_warp_and_recovers_if_bridge_leaves()
 fn offset_edges_project_the_shared_segment_and_leave_gaps_closed() {
     let mut r = desk();
     let lower = connect(&mut r, "down");
-    r.positions
-        .insert("down".into(), Position { x: 1000, y: 500 });
+    let mut moved = r.positions.clone();
+    moved.insert("down".into(), Position { x: 1000, y: 500 });
+    r.positions(moved);
     assert!(!r.motion(1919, 300, 1, 0));
     r.motion(1919, 540, 1, 0);
     assert_eq!(lower.next(), Some(Event::Move(6, 0)));
@@ -496,19 +499,22 @@ fn offset_edges_project_the_shared_segment_and_leave_gaps_closed() {
     r.motion(0, 0, -5, -610);
     assert_eq!(r.poll().2, Some((1913, 540)));
     let upper = connect(&mut r, "up");
-    r.positions
-        .insert("up".into(), Position { x: 1000, y: -500 });
+    let mut moved = r.positions.clone();
+    moved.insert("up".into(), Position { x: 1000, y: -500 });
+    r.positions(moved);
     r.motion(1919, 0, 1, 0);
     assert_eq!(upper.next(), Some(Event::Move(6, 360)));
     r.split(true);
     r.motion(0, 0, 0, 400);
     assert_eq!(r.focus.mouse, "down");
     assert_eq!(r.focus.keyboard, "up");
-    r.positions
-        .insert("up".into(), Position { x: 1001, y: -500 });
+    let mut moved = r.positions.clone();
+    moved.insert("up".into(), Position { x: 1001, y: -500 });
+    r.positions(moved);
     r.home();
     r.poll();
-    assert!(!r.motion(1919, 0, 1, 0));
+    assert!(r.motion(1919, 0, 1, 0));
+    assert_eq!(r.focus.mouse, "up");
 }
 
 #[test]
@@ -712,4 +718,123 @@ fn pointer_motion_cannot_turn_one_stalled_hold_into_a_keyboard_backlog() {
         assert_eq!(out.next(), Some(event));
     }
     assert_eq!(out.pending_input(), 0);
+}
+
+#[test]
+fn confirmed_click_return_then_hold_through_windows_and_reclaim() {
+    let mut r = desk();
+    r.local.os = "Windows".into();
+    r.follow(Follow::Click);
+    let below = connect(&mut r, "down");
+    r.peers.get_mut("down").unwrap().0.os = "Linux".into();
+    let left = connect(&mut r, "left");
+    let tap = |r: &mut Router| {
+        for down in [true, false] {
+            r.input(Event::Button(1, down));
+        }
+    };
+    for pass in 0..2 {
+        r.motion(960, 1079, 0, 16);
+        assert_eq!(r.focus.keyboard, LOCAL);
+        tap(&mut r);
+        assert_eq!(r.focus.keyboard, "down");
+        assert!(r.input(Event::Key(57, true)));
+        if pass == 0 {
+            assert!(r.input(Event::Key(57, false)));
+        } else {
+            for _ in 0..141 {
+                assert!(r.input(Event::Key(57, true)));
+            }
+        }
+        r.motion(0, 0, 0, -20);
+        assert!(r.poll().2.is_some());
+        assert_eq!(r.focus.keyboard, "down");
+        if pass == 0 {
+            tap(&mut r);
+        } else {
+            r.motion(0, 540, -20, 0);
+            tap(&mut r);
+            assert_eq!(r.focus.keyboard, "left");
+            for _ in 0..30 {
+                assert!(r.input(Event::Key(57, true)));
+            }
+            assert!(r.input(Event::Key(57, false)));
+            for down in [true, false] {
+                assert!(r.input(Event::Key(57, down)));
+            }
+            for down in [true, false] {
+                assert!(r.input(Event::Key(88, down)));
+            }
+        }
+        assert_eq!(r.focus, Focus::default());
+        for down in [true, false] {
+            assert!(!r.input(Event::Key(57, down)));
+        }
+    }
+    let count = |q: &Outbox, e| q.buffer.lock().events.iter().filter(|&&v| v == e).count();
+    assert_eq!(count(&below, Event::Button(1, true)), 2);
+    assert_eq!(count(&below, Event::Key(57, true)), 2);
+    assert_eq!(count(&below, Event::ReleaseKeys), 2);
+    assert_eq!(count(&left, Event::Key(57, true)), 1);
+    assert_eq!(count(&left, Event::Key(57, false)), 1);
+}
+
+#[test]
+fn pause_releases_only_affected_inputs_and_never_replays_the_hold() {
+    let mut r = desk();
+    let a = connect(&mut r, "left");
+    let b = connect(&mut r, "down");
+    r.target("keyboard", "left").unwrap();
+    r.target("mouse", "down").unwrap();
+    assert!(r.input(Event::Key(57, true)));
+    assert!(r.input(Event::Button(1, true)));
+    assert_eq!(a.next(), Some(Event::Key(57, true)));
+    // An already delivered down needs a release. Repeats still in the
+    // writer, including non-contiguous queued input, must not be replayed.
+    a.push(Event::Key(57, true));
+    a.push(Event::Move(10, 10));
+    a.push(Event::Button(2, true));
+    a.view_command(vec![7, 8, 9]);
+    r.layout(r.positions.clone(), BTreeSet::from(["left".into()]));
+    assert_eq!(r.focus.mouse, "down");
+    assert_eq!(r.focus.keyboard, LOCAL);
+    assert!(!r.focus.split);
+    assert!(r.online("left"));
+    assert!(r.target("keyboard", "left").is_err());
+    assert_eq!(a.next(), Some(Event::ReleaseKeys));
+    assert_eq!(a.next(), Some(Event::ReleaseMouse));
+    assert!(matches!(a.packet(),Some(Packet::Picture(frame)) if frame==[7,8,9]));
+    assert!(!a.push(Event::Key(57, true)));
+    assert!(r.input(Event::Key(57, true)));
+    assert!(r.input(Event::Key(57, false)));
+    assert!(r.input(Event::Button(1, false)));
+    assert!(!b.buffer.lock().events.contains(&Event::ReleaseMouse));
+    for down in [true, false] {
+        assert!(r.input(Event::Button(1, down)));
+    }
+    assert_eq!(r.focus.keyboard, "down");
+    r.layout(r.positions.clone(), BTreeSet::new());
+    assert_eq!(r.focus.keyboard, "down");
+    assert!(a.buffer.lock().events.is_empty());
+    r.layout(r.positions.clone(), BTreeSet::from(["down".into()]));
+    assert_eq!(r.focus, Focus::default());
+    assert!(b.buffer.lock().events.contains(&Event::ReleaseMouse));
+    r.poll();
+    assert!(!r.motion(960, 1079, 0, 10));
+}
+
+#[test]
+fn old_transport_completion_cannot_disconnect_rejoined_device() {
+    let mut r = desk();
+    let old = connect(&mut r, "right");
+    r.finish_peer("right");
+    assert!(matches!(
+        old.packet(),
+        Some(Packet::End(SessionEnd::Disconnect))
+    ));
+    let new = connect(&mut r, "right");
+    r.disconnected("right", &old);
+    assert!(r.online("right"));
+    r.disconnected("right", &new);
+    assert!(!r.online("right"));
 }

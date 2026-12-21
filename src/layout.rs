@@ -1,6 +1,6 @@
 //! One host-owned coordinate space for the editor and the input router.
 //! A display spans UNIT on each axis. Pixel resolution only matters when
-//! projecting a crossing onto the shared part of two edges.
+//! projecting a crossing from one border onto its peer.
 use crate::router::{Device, LOCAL, SIDES};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -8,6 +8,51 @@ use std::collections::BTreeMap;
 pub const UNIT: i32 = 1000;
 const LIMIT: i32 = 1_000_000;
 pub type Positions = BTreeMap<String, Position>;
+mod routes;
+pub use routes::{Link, Routes};
+
+/// Store geometry alone. Editing history never restores permissions, network
+/// sessions or forgotten devices. Mutate only after a successful config save.
+#[derive(Default)]
+pub struct History {
+    undo: std::collections::VecDeque<Positions>,
+    redo: Vec<Positions>,
+}
+impl History {
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+    pub fn peek(&self, action: &str) -> Option<&Positions> {
+        if action == "undoLayout" {
+            self.undo.back()
+        } else {
+            self.redo.last()
+        }
+    }
+    pub fn record(&mut self, action: &str, previous: Positions) {
+        match action {
+            "forget" => *self = Self::default(),
+            "undoLayout" => {
+                self.undo.pop_back();
+                self.redo.push(previous);
+            }
+            _ => {
+                if action == "redoLayout" {
+                    self.redo.pop();
+                } else {
+                    self.redo.clear();
+                }
+                if self.undo.len() >= 32 {
+                    self.undo.pop_front();
+                }
+                self.undo.push_back(previous)
+            }
+        }
+    }
+}
 
 #[derive(Debug, Default, Clone, Copy, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -104,23 +149,6 @@ pub fn vacant(map: &Positions, side: &str) -> Position {
     }
 }
 
-/// All screens reachable across a shared edge. The editor includes saved
-/// positions, whereas the router passes its set of connected devices.
-pub fn connected(map: &Positions, include: impl Fn(&str) -> bool) -> Vec<&str> {
-    let mut seen = vec![LOCAL];
-    let mut index = 0;
-    while index < seen.len() {
-        let p = map[seen[index]];
-        for (id, &next) in map {
-            if !seen.contains(&id.as_str()) && include(id) && p.edge(next).is_some() {
-                seen.push(id.as_str());
-            }
-        }
-        index += 1;
-    }
-    seen
-}
-
 pub fn valid(map: &Positions, devices: &[Device]) -> bool {
     map.contains_key(LOCAL)
         && map.len() == devices.len() + 1
@@ -212,18 +240,6 @@ pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn disconnected_pairs_are_not_a_route_to_the_host() {
-        let mut map = Positions::from([(LOCAL.into(), Position::default())]);
-        for (id, x) in [("b", 1000), ("c", 3000), ("d", 4000)] {
-            map.insert(id.into(), Position { x, y: 0 });
-        }
-        assert_eq!(connected(&map, |_| true), [LOCAL, "b"]);
-        map.insert("bridge".into(), Position { x: 2000, y: 0 });
-        assert_eq!(connected(&map, |_| true).len(), 5);
-        assert_eq!(connected(&map, |id| id != "bridge"), [LOCAL, "b"]);
-    }
 
     #[test]
     fn add_after_an_offset_neighbour_keeps_the_row_connected() {

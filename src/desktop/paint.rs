@@ -110,6 +110,7 @@ pub(super) fn skin(ctx: &Context, dark: bool) {
     visuals.widgets.active.weak_bg_fill = p.wash;
     visuals.window_corner_radius = CornerRadius::same(10);
     ctx.set_visuals(visuals);
+    ctx.options_mut(|options| options.zoom_with_keyboard = false);
     ctx.style_mut(|s| {
         s.spacing.item_spacing = vec2(8., 8.);
         s.spacing.button_padding = vec2(12., 7.);
@@ -404,7 +405,7 @@ pub(super) fn fonts(ctx: &Context) {
     let atlas = ctx.load_texture(
         "Omni Arrow icons",
         ColorImage::from_rgba_premultiplied(
-            [512, 384],
+            [512, SYMBOL_ROWS * 64],
             include_bytes!("../../web/dist-native/symbols.rgba"),
         ),
         TextureOptions::LINEAR,
@@ -465,11 +466,18 @@ pub enum Glyph {
     Logout,
     Cable,
     Minimize,
+    Scan,
+    Redo,
+    Pause,
+    Move,
+    Locate,
 }
+const SYMBOL_ROWS: usize =
+    include_bytes!("../../web/dist-native/symbols.rgba").len() / (512 * 64 * 4);
 pub fn icon(p: &Painter, g: Glyph, center: Pos2, size: f32, col: Color32) {
     let i = g as usize;
-    let tile = pos2((i % 8) as f32 / 8., (i / 8) as f32 / 6.);
-    let uv = Rect::from_min_size(tile, vec2(1. / 8., 1. / 6.));
+    let tile = pos2((i % 8) as f32 / 8., (i / 8) as f32 / SYMBOL_ROWS as f32);
+    let uv = Rect::from_min_size(tile, vec2(1. / 8., 1. / SYMBOL_ROWS as f32));
     if let Some(tex) = p
         .ctx()
         .data(|d| d.get_temp::<TextureHandle>(Id::new("symbols")))
