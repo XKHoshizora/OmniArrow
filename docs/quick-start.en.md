@@ -18,6 +18,8 @@ Release any held buttons or keys. Move the pointer past the right edge of the fi
 
 With 0.9.1 on both computers, move a screen on the host to update the pair’s relative positions on the receiver. The mouse and keyboard icons show where the next input will go. Press **F11** on the host to release a pinned keyboard.
 
+A **solid blue line** marks an available crossing. Its highlights do not track network traffic. When the mouse or keyboard switches screens, a dot travels toward the computer taking control.
+
 Move any screen, including the host. Drag near a neighbour to snap, drop on its centre to swap or press **Esc** to cancel. A gap no longer stops the pointer. If two computers sit to the right, one above the other, cross high on the right edge for the upper one or low for the lower one. Follow the blue lines as you drag.
 
 - Drag the background to pan. Scroll to zoom around the pointer. Double-click the background or press **F** to fit all screens. Use the controls at the bottom left to find the host, undo or redo a move.

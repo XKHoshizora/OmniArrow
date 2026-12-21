@@ -4,6 +4,14 @@
 use super::*;
 
 const STEPS: usize = 24;
+// Keep every highlight in phase. A travelling wave would read as a transfer,
+// even when no input or preview data is moving between the two devices.
+const BREATH_SECONDS: f64 = 2.8;
+
+fn brightness(now: f64) -> f32 {
+    let angle = std::f64::consts::TAU * now / BREATH_SECONDS;
+    0.72 + 0.28 * angle.cos() as f32
+}
 
 pub(in crate::desktop::board) struct Cable {
     points: [Pos2; STEPS + 1],
@@ -197,30 +205,20 @@ impl Cable {
             return;
         }
 
-        // Evenly spaced soft crests keep a long link legible. Vitality has
-        // no arrow: only a real handoff travels from one device to the other.
-        // Anchor the preview wave to distance, not the number of repeats.
-        // When a card moves the next crest enters at the port, without
-        // redistributing all the other crests in the same frame.
-        let pitch = if preview {
-            span.min(70.)
+        // Only a proposed route sweeps. Anchor its wave to distance so a
+        // new crest enters at the port without shifting the other crests.
+        let (pitch, phase, color) = if preview {
+            let phase = motion.map_or(0.5, |t| (t * 0.8).fract() as f32);
+            let ink = if p.dark { hex(0x73ddff) } else { hex(0x006bf2) };
+            (span.min(70.), phase, ink)
         } else {
-            span / (span / 80.).ceil()
+            let ink = accent.gamma_multiply(motion.map_or(1., brightness));
+            (span / (span / 80.).ceil(), 0.5, ink)
         };
         let first = ((lo - pad) / pitch).floor() as i32 - 1;
         let last = ((hi - pad) / pitch).ceil() as i32 + 1;
         for i in first..last {
-            let phase = match motion {
-                Some(t) if preview => (t * 0.8).fract() as f32,
-                Some(t) => 0.5 + 0.13 * (t * 2.2 - i as f64 * 1.35).sin() as f32,
-                None => 0.5,
-            };
             let center = pad + (i as f32 + phase) * pitch;
-            let color = if preview {
-                if p.dark { hex(0x73ddff) } else { hex(0x006bf2) }
-            } else {
-                accent
-            };
             self.crest(
                 c,
                 center,
@@ -237,9 +235,12 @@ impl Cable {
                 c.circle_filled(at, radius * 0.78, p.blue);
                 c.circle_filled(at, radius * 0.37, p.surface);
             }
-            if motion.is_some() {
-                c.ctx().request_repaint_after(Duration::from_millis(32));
-            }
+        }
+        if motion.is_some() {
+            // egui subtracts one predicted frame from this delay. Coalesced
+            // across all visible links, independent of the 300 ms status poll.
+            let delay = if preview { 32 } else { 50 };
+            c.ctx().request_repaint_after(Duration::from_millis(delay));
         }
     }
 }
@@ -293,7 +294,7 @@ mod tests {
             out.shapes
                 .into_iter()
                 .filter_map(|v| match v.shape {
-                    Shape::Mesh(m) => Some(m.vertices.iter().map(|v| v.pos).collect::<Vec<_>>()),
+                    Shape::Mesh(m) => Some(m.vertices.clone()),
                     _ => None,
                 })
                 .collect::<Vec<_>>()
@@ -301,6 +302,16 @@ mod tests {
         let short = render(0., 60., None, false);
         let long = render(0., 640., None, false);
         assert!(long.len() > short.len() && long.len() >= 8);
+        // Each crest dims together, without shifting along the route or
+        // vanishing. Reduced motion keeps the fully legible steady state.
+        let dim = render(0., 640., Some(BREATH_SECONDS / 2.), false);
+        assert_eq!(long, render(0., 640., Some(BREATH_SECONDS), false));
+        assert_eq!(long.len(), dim.len());
+        for (bright, faint) in long.iter().zip(&dim) {
+            assert!(bright.iter().map(|v| v.pos).eq(faint.iter().map(|v| v.pos)));
+            let peak = faint.iter().map(|v| v.color.a()).max().unwrap();
+            assert!((110..=114).contains(&peak));
+        }
         let fixed = render(0., 640., None, true);
         assert_eq!(fixed, render(0., 640., None, true));
         assert_ne!(
@@ -310,6 +321,18 @@ mod tests {
         assert!(render(700., 1e6, Some(1.), true).is_empty());
         let clipped = render(-1e6, 1e6, Some(1.), true);
         assert!((8..=14).contains(&clipped.len()));
-        assert!(clipped.iter().flatten().all(|p| p.is_finite()));
+        assert!(clipped.iter().flatten().all(|v| v.pos.is_finite()));
+    }
+
+    #[test]
+    fn brightness_stays_smooth_across_cycles_and_long_uptimes() {
+        for start in [0., 86400.] {
+            let mut previous = brightness(start);
+            for step in 1..=120 {
+                let current = brightness(start + step as f64 / 24.);
+                assert!((current - previous).abs() < 0.027);
+                previous = current;
+            }
+        }
     }
 }

@@ -20,9 +20,11 @@ Run the web build **before** compiling Rust whenever changing icons or the conso
 
 Desktop tests use an inert adapter and local egui pointer events. On Windows, run `python scripts/test_window_windows.py target/release/omniarrow.exe` in an interactive session to exercise the close button, tray restore and quit on disposable profiles. For screenshots, build with `--features ui-preview`, set `OA_PREVIEW` to `desktop`, `empty`, `desktop-dark`, `desktop-close`, `single-ultrawide`, `single-receiver`, `single-focused` or `small-full` and set `OA_PREVIEW_TO` to a new PNG path. Run the preview with `--config-dir` pointing at an empty temporary directory. Leave this feature off in all distributions.
 
-Use `python -B scripts/target_cache.py run cargo test --locked desktop::board::links` for board geometry and animation checks. The tests sample egui shapes at known times to check both travel directions, idle repainting, reduced motion and disconnects without a screen recorder. Set `OA_PREVIEW_LANG` to `en`, `zh` or `ja`. Still captures freeze motion.
+Use `python -B scripts/target_cache.py run cargo test --locked desktop::board::links` for board geometry and animation checks. At rest the highlights stay in place and change brightness together. The tests check the requested repaint delay as well as geometry, brightness, both handoff directions, reduced motion and disconnects. Set `OA_PREVIEW_LANG` to `en`, `zh` or `ja`. Still captures freeze motion.
 
 For a synthetic motion sequence, point `OA_PREVIEW_TO` at an empty directory. Use `cable-drag-movie` to cross the branch threshold in both directions, `cable-drag-drop-movie` to check release, or `cable-long-movie` to check input handoffs. Append `-reduced` for the same trajectory with reduced motion. Each sequence renders 96 numbered frames at 24 frames per simulated second. These samples exercise drawing, not live hardware.
+
+Movie capture forces repaints. To assess real frame pacing, measure elapsed time between updates in an isolated window with a fixed synthetic layout, no pointer movement and no screenshot requests. Compare a visible active route with reduced motion and an open dialog. Only the active route should add frames to the normal status refresh.
 
 ### Local build and test cleanup
 

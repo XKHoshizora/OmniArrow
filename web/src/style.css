@@ -349,19 +349,16 @@ body:has([role='dialog'], dialog[open]) .wire .handoff {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) :is(.signal, .crest) {
-    animation: shimmer 1.42s ease-in-out infinite alternate;
+  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .live ~ :is(.signal, .crest) {
+    animation: route-breathe 2.8s ease-in-out infinite;
   }
   body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .proposed ~ :is(.signal, .crest) {
     animation: preview-sweep 1.25s linear infinite;
   }
 }
-@keyframes shimmer {
-  from {
-    stroke-dashoffset: calc(var(--center) + 12px);
-  }
-  to {
-    stroke-dashoffset: calc(var(--center) - 12px);
+@keyframes route-breathe {
+  50% {
+    stroke-opacity: 0.44;
   }
 }
 @keyframes preview-sweep {

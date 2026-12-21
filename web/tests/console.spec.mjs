@@ -8,6 +8,27 @@ import { resolve } from 'node:path'
 base.use({ channel: process.env.OA_BROWSER || undefined, viewport: { width: 1536, height: 1024 } })
 base.setTimeout(120000)
 const button = (p, name) => p.getByRole('button', { name, exact: true })
+// Check rendered SVG properties, including interpolation between keyframes.
+const wireCycle = (path) =>
+  path.evaluate((el) => {
+    const animation = el.getAnimations()[0]
+    const duration = Number(animation.effect.getComputedTiming().duration)
+    const previous = animation.currentTime
+    try {
+      animation.pause()
+      return [0, 0.25, 0.5, 0.75, 1].map((phase) => {
+        animation.currentTime = duration * phase
+        const style = getComputedStyle(el)
+        return {
+          offset: parseFloat(style.strokeDashoffset),
+          ink: parseFloat(style.strokeOpacity),
+        }
+      })
+    } finally {
+      animation.currentTime = previous
+      animation.play()
+    }
+  })
 const shot = async (p, name) => {
   if (process.env.OA_EVIDENCE)
     await p.screenshot({
@@ -219,7 +240,20 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await shot(host, 'split')
   await mac.bringToFront()
   await expect(mac.locator('.receiver-board .wire .live')).toHaveCount(1)
-  await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS('animation-name', 'shimmer')
+  for (const layer of ['signal', 'crest']) {
+    const band = mac.locator('.receiver-board .wire .' + layer)
+    await expect(band).toHaveCSS('animation-name', 'route-breathe')
+    const cycle = await wireCycle(band)
+    expect(new Set(cycle.map((frame) => frame.offset)).size).toBe(1)
+    expect(cycle[0].ink).toBeGreaterThan(cycle[1].ink)
+    expect(cycle[1].ink).toBeGreaterThan(cycle[2].ink)
+    expect(cycle[2].ink).toBeGreaterThan(0)
+    expect(cycle[1].ink).toBeCloseTo(cycle[3].ink)
+    expect(cycle[0].ink).toBeCloseTo(cycle[4].ink)
+  }
+  await mac.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS('animation-name', 'none')
+  await mac.emulateMedia({ reducedMotion: 'no-preference' })
   await expect(mac.locator('.receiver-board .local [aria-label="鼠标"]')).toBeVisible()
   await expect(mac.locator('.receiver-board [aria-label="键盘"]')).toHaveCount(0)
   await expect(mac.getByText(/键盘已固定/)).toBeVisible()
@@ -283,24 +317,12 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await expect(crest).toHaveCSS('animation-name', 'preview-sweep')
   // A running CSS animation can still snap at its midpoint if the SVG
   // keyframes cannot interpolate. Sample one cycle on the rendered path.
-  const offsets = await crest.evaluate((el) => {
-    const animation = el.getAnimations()[0]
-    const duration = Number(animation.effect.getComputedTiming().duration)
-    const previous = animation.currentTime
-    try {
-      animation.pause()
-      return [0, 0.2, 0.4, 0.6, 0.8].map((phase) => {
-        animation.currentTime = duration * phase
-        return parseFloat(getComputedStyle(el).strokeDashoffset)
-      })
-    } finally {
-      animation.currentTime = previous
-      animation.play()
-    }
-  })
-  for (let i = 1; i < offsets.length; i++) {
-    expect(offsets[i - 1] - offsets[i]).toBeCloseTo(20, 1)
+  const sweep = await wireCycle(crest)
+  // At 100% the infinite animation has already wrapped to the next cycle.
+  for (let i = 1; i < sweep.length - 1; i++) {
+    expect(sweep[i - 1].offset - sweep[i].offset).toBeCloseTo(25, 1)
   }
+  expect(sweep[4].offset).toBeCloseTo(sweep[0].offset)
   await expect(board.locator('.wire:has(.proposed) .entry')).toHaveCount(2)
   await host.emulateMedia({ reducedMotion: 'reduce' })
   await expect(crest).toHaveCSS('animation-name', 'none')

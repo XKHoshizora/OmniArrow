@@ -186,8 +186,8 @@ impl Flow {
     }
 }
 
-/// Reuse periodic board repaints while idle. Only a visible preview or an
-/// actual change of input target asks the window for extra frames.
+/// A visible route may repaint for a slow change in brightness. Only input
+/// handoffs and proposed edges move along the path.
 pub(super) struct Links<'a> {
     pub canvas: &'a Painter,
     pub palette: Palette,
@@ -388,7 +388,8 @@ mod tests {
         let idle = frame(0., &s, true);
         assert_eq!(idle.0.len(), 2);
         assert!(idle.1.is_empty());
-        assert_ne!(frame(0.1, &s, true), frame(0.4, &s, true));
+        // Brightness can change, but no geometry should drift before input moves.
+        assert_eq!(frame(0.1, &s, true), frame(0.4, &s, true));
         s.focus.mouse.clone_from(&peer.id);
         assert_eq!(pulse(1., &s), 6.);
         assert!((pulse(1.215, &s) - 32.).abs() < 0.01);
@@ -424,18 +425,18 @@ mod tests {
     }
 
     #[test]
-    fn only_visible_animated_edits_request_continuous_repaints() {
+    fn only_visible_live_links_request_animation_frames() {
         let dir = tempfile::tempdir().unwrap();
         let app = crate::app::tests::window_fixture(dir.path());
         let mut s = app.snapshot();
         s.role = "host";
         s.ready = true;
-        let peer = Device {
-            id: "right".into(),
-            online: true,
-            ..Default::default()
-        };
-        let delay = |editing, animate, minimized, reduced, offset| {
+        let delay = |editing, animate, minimized, reduced, offset, online| {
+            let peer = Device {
+                id: "right".into(),
+                online,
+                ..Default::default()
+            };
             let ctx = Context::default();
             if reduced {
                 ctx.style_mut(|style| style.animation_time = 0.);
@@ -471,18 +472,23 @@ mod tests {
             }
             requested
         };
-        assert!(delay(true, true, false, false, 12.) <= Duration::from_millis(32));
-        for quiet in [
-            delay(false, true, false, false, 12.),
-            delay(true, false, false, false, 12.),
-            delay(true, true, true, false, 12.),
-            delay(true, true, false, true, 12.),
-            delay(true, true, false, false, 500.),
-        ] {
-            assert!(
-                quiet > Duration::from_millis(300),
-                "extra repaint after {quiet:?}"
-            );
+        let preview = delay(true, true, false, false, 12., true);
+        let steady = delay(false, true, false, false, 12., true);
+        assert!(preview <= Duration::from_millis(32));
+        assert!(preview < steady && steady <= Duration::from_millis(50));
+        for editing in [false, true] {
+            for quiet in [
+                delay(editing, false, false, false, 12., true),
+                delay(editing, true, true, false, 12., true),
+                delay(editing, true, false, true, 12., true),
+                delay(editing, true, false, false, 500., true),
+                delay(editing, true, false, false, 12., false),
+            ] {
+                assert!(
+                    quiet > Duration::from_millis(300),
+                    "extra repaint after {quiet:?}"
+                );
+            }
         }
     }
 
