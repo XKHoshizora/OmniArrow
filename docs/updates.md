@@ -2,7 +2,7 @@
 
 ## For users
 
-Install 0.9.0 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.9.1 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 ![The Updates panel with daily checks enabled](updates.png)
 
@@ -24,6 +24,14 @@ Windows setup is a separate first-install and repair download. Updating a ZIP co
 The updater contacts GitHub and its release download infrastructure over HTTPS. The request contains the project and file names. Like other download sites, those servers see the requesting network address. No pairing information, previews, profiles or input are sent. A network error leaves the current app usable. Manual downloads remain available on [GitHub Releases](https://github.com/XKHoshizora/OmniArrow/releases).
 
 If a signature or file check fails, keep your current copy. Do not run the rejected file. If installation fails, check free space and write access. A read-only folder or a system-managed install may require reinstalling through the usual installer. On Debian, if a package handler is missing, open the verified .deb from the `updates` folder of the application profile with your system package manager.
+
+## What stays on disk
+
+The desktop checks its own update receipts in the background after startup. It leaves your Downloads folder, manually saved installers, settings, pairings and other applications alone. The installer never sweeps a directory for files that merely look old.
+
+- A normal in-place update removes its temporary files when the attempt ends. If an interrupted extraction is at least a day old, a later launch can remove it after matching the receipt, installation path and expected contents. Unrecognized files and interrupted rollback copies stay available for recovery.
+- On Windows the running program can keep its old file in use. After the replacement starts, Omni Arrow verifies both images before retiring the previous file. If it is busy, the app retries and can try again on the next launch.
+- On Debian the system installer needs the downloaded package on disk. The desktop checks its signed receipt and file digest before removing a package for an installed version. Pending packages expire after 14 days. Interrupted writes expire after one day and can be retried immediately. This affects only files managed by Omni Arrow. Older downloads without receipts stay untouched.
 
 ## What is verified
 

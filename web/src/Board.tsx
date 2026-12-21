@@ -1,31 +1,66 @@
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Keyboard, Laptop, Monitor, Mouse, Pin, PinOff } from 'lucide-react'
 import { t } from './i18n'
-import { type Device, type Props, type Status } from './api'
-const unit = 1000
+import { type Device, type Props, type Side, type Status } from './api'
+import { unit, vector } from './viewport'
+import { Wire } from './Wire'
 
 export function ReceiverBoard({ s }: { s: Status }) {
   const offset = s.receiver_offset
+  const board = useRef<HTMLDivElement>(null)
+  const tile = useRef<HTMLDivElement>(null)
+  const [size, measure] = useState({ w: 0, h: 0, tileW: 0, tileH: 0 })
+  const visible = !!s.controller && !!offset
+  useLayoutEffect(() => {
+    if (!visible) return
+    const area = board.current!
+    const screen = tile.current!
+    const observer = new ResizeObserver(() => {
+      measure({
+        w: area.clientWidth,
+        h: area.clientHeight,
+        tileW: screen.offsetWidth,
+        tileH: screen.offsetHeight,
+      })
+    })
+    observer.observe(area)
+    observer.observe(screen)
+    return () => observer.disconnect()
+  }, [visible])
   if (!s.controller || !offset) return null
   const span = Math.max(unit, Math.abs(offset.x), Math.abs(offset.y))
   const dx = (25 * offset.x) / span
   const dy = (25 * offset.y) / span
+  const side: Side =
+    Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up'
+  const edge = vector[side]
+  // Receiver cards mirror the host's axes without editing its routing plan.
+  const endpoint = (sign: number) => {
+    const center = {
+      x: (size.w * (50 + sign * dx)) / 100 - (sign * edge.x * size.tileW) / 2,
+      y: (size.h * (50 + sign * dy)) / 100 - (sign * edge.y * size.tileH) / 2,
+    }
+    return { ...center, start: center, end: center }
+  }
   return (
-    <div className="board receiver-board" aria-label={t('board_area')}>
+    <div ref={board} className="board receiver-board" aria-label={t('board_area')}>
       <svg className="links" aria-hidden>
-        <line
-          x1={50 - dx + '%'}
-          y1={50 - dy + '%'}
-          x2={50 + dx + '%'}
-          y2={50 + dy + '%'}
-          className={s.ready && !s.receiver_paused ? 'live' : ''}
-        />
+        {size.w > 0 && (
+          <Wire
+            link={{ a: s.controller.id, b: s.local.id, side }}
+            from={endpoint(-1)}
+            to={endpoint(1)}
+            status={s}
+            live={s.ready && !s.receiver_paused}
+          />
+        )}
       </svg>
       {[s.controller, s.local].map((d, index) => {
         const sign = index ? 1 : -1
         return (
           <div
             key={d.id}
+            ref={index ? tile : undefined}
             className="slot"
             style={{ left: 50 + sign * dx + '%', top: 50 + sign * dy + '%' }}
           >

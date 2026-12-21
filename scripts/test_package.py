@@ -1,5 +1,6 @@
 """Build-time documentation checks. No user configuration or network access."""
 from html.parser import HTMLParser
+import os
 from pathlib import Path
 import posixpath
 import shlex
@@ -108,6 +109,11 @@ class DocumentationTests(unittest.TestCase):
         def inspect(args, check):
             self.assertTrue(check)
             root = Path(args[-2])
+            if os.name == "posix":
+                for directory, _, _ in os.walk(root):
+                    self.assertEqual(Path(directory).stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / "usr/bin/omniarrow").stat().st_mode & 0o777, 0o755)
+                self.assertEqual((root / "DEBIAN/control").stat().st_mode & 0o777, 0o644)
             control = (root / "DEBIAN/control").read_text(encoding="utf-8")
             self.assertIn("Recommends: xdg-utils,", control)
             offline = root / "usr/share/doc/omniarrow"
@@ -125,7 +131,11 @@ class DocumentationTests(unittest.TestCase):
             with patch.object(package, "ROOT", root), patch.object(
                 package.subprocess, "run", side_effect=inspect
             ) as pack:
-                package.debian(root, "1.2.3", "linux-x64", files)
+                previous = os.umask(0o077)
+                try:
+                    package.debian(root, "1.2.3", "linux-x64", files)
+                finally:
+                    os.umask(previous)
                 pack.assert_called_once()
 
     def test_bundled_translations_stay_local_and_source_links_follow_the_tag(self):

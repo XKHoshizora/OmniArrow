@@ -94,6 +94,65 @@ impl Drop for TestDesktop {
 #[ignore = "Win32 desktop session only, no hardware or OS input injection"]
 fn qa_capture_recovery() {
     thread::spawn(|| {
+        let _desktop = TestDesktop::open();
+        let (ctx, q) = remote();
+        q.enable_key_guard();
+        let mut listener = Listener::new().unwrap();
+        listener.check(&ctx, false).unwrap();
+        assert!(listener.timer.is_none());
+        listener.timing = Some(keys::RepeatTiming {
+            first: Duration::from_millis(380),
+            next: Duration::from_millis(180),
+        });
+        let press = KBDLLHOOKSTRUCT {
+            vkCode: VK_A.into(),
+            scanCode: 30,
+            time: 9,
+            ..Default::default()
+        };
+        assert!(ctx.handle(&press));
+        assert_eq!(q.next(), Some(Event::Key(30, true)));
+        let started = Instant::now();
+        let mut renewals = 0;
+        let mut msg = MSG::default();
+        // Only process this private thread's ordinary timer/notification
+        // queue. There is no SendInput and no visible test window.
+        while started.elapsed() < Duration::from_secs(2) && q.pending_input() == 0 {
+            // SAFETY: writable MSG. Each borrowed message is consumed once.
+            if unsafe { PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) } == 0 {
+                thread::sleep(Duration::from_millis(2));
+                continue;
+            }
+            if listener.heartbeat(&ctx, &msg).unwrap()
+                && msg.message == WM_TIMER
+                && q.pending_input() == 0
+            {
+                assert!(matches!(
+                    q.packet(),
+                    Some(crate::router::Packet::Guard(
+                        crate::router::KeySignal::Pulse
+                    ))
+                ));
+                renewals += 1;
+            }
+        }
+        assert!(renewals > 0);
+        assert!(listener.timer.is_none());
+        assert_eq!(q.next(), Some(Event::Key(30, false)));
+        assert_eq!(ctx.router.lock().focus.keyboard, "peer");
+        assert!(ctx.router.lock().recently_released_keys());
+        assert!(ctx.handle(&KBDLLHOOKSTRUCT {
+            flags: LLKHF_UP,
+            ..press
+        }));
+        assert_eq!(q.pending_input(), 0);
+        eprintln!(
+            "QA_OBSERVATION genuine_timer_pulses={renewals} missing_up_released=1 idle_timer=0"
+        );
+    })
+    .join()
+    .unwrap();
+    thread::spawn(|| {
         // Check a real desktop transition on this test thread only.
         assert!(input_desktop::receiving_input());
         let _desktop = TestDesktop::open();
@@ -149,6 +208,36 @@ fn qa_capture_recovery() {
         assert_eq!(q.next(),Some(Event::ReleaseKeys));
         assert_eq!(q.pending_input(),0);
         assert!(elapsed < Duration::from_millis(250));
+        assert!(ctx.handle(&KBDLLHOOKSTRUCT {flags: LLKHF_UP, ..down}));
+        // Same peer, no missed raw-input hint and no change in keyboard
+        // destination. Reproduce silent removal between two text fields
+        // without installing any hook on the user's visible desktop.
+        {
+            let mut r=ctx.router.lock();
+            r.target("mouse","peer").unwrap();
+            r.target("keyboard","peer").unwrap();
+        }
+        assert!(matches!(q.next(),Some(Event::Move(..))));
+        listener.check(&ctx,false).unwrap();
+        interrupt(&listener);
+        let before=listener.epoch;
+        thread::sleep(Duration::from_millis(1050));
+        ctx.router.lock().primary_click();
+        listener.check(&ctx,false).unwrap();
+        assert_ne!(before,listener.epoch);
+        assert!(!listener.hook.0.is_null());
+        assert_eq!(ctx.router.lock().focus.keyboard, "peer");
+        assert!(!ctx.router.lock().recently_recovered());
+        assert!(ctx.handle(&KBDLLHOOKSTRUCT {vkCode:VK_B.into(),scanCode:48,time:11,..Default::default()}));
+        assert!(ctx.handle(&KBDLLHOOKSTRUCT {vkCode:VK_B.into(),scanCode:48,flags:LLKHF_UP,time:12,..Default::default()}));
+        assert_eq!(q.next(),Some(Event::Key(48,true)));
+        assert_eq!(q.next(),Some(Event::Key(48,false)));
+        assert_eq!(q.pending_input(),0);
+        // The OS decides when to recycle handle values. Successful removal
+        // proves the replacement was live, independent of the numeric value.
+        interrupt(&listener);
+        listener.hook.0=null_mut();
+        eprintln!("QA_OBSERVATION silent_same_target_rearm=1 repeat_after_release=0");
         eprintln!("QA_OBSERVATION silent_handoff=1 withheld_mismatch=1 released=1 replayed=0 resumed=1 lock_budget_us={}",elapsed.as_micros());
     }).join().unwrap();
 }
@@ -234,4 +323,61 @@ fn losing_the_desktop_finishes_held_input_and_does_not_resume_the_old_stroke() {
     assert_eq!(q.next(), Some(Event::Key(30, true)));
     assert_eq!(q.next(), Some(Event::Key(30, false)));
     assert_eq!(q.pending_input(), 0);
+}
+
+#[test]
+fn delayed_capture_never_becomes_a_fresh_press_and_does_not_disable_reclaim() {
+    let (ctx, out) = remote();
+    let press = KBDLLHOOKSTRUCT {
+        vkCode: VK_A.into(),
+        scanCode: 30,
+        time: 12,
+        ..Default::default()
+    };
+    assert!(ctx.handle_at(&press, 290));
+    assert_eq!(out.next(), Some(Event::ReleaseKeys));
+    assert!(ctx.router.lock().recently_released_keys());
+    assert_eq!(ctx.router.lock().focus.keyboard, "peer");
+    assert!(ctx.handle_at(&press, 12));
+    assert!(ctx.handle_at(
+        &KBDLLHOOKSTRUCT {
+            flags: LLKHF_UP,
+            ..press
+        },
+        481
+    ));
+    assert_eq!(out.pending_input(), 0);
+    // A wrap is not a stall. Neither is a slight negative driver timestamp.
+    for (at, now) in [(u32::MAX - 8, 7), (42, 39), (0, 900)] {
+        for flags in [0, LLKHF_UP] {
+            assert!(ctx.handle_at(
+                &KBDLLHOOKSTRUCT {
+                    time: at,
+                    flags,
+                    ..press
+                },
+                now
+            ));
+            assert_eq!(out.next(), Some(Event::Key(30, flags == 0)));
+        }
+    }
+    assert!(ctx.handle_at(
+        &KBDLLHOOKSTRUCT {
+            vkCode: VK_F12.into(),
+            scanCode: 88,
+            ..press
+        },
+        300
+    ));
+    assert_eq!(ctx.router.lock().focus.keyboard, LOCAL);
+    assert_eq!(out.next(), Some(Event::ReleaseKeys));
+    assert_eq!(out.pending_input(), 0);
+    assert!(!ctx.handle_at(&press, 600));
+    assert!(!ctx.handle_at(
+        &KBDLLHOOKSTRUCT {
+            flags: LLKHF_UP,
+            ..press
+        },
+        610
+    ));
 }

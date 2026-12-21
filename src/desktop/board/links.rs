@@ -1,6 +1,8 @@
 //! Place neighbours from the display edges. The board can grow independently
 //! of the size of an individual display, especially on an ultrawide desktop.
 use super::*;
+mod cable;
+pub(super) use cable::Cable;
 
 #[derive(Clone, Copy)]
 pub(super) struct Slot {
@@ -110,28 +112,9 @@ pub(super) fn inward(r: Rect, side: &str, os: &str) -> Pos2 {
 
 pub(super) fn dashed(c: &Painter, a: Pos2, b: Pos2, p: Palette) {
     let delta = b - a;
-    if delta.length() < 12. {
+    let Some((lo, hi)) = clipped(a, b, c.clip_rect().expand(5.)) else {
         return;
-    }
-    // Clip before tessellation. At 250% a disconnected screen can sit
-    // hundreds of thousands of points off-camera.
-    let clip = c.clip_rect().expand(5.);
-    let (mut lo, mut hi) = (0_f32, 1_f32);
-    for (x, step, range) in [
-        (a.x, delta.x, clip.x_range()),
-        (a.y, delta.y, clip.y_range()),
-    ] {
-        if step.abs() < f32::EPSILON {
-            if !range.contains(x) {
-                return;
-            }
-        } else {
-            let u = (range.min - x) / step;
-            let v = (range.max - x) / step;
-            lo = lo.max(u.min(v));
-            hi = hi.min(u.max(v));
-        }
-    }
+    };
     if (hi - lo) * delta.length() < 12. {
         return;
     }
@@ -145,11 +128,35 @@ pub(super) fn dashed(c: &Painter, a: Pos2, b: Pos2, p: Palette) {
     ));
 }
 
+fn clipped(a: Pos2, b: Pos2, clip: Rect) -> Option<(f32, f32)> {
+    let delta = b - a;
+    // Clip before tessellation. At 250% a disconnected screen can sit
+    // hundreds of thousands of points off-camera.
+    let (mut lo, mut hi) = (0_f32, 1_f32);
+    for (x, step, range) in [
+        (a.x, delta.x, clip.x_range()),
+        (a.y, delta.y, clip.y_range()),
+    ] {
+        if step.abs() < f32::EPSILON {
+            if !range.contains(x) {
+                return None;
+            }
+        } else {
+            let u = (range.min - x) / step;
+            let v = (range.max - x) / step;
+            lo = lo.max(u.min(v));
+            hi = hi.min(u.max(v));
+        }
+    }
+    (hi > lo).then_some((lo, hi))
+}
+
 #[derive(Clone, Copy, Default)]
 struct Flow {
     // Mouse and keyboard ownership at both ends of this particular seam.
     last: Option<(u8, u8)>,
     pulse: Option<(f64, bool)>,
+    seen: u64,
 }
 
 impl Flow {
@@ -179,8 +186,8 @@ impl Flow {
     }
 }
 
-/// The board already samples live state every 300 ms. The three lights share
-/// those redraws. Only an actual change of input target gets a short fast pass.
+/// Reuse periodic board repaints while idle. Only a visible preview or an
+/// actual change of input target asks the window for extra frames.
 pub(super) struct Links<'a> {
     pub canvas: &'a Painter,
     pub palette: Palette,
@@ -190,12 +197,18 @@ pub(super) struct Links<'a> {
 impl Links<'_> {
     #[cfg(test)]
     pub fn draw(&self, a: Pos2, b: Pos2, peer: &Device, s: &Snapshot) {
-        self.between(a, b, &s.local, peer, s)
+        self.between(Cable::new(a, b, true), &s.local, peer, s, false)
     }
 
-    pub fn between(&self, a: Pos2, b: Pos2, source: &Device, peer: &Device, s: &Snapshot) {
+    pub fn between(
+        &self,
+        path: Cable,
+        source: &Device,
+        peer: &Device,
+        s: &Snapshot,
+        preview: bool,
+    ) {
         let c = self.canvas;
-        let p = self.palette;
         let ctx = c.ctx();
         let (now, visible) = ctx.input(|i| (i.time, i.viewport().minimized != Some(true)));
         let motion = self.animate && visible && ctx.style().animation_time > 0.;
@@ -209,65 +222,36 @@ impl Links<'_> {
         };
         let inputs = inputs_on(&peer.id);
         let id = Id::new(("board-link", s.role, &source.id, &peer.id));
+        let at_source = inputs_on(&source.id);
+        let frame = ctx.cumulative_frame_nr();
         let phase = ctx.data_mut(|d| {
-            d.get_temp_mut_or_default::<Flow>(id).step(
+            let flow = d.get_temp_mut_or_default::<Flow>(id);
+            // A paused, culled or temporarily rerouted link missed a frame.
+            // Its previous owners cannot tell us how focus got here.
+            if frame.saturating_sub(flow.seen) > 1 {
+                *flow = Flow::default();
+            }
+            flow.seen = frame;
+            let t = flow.step(
                 now,
-                online.then_some((inputs_on(&source.id), inputs)),
-                motion,
-            )
+                online.then_some((at_source, inputs)),
+                motion && !preview,
+            )?;
+            Some((t, flow.pulse?.1))
         });
         if !online {
-            dashed(c, a, b, p);
-            return;
-        }
-        let length = a.distance(b);
-        if length < 12. {
-            return;
-        }
-        let axis = (b - a) / length;
-        let inset = axis * (length * 0.15).min(6.);
-        let start = a + inset;
-        let end = b - inset;
-        let accent = if inputs != 0 {
-            p.blue
+            path.inactive(c, self.palette);
         } else {
-            tint(p.blue, p.muted, 0.20)
-        };
-        let track = tint(p.bg, accent, if inputs != 0 { 0.65 } else { 0.44 });
-        c.line_segment([start, end], Stroke::new(1.6_f32, track));
-        let center = start + (end - start) * 0.5;
-        let spread = (length * 0.165).min(9.);
-        let dot = |at: Pos2, size: f32, strength: f32| {
-            c.circle_filled(at, size + 1.0, p.bg);
-            c.circle_filled(at, size, tint(track, accent, strength));
-        };
-        if let Some(t) = phase {
-            let step = (end - start) * t;
-            if step.length_sq() > 0.01 {
-                c.line_segment([start, start + step], Stroke::new(2.0_f32, accent));
-            }
-            dot(start + step, 3.6, 1.);
-            ctx.request_repaint_after(Duration::from_millis(32));
-        } else {
-            // Short vertical gaps only have room for the middle light.
-            let count = i32::from(length >= 30.);
-            for index in -count..=count {
-                let k = index as f32;
-                let wave = if motion {
-                    ((now as f32 * 2.4 - k * 1.22).cos() + 1.) / 2.
-                } else {
-                    0.65
-                };
-                dot(
-                    center + axis * (k * spread),
-                    1.8 + wave * 1.05,
-                    0.35 + wave * 0.65,
-                );
-            }
+            path.paint(
+                self,
+                inputs | at_source != 0,
+                motion.then_some(now),
+                phase,
+                preview,
+            );
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,7 +334,7 @@ mod tests {
     }
 
     #[test]
-    fn rendered_dot_crosses_the_link_in_both_directions_then_settles() {
+    fn handoff_moves_in_each_direction_then_returns_to_a_quiet_link() {
         let dir = tempfile::tempdir().unwrap();
         let app = crate::app::tests::window_fixture(dir.path());
         let ctx = Context::default();
@@ -377,49 +361,129 @@ mod tests {
                     .draw(pos2(0., 40.), pos2(64., 40.), &peer, state);
                 },
             );
-            out.shapes
+            let paths = out
+                .shapes
+                .iter()
+                .filter_map(|v| match &v.shape {
+                    Shape::Path(path) => Some(path.points.clone()),
+                    Shape::Mesh(mesh) => Some(mesh.vertices.iter().map(|v| v.pos).collect()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let dots = out
+                .shapes
                 .into_iter()
                 .filter_map(|v| match v.shape {
                     Shape::Circle(c) => Some((c.center.x, c.radius, c.fill)),
                     _ => None,
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (paths, dots)
         };
         let pulse = |t, state: &Snapshot| {
-            let dots = frame(t, state, true);
+            let dots = frame(t, state, true).1;
             assert_eq!(dots.len(), 2);
             dots[1].0
         };
-        assert_eq!(frame(0., &s, true).len(), 6);
+        let idle = frame(0., &s, true);
+        assert_eq!(idle.0.len(), 2);
+        assert!(idle.1.is_empty());
         assert_ne!(frame(0.1, &s, true), frame(0.4, &s, true));
         s.focus.mouse.clone_from(&peer.id);
         assert_eq!(pulse(1., &s), 6.);
         assert!((pulse(1.215, &s) - 32.).abs() < 0.01);
         assert!(pulse(1.42, &s) > 57.);
-        assert_eq!(frame(1.5, &s, true).len(), 6);
+        assert!(frame(1.5, &s, true).1.is_empty());
         s.focus.mouse = LOCAL.into();
         assert_eq!(pulse(2., &s), 58.);
         assert!(pulse(2.42, &s) < 7.);
-        assert_eq!(frame(2.5, &s, true).len(), 6);
+        assert!(frame(2.5, &s, true).1.is_empty());
         // In a row A—B—C the move B → C must never look like B → A
         // on the first link, including when a device sits on several edges.
         s.focus.mouse.clone_from(&peer.id);
         assert_eq!(pulse(2.51, &s), 6.);
         s.focus.mouse = "third-screen".into();
-        assert_eq!(frame(2.70, &s, true).len(), 6);
+        assert!(frame(2.70, &s, true).1.is_empty());
         s.focus.mouse.clone_from(&peer.id);
-        assert_eq!(frame(2.75, &s, true).len(), 6);
+        assert!(frame(2.75, &s, true).1.is_empty());
         s.focus.mouse = LOCAL.into();
         assert_eq!(pulse(2.8, &s), 58.);
         ctx.style_mut(|style| style.animation_time = 0.);
         s.focus.keyboard.clone_from(&peer.id);
         let still = frame(3., &s, true);
-        assert_eq!(still.len(), 6);
+        assert_eq!(still.0.len(), 2);
+        assert!(still.1.is_empty());
         assert_eq!(still, frame(3.2, &s, true));
         ctx.style_mut(|style| style.animation_time = 0.14);
         assert_eq!(still, frame(3.4, &s, false));
+        let _ = ctx.run(RawInput::default(), |_| {});
+        s.focus.keyboard = LOCAL.into();
+        assert!(frame(3.5, &s, true).1.is_empty());
         s.ready = false;
-        assert!(frame(4., &s, true).is_empty());
+        assert!(frame(4., &s, true).1.is_empty());
+    }
+
+    #[test]
+    fn only_visible_animated_edits_request_continuous_repaints() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = crate::app::tests::window_fixture(dir.path());
+        let mut s = app.snapshot();
+        s.role = "host";
+        s.ready = true;
+        let peer = Device {
+            id: "right".into(),
+            online: true,
+            ..Default::default()
+        };
+        let delay = |editing, animate, minimized, reduced, offset| {
+            let ctx = Context::default();
+            if reduced {
+                ctx.style_mut(|style| style.animation_time = 0.);
+            }
+            let mut requested = Duration::ZERO;
+            // Discard egui's initial font/layout repaints.
+            for frame in 0..5 {
+                let mut input = RawInput {
+                    time: Some(frame as f64),
+                    ..Default::default()
+                };
+                input
+                    .viewports
+                    .get_mut(&ViewportId::ROOT)
+                    .unwrap()
+                    .minimized = Some(minimized);
+                let out = ctx.run(input, |ctx| {
+                    let canvas = ctx.debug_painter().with_clip_rect(rect(0., 0., 256., 128.));
+                    Links {
+                        canvas: &canvas,
+                        palette: Palette::new(false),
+                        animate,
+                    }
+                    .between(
+                        Cable::new(pos2(offset, 40.), pos2(offset + 120., 64.), true),
+                        &s.local,
+                        &peer,
+                        &s,
+                        editing,
+                    );
+                });
+                requested = out.viewport_output[&ViewportId::ROOT].repaint_delay;
+            }
+            requested
+        };
+        assert!(delay(true, true, false, false, 12.) <= Duration::from_millis(32));
+        for quiet in [
+            delay(false, true, false, false, 12.),
+            delay(true, false, false, false, 12.),
+            delay(true, true, true, false, 12.),
+            delay(true, true, false, true, 12.),
+            delay(true, true, false, false, 500.),
+        ] {
+            assert!(
+                quiet > Duration::from_millis(300),
+                "extra repaint after {quiet:?}"
+            );
+        }
     }
 
     #[test]

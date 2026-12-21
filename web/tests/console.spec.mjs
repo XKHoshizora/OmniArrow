@@ -200,6 +200,11 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await expect(button(host, '智能跟随')).toHaveAttribute('aria-pressed', 'true')
   await button(host, '点击跟随').click()
   await expect(button(host, '点击跟随')).toHaveAttribute('aria-pressed', 'true')
+  const labels = () =>
+    host
+      .locator('.board.editable .tile-name')
+      .evaluateAll((nodes) => nodes.map((el) => [el.textContent, el.getBoundingClientRect().top]))
+  const fixedLabels = await labels()
   await keyboard.click()
   await host.locator('.picker-options').getByText('DevBox', { exact: true }).click()
   await expect(host.locator('.pin')).toHaveAttribute('aria-pressed', 'true')
@@ -208,10 +213,13 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await host.locator('.picker-options').getByText('MacBook Pro', { exact: true }).click()
   await expect(host.locator('.left [aria-label="鼠标"]')).toBeVisible()
   await expect(host.locator('.right [aria-label="键盘"]')).toBeVisible()
+  expect(await labels()).toEqual(fixedLabels)
   await host.mouse.move(5, 5)
   await expect(button(host, '点击跟随')).toHaveCSS('background-color', 'rgb(7, 75, 239)')
   await shot(host, 'split')
   await mac.bringToFront()
+  await expect(mac.locator('.receiver-board .wire .live')).toHaveCount(1)
+  await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS('animation-name', 'shimmer')
   await expect(mac.locator('.receiver-board .local [aria-label="鼠标"]')).toBeVisible()
   await expect(mac.locator('.receiver-board [aria-label="键盘"]')).toHaveCount(0)
   await expect(mac.getByText(/键盘已固定/)).toBeVisible()
@@ -271,6 +279,33 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await host.mouse.down()
   await host.mouse.move(before.x + 50, before.y + 10, { steps: 4 })
   await expect(board.locator('.links .proposed')).toHaveCount(1)
+  const crest = board.locator('.wire:has(.proposed) .crest')
+  await expect(crest).toHaveCSS('animation-name', 'preview-sweep')
+  // A running CSS animation can still snap at its midpoint if the SVG
+  // keyframes cannot interpolate. Sample one cycle on the rendered path.
+  const offsets = await crest.evaluate((el) => {
+    const animation = el.getAnimations()[0]
+    const duration = Number(animation.effect.getComputedTiming().duration)
+    const previous = animation.currentTime
+    try {
+      animation.pause()
+      return [0, 0.2, 0.4, 0.6, 0.8].map((phase) => {
+        animation.currentTime = duration * phase
+        return parseFloat(getComputedStyle(el).strokeDashoffset)
+      })
+    } finally {
+      animation.currentTime = previous
+      animation.play()
+    }
+  })
+  for (let i = 1; i < offsets.length; i++) {
+    expect(offsets[i - 1] - offsets[i]).toBeCloseTo(20, 1)
+  }
+  await expect(board.locator('.wire:has(.proposed) .entry')).toHaveCount(2)
+  await host.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(crest).toHaveCSS('animation-name', 'none')
+  await expect(board.locator('.links .proposed')).toBeVisible()
+  await host.emulateMedia({ reducedMotion: 'no-preference' })
   await shot(host, 'dragging')
   await host.keyboard.press('Escape')
   await host.mouse.up()
@@ -313,8 +348,8 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
     const preview = board.locator('.links .proposed')
     await expect(preview).toHaveCount(1)
     const segment = await preview.evaluate((el) => [
-      Number(el.getAttribute('x1')),
-      Number(el.getAttribute('x2')),
+      el.getPointAtLength(0).x,
+      el.getPointAtLength(el.getTotalLength()).x,
     ])
     expect(Math.abs(segment[0] - segment[1])).toBeLessThan(1)
   } finally {
@@ -329,7 +364,7 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await left.focus()
   await host.keyboard.press('Shift+ArrowLeft')
   await expect(button(host, '撤销上次移动')).toBeEnabled()
-  await expect(board.locator('.links line.live')).toHaveCount(2)
+  await expect(board.locator('.links path.live')).toHaveCount(2)
   expect((await left.boundingBox()).x).toBeLessThan(before.x)
   await board.press('Control+z')
   await expect(button(host, '重做移动')).toBeEnabled()
@@ -349,7 +384,7 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await left.click()
   await shot(host, 'menu')
   await item('暂停键鼠').click()
-  await expect(board.locator('.links line.live')).toHaveCount(1)
+  await expect(board.locator('.links path.live')).toHaveCount(1)
   await expect(button(host, '恢复键鼠')).toBeVisible()
   await mouse.click()
   await expect(host.locator('.picker-options')).not.toContainText('MacBook Pro')
@@ -357,10 +392,12 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await shot(host, 'suspended')
   await mac.bringToFront()
   await expect(mac.locator('.receiving')).toContainText('键鼠已暂停')
+  await expect(mac.locator('.receiver-board .wire .inactive')).toHaveCount(1)
+  await expect(mac.locator('.receiver-board .wire .crest')).toHaveCount(0)
   await expect(mac.locator('.receiver-board .local')).toBeVisible()
   await host.bringToFront()
   await button(host, '恢复键鼠').click()
-  await expect(board.locator('.links line.live')).toHaveCount(2)
+  await expect(board.locator('.links path.live')).toHaveCount(2)
   await expect(mouse).toHaveAttribute('value', 'local')
   await expect(keyboard).toHaveAttribute('value', 'local')
   // The host is a real tile. Swap it with DevBox and keep two neighbours

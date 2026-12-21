@@ -134,6 +134,14 @@ impl ClientCertVerifier for Pin {
 struct Deadline<'a> {
     stream: &'a TcpStream,
     until: Instant,
+    alarm: Option<Alarm<'a>>,
+}
+
+// An application alarm may fire during a partial socket read. Preserve the
+// TLS reader, any consumed prefix and the original absolute frame deadline.
+pub(super) struct Alarm<'a> {
+    pub at: Instant,
+    pub wake: &'a mut dyn FnMut() -> Result<()>,
 }
 
 impl<'a> Deadline<'a> {
@@ -141,22 +149,47 @@ impl<'a> Deadline<'a> {
         Self {
             stream,
             until: Instant::now() + IDLE,
+            alarm: None,
         }
+    }
+    fn check_alarm(&mut self) -> io::Result<()> {
+        if self.alarm.as_ref().is_some_and(|a| Instant::now() >= a.at) {
+            let alarm = self.alarm.take().unwrap();
+            (alarm.wake)().map_err(io::Error::other)?;
+        }
+        Ok(())
     }
 }
 
 impl Read for Deadline<'_> {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
-        let left = self.until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(ErrorKind::TimedOut.into());
+        loop {
+            self.check_alarm()?;
+            let now = Instant::now();
+            if now >= self.until {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            let wake = self
+                .alarm
+                .as_ref()
+                .map_or(self.until, |a| a.at.min(self.until));
+            let left = wake.saturating_duration_since(now);
+            if left.is_zero() {
+                continue;
+            }
+            self.stream.set_read_timeout(Some(left))?;
+            let result = self.stream.read(to);
+            if self.alarm.is_some()
+                && matches!(&result, Err(e) if matches!(e.kind(),ErrorKind::TimedOut|ErrorKind::WouldBlock))
+            {
+                continue;
+            }
+            self.check_alarm()?;
+            if Instant::now() > self.until {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            return result;
         }
-        self.stream.set_read_timeout(Some(left))?;
-        let n = self.stream.read(to)?;
-        if Instant::now() > self.until {
-            return Err(ErrorKind::TimedOut.into());
-        }
-        Ok(n)
     }
 }
 
@@ -284,12 +317,24 @@ impl Channel {
     }
 
     pub(super) fn receive(&self, stream: &TcpStream, dst: &mut [u8; MAX]) -> Result<usize> {
+        self.receive_until(stream, dst, None)
+    }
+
+    pub(super) fn receive_until<'a>(
+        &self,
+        stream: &'a TcpStream,
+        dst: &mut [u8; MAX],
+        alarm: Option<Alarm<'a>>,
+    ) -> Result<usize> {
         let mut io = Deadline::new(stream);
+        io.alarm = alarm;
         let mut size = [0; 2];
         self.read_exact(&mut io, &mut size)?;
         let size = usize::from(u16::from_be_bytes(size));
         ensure!((1..=MAX).contains(&size), "invalid frame size");
         self.read_exact(&mut io, &mut dst[..size])?;
+        // Buffered plaintext can satisfy both reads without touching TCP.
+        io.check_alarm()?;
         Ok(size)
     }
 
@@ -317,4 +362,36 @@ impl Channel {
         }
         Ok(())
     }
+}
+
+#[test]
+fn a_wakeup_during_a_partial_read_keeps_the_prefix_and_the_frame_deadline() {
+    use std::{thread, time::Duration};
+    let (writer, reader) = super::tests::sockets();
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::scope(|scope| {
+        let read = scope.spawn(|| {
+            let mut io = Deadline::new(&reader);
+            let deadline = io.until;
+            let mut bytes = [0; 4];
+            io.read_exact(&mut bytes[..2]).unwrap();
+            let mut wake = || {
+                tx.send(())?;
+                Ok(())
+            };
+            io.alarm = Some(Alarm {
+                at: Instant::now() + Duration::from_millis(50),
+                wake: &mut wake,
+            });
+            io.read_exact(&mut bytes[2..]).unwrap();
+            assert_eq!(deadline, io.until);
+            assert_eq!(bytes, [1, 2, 3, 4]);
+        });
+        let mut stream = &*writer;
+        stream.write_all(&[1, 2]).unwrap();
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        stream.write_all(&[3, 4]).unwrap();
+        read.join().unwrap();
+        assert!(rx.try_recv().is_err());
+    });
 }

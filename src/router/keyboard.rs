@@ -125,6 +125,23 @@ impl Keyboard {
         self.strokes.values().any(|v| *v != Stroke::Cancelled)
     }
 
+    pub fn remote_held(&self) -> bool {
+        self.strokes
+            .values()
+            .any(|v| matches!(v, Stroke::Remote(_)))
+    }
+
+    #[cfg(windows)]
+    pub fn abandon(&mut self, code: u16) -> Option<String> {
+        let slot = self.strokes.get_mut(&code)?;
+        let Stroke::Remote(id) = slot else {
+            return None;
+        };
+        let id = std::mem::take(id);
+        *slot = Stroke::Cancelled;
+        Some(id)
+    }
+
     pub fn modifier_held(&self) -> bool {
         self.strokes
             .iter()

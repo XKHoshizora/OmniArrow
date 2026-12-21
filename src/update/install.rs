@@ -50,16 +50,9 @@ fn unpack_tar(archive: &[u8], asset: &str, path: &Path) -> Result<()> {
 #[cfg(target_os = "linux")]
 fn system_installer(dir: &Path, release: &Release, data: &[u8]) -> Result<()> {
     // The desktop's package handler owns authentication and installation.
-    // Leave the verified file in the private app directory until it is opened.
-    use std::io::Write;
-    let folder = dir.join("updates");
-    fs::create_dir_all(&folder)?;
-    ensure!(fs::symlink_metadata(&folder)?.is_dir(), "invalid cache");
-    let dest = folder.join(&release.asset.name);
-    let mut tmp = tempfile::NamedTempFile::new_in(&folder)?;
-    tmp.write_all(data)?;
-    tmp.as_file().sync_all()?;
-    tmp.persist(&dest)?;
+    // Keep a verified package for the asynchronous handler, including when
+    // there is no registered handler and the user must open it manually.
+    let (dest, _lease) = cache::debian::store(dir, release, data)?;
     let result = Command::new("/usr/bin/xdg-open")
         .arg(dest.canonicalize()?)
         .stdin(Stdio::null())
@@ -71,7 +64,7 @@ fn system_installer(dir: &Path, release: &Release, data: &[u8]) -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-fn mac_bundle(exe: &Path) -> Result<&Path> {
+pub(super) fn mac_bundle(exe: &Path) -> Result<&Path> {
     let bundle = exe.ancestors().nth(3).context("not an application")?;
     ensure!(
         bundle.extension() == Some("app".as_ref())
@@ -195,34 +188,13 @@ fn launch(exe: &Path, dir: &Path, version: &str, previous: &str) -> Result<()> {
     anyhow::bail!("new version did not start")
 }
 
-#[cfg(windows)]
-fn previous_path(exe: &Path, digest: &str) -> Result<PathBuf> {
+#[cfg(any(windows, test))]
+pub(super) fn previous_path(exe: &Path, digest: &str) -> Result<PathBuf> {
     ensure!(
         digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
         "invalid digest"
     );
     Ok(exe.with_file_name(format!(".omniarrow-previous-{digest}.bin")))
-}
-
-#[cfg(windows)]
-pub(super) fn clean_previous(digest: &str) -> Result<()> {
-    let previous = previous_path(&std::env::current_exe()?, digest)?;
-    let meta = fs::symlink_metadata(&previous)?;
-    ensure!(
-        meta.is_file() && meta.len() <= MAX_PACKAGE,
-        "unexpected old image"
-    );
-    ensure!(
-        hex::encode(Sha256::digest(fs::read(&previous)?)) == digest,
-        "backup changed"
-    );
-    for _ in 0..50 {
-        if fs::remove_file(&previous).is_ok() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-    Ok(())
 }
 
 pub(super) fn apply(release: &Release, bytes: &[u8], dir: &Path) -> Result<()> {
@@ -236,9 +208,7 @@ pub(super) fn apply(release: &Release, bytes: &[u8], dir: &Path) -> Result<()> {
     #[cfg(not(target_os = "macos"))]
     let current = exe.as_path();
     let parent = current.parent().context("unknown install root")?;
-    let stage = tempfile::Builder::new()
-        .prefix(".omniarrow-stage-")
-        .tempdir_in(parent)?;
+    let mut stage = cache::Stage::new(dir, &exe, parent)?;
     #[cfg(windows)]
     let (next, backup, previous) = {
         let next = stage.path().join("omniarrow.exe");
@@ -259,11 +229,16 @@ pub(super) fn apply(release: &Release, bytes: &[u8], dir: &Path) -> Result<()> {
         stage.path().join("previous.app"),
         String::from("-"),
     );
+    // A rollback image may be the last working copy. A panic or an I/O
+    // error while checking its existence must err on the side of keeping it.
+    stage.cleanup = cache::Cleanup::Preserve;
     let result = swap(current, &next, &backup, || {
         launch(&exe, dir, &release.version, &previous)
     });
-    if result.is_err() && backup.exists() {
-        let _ = stage.keep();
+    if result.is_ok() {
+        stage.cleanup = cache::Cleanup::Installed;
+    } else if !backup.try_exists().unwrap_or(true) {
+        stage.cleanup = cache::Cleanup::Payload;
     }
     result
 }

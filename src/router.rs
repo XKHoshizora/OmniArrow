@@ -9,6 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod guard;
+pub(crate) use guard::{KEY_LEASE, KeySignal};
 mod keyboard;
 use keyboard::{Keyboard, Route};
 
@@ -146,11 +148,26 @@ impl Event {
     }
 }
 
-// Contiguous cursor moves can be merged. Never drop a key transition or move
-// it across a click. A stalled peer loses focus before it can block the hook.
+// Time is local only. An expired group of keystrokes must never be typed
+// into a window that might have acquired focus while the writer was stuck.
+struct Pending {
+    event: Event,
+    queued: Instant,
+}
+
+impl From<Event> for Pending {
+    fn from(event: Event) -> Self {
+        Self {
+            event,
+            queued: Instant::now(),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Buffer {
-    events: VecDeque<Event>,
+    events: VecDeque<Pending>,
+    keys: guard::Delivery,
     board: Option<Board>,
     pictures: VecDeque<Vec<u8>>,
     view_commands: VecDeque<Vec<u8>>,
@@ -166,9 +183,9 @@ impl Buffer {
     // Motion, clicks and other keys may be interleaved with auto-repeat.
     // Only scan the bounded pending queue, never the history of sent input.
     fn has_pending_press(&self, code: u16) -> bool {
-        for event in self.events.iter().rev() {
-            match event {
-                Event::Key(k, down) if *k == code => return *down,
+        for item in self.events.iter().rev() {
+            match item.event {
+                Event::Key(k, down) if k == code => return down,
                 Event::ReleaseKeys => return false,
                 _ => {}
             }
@@ -196,9 +213,16 @@ pub struct Outbox {
 }
 pub enum Packet {
     Input(Event),
+    Guard(KeySignal),
     Board(Board),
     Picture(Vec<u8>),
     End(SessionEnd),
+}
+
+enum Enqueue {
+    Normal,
+    Seam,
+    ContinuingHold,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -284,19 +308,31 @@ impl Outbox {
             b.events.clear();
             b.merge_motion = false;
             b.last_key = None;
-            b.events.extend([Event::ReleaseKeys, Event::ReleaseMouse]);
+            b.keys.stop_pulses();
+            b.events
+                .extend([Event::ReleaseKeys, Event::ReleaseMouse].map(Pending::from));
             self.ready.notify_one();
         }
     }
     fn push(&self, e: Event) -> bool {
-        self.enqueue(e, false)
+        self.enqueue(e, Enqueue::Normal)
+    }
+    fn key(&self, e: Event, held: bool) -> bool {
+        self.enqueue(
+            e,
+            if held {
+                Enqueue::ContinuingHold
+            } else {
+                Enqueue::Normal
+            },
+        )
     }
     // The receiver must see the seam before later motion, even if the
     // writer was asleep when a high polling rate mouse crossed the edge.
     fn enter(&self, at: Point) -> bool {
-        self.enqueue(Event::Move(at.0, at.1), true)
+        self.enqueue(Event::Move(at.0, at.1), Enqueue::Seam)
     }
-    fn enqueue(&self, e: Event, entry: bool) -> bool {
+    fn enqueue(&self, e: Event, mode: Enqueue) -> bool {
         let mut b = self.buffer.lock();
         if b.closed {
             return false;
@@ -304,7 +340,17 @@ impl Outbox {
         if b.input_paused {
             return matches!(e, Event::ReleaseKeys | Event::ReleaseMouse);
         }
-        let motion = !entry && matches!(e, Event::Move(..));
+        // A receiver reset can race the very small interval between the
+        // router checking for an interruption and acquiring this lock.
+        if matches!(e, Event::Key(..)) && b.keys.interrupted {
+            return true;
+        }
+        if matches!(e, Event::ReleaseKeys | Event::Key(_, false))
+            && !matches!(mode, Enqueue::ContinuingHold)
+        {
+            b.keys.stop_pulses();
+        }
+        let motion = !matches!(mode, Enqueue::Seam) && matches!(e, Event::Move(..));
         // Never let typematic copies build up behind a stalled writer. A
         // physical second press has an intervening up and is never coalesced.
         if let Event::Key(code, true) = e
@@ -320,7 +366,7 @@ impl Outbox {
             self.ready.notify_all();
             return false;
         }
-        b.events.push_back(e);
+        b.events.push_back(e.into());
         b.merge_motion = motion;
         self.ready.notify_one();
         true
@@ -338,6 +384,7 @@ impl Outbox {
     pub fn next(&self) -> Option<Event> {
         match self.packet()? {
             Packet::Input(event) => Some(event),
+            Packet::Guard(_) => panic!("unexpected keyboard control"),
             Packet::Board(_) => panic!("unexpected board"),
             Packet::Picture(_) => panic!("unexpected thumbnail"),
             Packet::End(_) => panic!("unexpected session end"),
@@ -346,6 +393,7 @@ impl Outbox {
     pub fn packet(&self) -> Option<Packet> {
         let mut b = self.buffer.lock();
         if b.events.is_empty()
+            && b.keys.signal.is_none()
             && b.board.is_none()
             && b.pictures.is_empty()
             && b.view_commands.is_empty()
@@ -358,7 +406,9 @@ impl Outbox {
             Some(Packet::End(reason))
         } else if b.closed {
             None
-        } else if let Some(e) = b.events.pop_front() {
+        } else if let Some(signal) = b.take_signal(Instant::now()) {
+            Some(Packet::Guard(signal))
+        } else if let Some(e) = b.pop_fresh(Instant::now()) {
             // Set this on the writer, outside the input hook. Heartbeats,
             // layout changes and preview traffic must never extend the tail.
             match e {
@@ -404,6 +454,8 @@ pub struct Router {
     #[cfg(windows)]
     keyboard_epoch: u64,
     #[cfg(windows)]
+    keyboard_activity: Option<Instant>,
+    #[cfg(windows)]
     input_recovered: Option<Instant>,
     pos: Point,
     warp: Option<Point>,
@@ -437,6 +489,8 @@ impl Router {
             keyboard: Keyboard::default(),
             #[cfg(windows)]
             keyboard_epoch: 0,
+            #[cfg(windows)]
+            keyboard_activity: None,
             #[cfg(windows)]
             input_recovered: None,
             pos: (0, 0),
@@ -569,6 +623,14 @@ impl Router {
         }
     }
     pub fn home(&mut self) {
+        // Explicit reclaim or capture failure can cut a chord in half.
+        // Discard that batch before set_keys queues its release. Never
+        // replay just the letter of a shortcut after dropping its modifier.
+        if self.keyboard.remote_held()
+            && let Some((_, out)) = self.peers.get(&self.focus.keyboard)
+        {
+            out.buffer.lock().abandon_keys();
+        }
         self.keyboard.clear_typing();
         self.focus.split = false;
         self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
@@ -588,6 +650,20 @@ impl Router {
         self.publish_board();
     }
     pub fn primary_click(&mut self) {
+        self.sync_keyboard();
+        #[cfg(windows)]
+        if self.focus.mouse == self.focus.keyboard
+            && self.focus.keyboard != LOCAL
+            && !self.keyboard.held()
+            && self.buttons.is_empty()
+            && self
+                .keyboard_activity
+                .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
+        {
+            // A new text field on the same receiver is also an opportunity
+            // to repair a silent listener. Don't churn hooks on double-clicks.
+            self.request_keyboard_check();
+        }
         if !self.focus.split
             && self.buttons.is_empty()
             && self
@@ -633,7 +709,7 @@ impl Router {
         self.focus.keyboard = id.into();
         #[cfg(windows)]
         {
-            self.keyboard_epoch = self.keyboard_epoch.wrapping_add(1);
+            self.request_keyboard_check();
             self.dismiss_recovery();
         }
         self.publish_board();
@@ -672,6 +748,9 @@ impl Router {
     pub fn motion(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> bool {
         const INSET: i32 = 6;
         let local = self.focus.mouse == LOCAL;
+        if local && !self.focus.split && self.keyboard.remote_held() {
+            self.sync_keyboard();
+        }
         if local
             && (self.warp.is_some()
                 || !self.buttons.is_empty()
@@ -731,6 +810,7 @@ impl Router {
             }
             if let Some((id, at, _)) = target {
                 let id = id.to_owned();
+                self.sync_keyboard();
                 self.set_mouse(&id, at);
                 return !local || self.focus.mouse != LOCAL;
             }
@@ -752,6 +832,11 @@ impl Router {
     // remotely, swallow repeats and wait for the physical up before rearming.
     pub fn input(&mut self, event: Event) -> bool {
         if let Event::Key(code, down) = event {
+            #[cfg(windows)]
+            {
+                self.keyboard_activity = Some(Instant::now());
+            }
+            self.sync_keyboard();
             let home =
                 !self.focus.split && self.focus.mouse == LOCAL && self.focus.keyboard == LOCAL;
             match self.keyboard.route(
@@ -772,7 +857,9 @@ impl Router {
                         if repeat && self.local.os == "Windows" && device.os == "Linux" {
                             return true;
                         }
-                        if event.valid(&self.local) && !queue.push(event) {
+                        if event.valid(&self.local)
+                            && !queue.key(event, down || self.keyboard.remote_held())
+                        {
                             self.home();
                         }
                     } else {
@@ -812,6 +899,11 @@ fn owner(held: &mut HashMap<u16, String>, code: u16, down: bool, to: &str) -> Op
 // Only the Windows capture adapter can corroborate a missed local key-up.
 #[cfg(windows)]
 impl Router {
+    fn request_keyboard_check(&mut self) {
+        self.keyboard_epoch = self.keyboard_epoch.wrapping_add(1);
+        self.keyboard_activity = Some(Instant::now());
+    }
+
     pub fn keyboard_epoch(&self) -> u64 {
         self.keyboard_epoch
     }
@@ -819,6 +911,7 @@ impl Router {
     pub fn capture_interrupted(&mut self, held: impl Iterator<Item = (u16, bool)>) {
         // Keep the transport and the layout. Only in-flight input is
         // cancelled. Never replay a stroke that might have reached Windows.
+        self.note_capture_fault();
         self.home();
         self.keyboard.recover(held);
         self.input_recovered = Some(Instant::now());
@@ -853,6 +946,14 @@ impl Router {
 impl Outbox {
     pub fn pending_input(&self) -> usize {
         self.buffer.lock().events.len()
+    }
+    fn events(&self) -> Vec<Event> {
+        self.buffer
+            .lock()
+            .events
+            .iter()
+            .map(|item| item.event)
+            .collect()
     }
 }
 

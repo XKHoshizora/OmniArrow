@@ -1,6 +1,7 @@
 """Package a local desktop build after validating its embedded console."""
 import argparse
 from io import BytesIO
+import os
 from pathlib import Path
 import posixpath
 import re
@@ -67,7 +68,6 @@ def debian(dest, version, label, files):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "package"
         root.mkdir()
-        root.chmod(0o755)
 
         def put(name, data, mode=0o644):
             path = root / name
@@ -98,6 +98,10 @@ Description: Share a keyboard and mouse between LAN desktops
  Host or receive input using a graphical X11 desktop.
 """
         put("DEBIAN/control", control.encode())
+        # A private build umask must not make the installed directories private.
+        # The enclosing temporary directory stays accessible only to the builder.
+        for directory, _, _ in os.walk(root):
+            Path(directory).chmod(0o755)
         subprocess.run(["dpkg-deb", "--root-owner-group", "-Zxz", "--build", root, out], check=True)
 
 

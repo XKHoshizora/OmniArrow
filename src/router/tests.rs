@@ -285,7 +285,7 @@ fn host_click_reclaims_an_unpinned_keyboard_with_an_outstanding_remote_press() {
         assert!(!r.input(Event::Key(31, false)));
         // Never turn a typematic repeat into a fresh stroke on another desk.
         assert!(r.input(Event::Key(30, true)));
-        let queued: Vec<_> = peer.buffer.lock().events.drain(..).collect();
+        let queued = peer.events();
         assert!(matches!(
             queued.as_slice(),
             [
@@ -312,9 +312,7 @@ fn host_click_reclaims_an_unpinned_keyboard_with_an_outstanding_remote_press() {
         }
         assert_eq!(
             other
-                .buffer
-                .lock()
-                .events
+                .events()
                 .iter()
                 .filter(|e| matches!(e, Event::Key(..)))
                 .count(),
@@ -342,7 +340,7 @@ fn local_reclaim_respects_pins_chords_and_pointer_intent() {
     }
     assert_eq!(r.focus.keyboard, "down");
     assert!(r.input(Event::Key(29, false)));
-    assert!(!peer.buffer.lock().events.contains(&Event::ReleaseKeys));
+    assert!(!peer.events().contains(&Event::ReleaseKeys));
     r.split(false);
     assert!(!r.input(Event::Key(29, true)));
     assert!(!r.motion(960, 1079, 0, 4));
@@ -485,6 +483,46 @@ fn row_crosses_between_peers_without_a_host_warp_and_recovers_if_bridge_leaves()
 }
 
 #[test]
+fn drag_preview_and_pointer_agree_at_a_corner_and_a_deliberate_fork() {
+    for follow in [Follow::Smart, Follow::Always, Follow::Click] {
+        for (offset, fork) in [(-70, false), (-250, false), (-530, true)] {
+            let mut r = desk();
+            r.follow(follow);
+            let _mac = connect(&mut r, "left");
+            let _linux = connect(&mut r, "down");
+            let base = Positions::from([
+                (LOCAL.into(), Position::default()),
+                ("left".into(), Position { x: -1200, y: 0 }),
+                ("down".into(), Position { x: 0, y: 1510 }),
+            ]);
+            let placed =
+                crate::layout::place(&base, "down", Position { x: offset, y: 1510 }).unwrap();
+            let preview = crate::layout::Routes::from(&placed, |_| true);
+            assert_eq!(
+                preview.at("left").any(|l| l.other("left").0 == "down"),
+                fork
+            );
+            r.positions(placed);
+            assert!(r.motion(0, 540, -1, 0));
+            assert_eq!(r.focus.mouse, "left");
+            // Leave the lower edge of the left peer near its right end.
+            assert!(r.motion(0, 0, -200, 500));
+            assert_eq!(r.focus.mouse, if fork { "down" } else { "left" });
+            if fork {
+                assert!(r.motion(0, 0, 0, -10));
+                assert_eq!(r.focus.mouse, "left");
+            }
+            assert!(r.motion(0, 0, 300, 0));
+            assert_eq!(r.focus, Focus::default());
+            assert!(r.poll().2.is_some());
+            // Either way the ordinary route from the host stays usable.
+            assert!(r.motion(960, 1079, 0, 1));
+            assert_eq!(r.focus.mouse, "down");
+        }
+    }
+}
+
+#[test]
 fn offset_edges_project_the_shared_segment_and_leave_gaps_closed() {
     let mut r = desk();
     let lower = connect(&mut r, "down");
@@ -592,9 +630,7 @@ fn remote_click_finishes_the_old_stroke_without_migrating_it() {
         assert_eq!(r.focus.keyboard, "left");
         assert_eq!(
             below
-                .buffer
-                .lock()
-                .events
+                .events()
                 .iter()
                 .filter(|e| **e == Event::ReleaseKeys)
                 .count(),
@@ -602,21 +638,12 @@ fn remote_click_finishes_the_old_stroke_without_migrating_it() {
         );
         assert!(r.input(Event::Key(30, true)));
         assert!(r.input(Event::Key(30, false)));
-        assert!(
-            !left
-                .buffer
-                .lock()
-                .events
-                .iter()
-                .any(|e| matches!(e, Event::Key(..)))
-        );
+        assert!(!left.events().iter().any(|e| matches!(e, Event::Key(..))));
         for down in [true, false] {
             assert!(r.input(Event::Key(30, down)));
         }
         let keys: Vec<_> = left
-            .buffer
-            .lock()
-            .events
+            .events()
             .iter()
             .copied()
             .filter(|e| matches!(e, Event::Key(..)))
@@ -771,7 +798,7 @@ fn confirmed_click_return_then_hold_through_windows_and_reclaim() {
             assert!(!r.input(Event::Key(57, down)));
         }
     }
-    let count = |q: &Outbox, e| q.buffer.lock().events.iter().filter(|&&v| v == e).count();
+    let count = |q: &Outbox, e| q.events().iter().filter(|&&v| v == e).count();
     assert_eq!(count(&below, Event::Button(1, true)), 2);
     assert_eq!(count(&below, Event::Key(57, true)), 2);
     assert_eq!(count(&below, Event::ReleaseKeys), 2);
@@ -808,7 +835,7 @@ fn pause_releases_only_affected_inputs_and_never_replays_the_hold() {
     assert!(r.input(Event::Key(57, true)));
     assert!(r.input(Event::Key(57, false)));
     assert!(r.input(Event::Button(1, false)));
-    assert!(!b.buffer.lock().events.contains(&Event::ReleaseMouse));
+    assert!(!b.events().contains(&Event::ReleaseMouse));
     for down in [true, false] {
         assert!(r.input(Event::Button(1, down)));
     }
@@ -818,7 +845,7 @@ fn pause_releases_only_affected_inputs_and_never_replays_the_hold() {
     assert!(a.buffer.lock().events.is_empty());
     r.layout(r.positions.clone(), BTreeSet::from(["down".into()]));
     assert_eq!(r.focus, Focus::default());
-    assert!(b.buffer.lock().events.contains(&Event::ReleaseMouse));
+    assert!(b.events().contains(&Event::ReleaseMouse));
     r.poll();
     assert!(!r.motion(960, 1079, 0, 10));
 }
@@ -837,4 +864,204 @@ fn old_transport_completion_cannot_disconnect_rejoined_device() {
     assert!(r.online("right"));
     r.disconnected("right", &new);
     assert!(!r.online("right"));
+}
+
+#[test]
+fn expiry_is_per_peer_and_cannot_replay_an_old_press_or_forge_the_next_one() {
+    let mut r = desk();
+    let jet = connect(&mut r, "down");
+    let mac = connect(&mut r, "left");
+    jet.enable_key_guard();
+    r.target("keyboard", "down").unwrap();
+    let first = Event::Key(30, true);
+    assert!(r.input(first));
+    assert_eq!(jet.next(), Some(first));
+    r.keyboard_tick();
+    r.keyboard_tick();
+    assert!(matches!(
+        jet.packet(),
+        Some(Packet::Guard(KeySignal::Pulse))
+    ));
+    assert_eq!(jet.pending_input(), 0);
+    jet.pictures(VecDeque::from([vec![7, 9]]), false);
+    jet.push(Event::Move(4, 5));
+    assert!(r.input(Event::Key(48, true)));
+    jet.reset_keys();
+    assert!(matches!(
+        jet.packet(),
+        Some(Packet::Guard(KeySignal::Ready))
+    ));
+    assert_eq!(jet.next(), Some(Event::Move(4, 5)));
+    assert!(matches!(jet.packet(),Some(Packet::Picture(data)) if data==[7,9]));
+    assert!(r.input(first));
+    assert_eq!(jet.pending_input(), 0);
+    // Neither a late up nor this repeat may follow a switch.
+    r.target("keyboard", "left").unwrap();
+    assert!(r.input(Event::Key(48, true)));
+    assert!(r.input(Event::Key(48, false)));
+    assert!(r.input(Event::Key(30, false)));
+    assert_eq!(mac.pending_input(), 0);
+    assert!(r.input(first));
+    jet.reset_keys();
+    assert!(r.input(Event::Key(30, false)));
+    assert_eq!(mac.events(), [first, Event::Key(30, false)]);
+    assert_eq!(r.focus.keyboard, "left");
+}
+
+#[test]
+fn stale_keys_are_released_as_a_group_before_they_can_reach_a_new_text_field() {
+    let mut r = desk();
+    let out = connect(&mut r, "right");
+    r.target("keyboard", "right").unwrap();
+    let press = Event::Key(30, true);
+    assert!(r.input(press));
+    out.push(Event::Button(1, true));
+    assert!(r.input(Event::Key(30, false)));
+    assert!(r.input(Event::Key(31, true)));
+    {
+        let mut b = out.buffer.lock();
+        let queued = b.events.front().unwrap().queued;
+        assert_eq!(
+            b.pop_fresh(queued + Duration::from_millis(251)),
+            Some(Event::ReleaseKeys)
+        );
+    }
+    assert_eq!(out.stale_batches(), 1);
+    assert!(r.recently_released_keys());
+    r.dismiss_key_notice();
+    assert!(!r.recently_released_keys());
+    assert_eq!(out.next(), Some(Event::Button(1, true)));
+    assert!(r.input(Event::Key(31, true)));
+    assert!(r.input(Event::Key(31, false)));
+    assert_eq!(out.pending_input(), 0);
+    assert!(r.input(press));
+    assert_eq!(out.next(), Some(press));
+    assert_eq!(r.focus.keyboard, "right");
+}
+
+#[test]
+fn pulses_never_outlive_pause_release_or_a_switched_destination() {
+    for action in ["pause", "release", "switch"] {
+        let mut r = desk();
+        let out = connect(&mut r, "right");
+        out.enable_key_guard();
+        r.target("keyboard", "right").unwrap();
+        r.input(Event::Key(29, true));
+        assert_eq!(out.next(), Some(Event::Key(29, true)));
+        r.keyboard_tick();
+        match action {
+            "pause" => r.layout(r.positions.clone(), BTreeSet::from(["right".to_owned()])),
+            "release" => {
+                r.input(Event::Key(29, false));
+            }
+            _ => r.home(),
+        }
+        r.keyboard_tick();
+        assert!(matches!(
+            out.packet(),
+            Some(Packet::Input(Event::ReleaseKeys | Event::Key(29, false)))
+        ));
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn a_new_field_after_quiet_rechecks_capture_without_churning_on_every_click() {
+    let mut r = desk();
+    connect(&mut r, "down");
+    assert!(r.motion(960, 1079, 0, 2));
+    let first = r.keyboard_epoch();
+    r.primary_click();
+    assert_eq!(r.keyboard_epoch(), first);
+    r.keyboard_activity = Some(Instant::now() - Duration::from_secs(2));
+    r.primary_click();
+    let repaired = r.keyboard_epoch();
+    assert!(repaired > first);
+    r.primary_click();
+    assert_eq!(r.keyboard_epoch(), repaired);
+    assert!(r.input(Event::Key(29, true)));
+    r.keyboard_activity = None;
+    r.primary_click();
+    assert_eq!(r.keyboard_epoch(), repaired);
+    assert!(r.input(Event::Key(29, false)));
+    assert_eq!(r.focus.keyboard, "down");
+}
+
+#[test]
+fn continuous_chords_keep_the_confirmation_ordered_even_with_no_empty_writer_slot() {
+    let mut r = desk();
+    let q = connect(&mut r, "down");
+    q.enable_key_guard();
+    r.target("keyboard", "down").unwrap();
+    assert!(r.input(Event::Key(29, true)));
+    for _ in 0..60 {
+        let press = Event::Key(30, true);
+        let up = Event::Key(30, false);
+        assert!(r.input(press));
+        r.keyboard_tick();
+        assert!(r.input(up));
+        // This simulates a permanently nonempty FIFO. Compare explicit
+        // instants instead of relying on Windows clock granularity.
+        {
+            let mut b = q.buffer.lock();
+            b.events.back_mut().unwrap().queued = Instant::now() + Duration::from_millis(1);
+        }
+        if q.pending_input() == 3 {
+            assert_eq!(q.next(), Some(Event::Key(29, true)));
+        }
+        assert_eq!(q.next(), Some(press));
+        assert!(matches!(q.packet(), Some(Packet::Guard(KeySignal::Pulse))));
+        assert_eq!(q.next(), Some(up));
+    }
+    r.keyboard_tick();
+    assert!(r.input(Event::Key(29, false)));
+    assert_eq!(q.next(), Some(Event::Key(29, false)));
+    assert!(q.buffer.lock().keys.signal.is_none());
+}
+
+#[test]
+fn emergency_reclaim_drops_an_undelivered_chord_but_retains_the_connection() {
+    let mut r = desk();
+    let q = connect(&mut r, "down");
+    q.enable_key_guard();
+    r.target("keyboard", "down").unwrap();
+    assert!(r.input(Event::Key(29, true)));
+    assert!(r.input(Event::Key(30, true)));
+    r.keyboard_tick();
+    assert!(r.input(Event::Key(88, true)));
+    assert_eq!(r.focus, Focus::default());
+    assert_eq!(q.next(), Some(Event::ReleaseKeys));
+    for code in [88, 30, 29] {
+        assert!(r.input(Event::Key(code, false)));
+    }
+    assert_eq!(q.pending_input(), 0);
+    r.target("keyboard", "down").unwrap();
+    for down in [true, false] {
+        let event = Event::Key(30, down);
+        assert!(r.input(event));
+        assert_eq!(q.next(), Some(event));
+    }
+}
+
+#[test]
+fn expired_modifier_cannot_block_the_next_crossing_while_keyboard_is_still_away() {
+    let mut r = desk();
+    let q = connect(&mut r, "down");
+    let other = connect(&mut r, "left");
+    r.follow(Follow::Click);
+    assert!(r.motion(960, 1079, 0, 6));
+    r.primary_click();
+    assert!(r.input(Event::Key(29, true)));
+    assert!(r.motion(0, 0, 0, -20));
+    assert!(r.poll().2.is_some());
+    assert_eq!(r.focus.mouse, LOCAL);
+    assert_eq!(r.focus.keyboard, "down");
+    assert!(!r.motion(0, 540, -5, 0));
+    q.reset_keys();
+    assert!(r.motion(0, 540, -5, 0));
+    r.primary_click();
+    assert_eq!(r.focus.keyboard, "left");
+    assert!(r.input(Event::Key(29, false)));
+    assert!(matches!(other.next(), Some(Event::Move(..))));
+    assert_eq!(other.pending_input(), 0);
 }

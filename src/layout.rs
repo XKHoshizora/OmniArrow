@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const UNIT: i32 = 1000;
+// A centreline can be missed by a little without implying a second exit.
+// Express this in layout units so zoom, DPI and device resolution don't
+// move the boundary. A quarter-width still leaves half for a deliberate fork.
+const ALIGN_BAND: i32 = UNIT / 4;
 const LIMIT: i32 = 1_000_000;
 pub type Positions = BTreeMap<String, Position>;
 mod routes;
@@ -160,8 +164,13 @@ pub fn valid(map: &Positions, devices: &[Device]) -> bool {
             .all(|(i, p)| !map.values().take(i).any(|q| p.overlaps(*q)))
 }
 
-// A drop near a common edge snaps the perpendicular axis. Preserve a deliberate
-// offset along that edge, including two neighbours sharing different halves.
+// Keep a deliberate offset along an edge. A tiny corner overlap is not a
+// snap target. The router can still join free-standing diagonal neighbours.
+fn faces(a: Position, b: Position) -> bool {
+    a.edge(b).is_some() && (a.x - b.x).abs().min((a.y - b.y).abs()) < UNIT - ALIGN_BAND
+}
+
+// A drop near a common edge snaps the perpendicular axis.
 // Dropping in the centre of another screen swaps the two positions.
 pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
     let old = *map.get(id)?;
@@ -181,10 +190,10 @@ pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
         for side in SIDES {
             let mut at = p.step(side);
             let horizontal = at.y == p.y;
-            if horizontal && (raw.y - p.y).abs() > 125 {
+            if horizontal && (raw.y - p.y).abs() > UNIT / 8 {
                 at.y = raw.y;
             }
-            if !horizontal && (raw.x - p.x).abs() > 125 {
+            if !horizontal && (raw.x - p.x).abs() > UNIT / 8 {
                 at.x = raw.x;
             }
             let distance = if horizontal {
@@ -192,7 +201,14 @@ pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
             } else {
                 (at.y - raw.y).abs()
             };
-            if distance > 240 || p.edge(at).is_none() || !at.valid() {
+            // Help a slightly overlapping drop find a legal landing, without
+            // pulling a free card in from the same distance outside the edge.
+            let reach = if p.overlaps(raw) {
+                ALIGN_BAND
+            } else {
+                UNIT / 8
+            };
+            if distance > reach || !faces(p, at) || !at.valid() {
                 continue;
             }
             let mut options = vec![at];
@@ -204,9 +220,9 @@ pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
                 } else {
                     aligned.x = q.x + (at.x - q.x).signum() * UNIT;
                 }
-                if (aligned.x - raw.x).abs().max((aligned.y - raw.y).abs()) <= 150
-                    && p.edge(aligned).is_some()
-                    && q.edge(aligned).is_some()
+                if (aligned.x - raw.x).abs().max((aligned.y - raw.y).abs()) <= UNIT / 8
+                    && faces(p, aligned)
+                    && faces(*q, aligned)
                 {
                     options.push(aligned);
                 }
@@ -215,13 +231,12 @@ pub fn place(map: &Positions, id: &str, raw: Position) -> Option<Positions> {
                 if !candidate.valid() || next.values().any(|q| q.overlaps(candidate)) {
                     continue;
                 }
-                let count = next
-                    .values()
-                    .filter(|q| q.edge(candidate).is_some())
-                    .count();
+                // The nearest valid target wins. Adding a neighbour never
+                // justifies pulling a card further from the pointer.
                 let score = (
-                    std::cmp::Reverse(count),
-                    (candidate.x - raw.x).abs() + (candidate.y - raw.y).abs(),
+                    (candidate.x - raw.x).pow(2) + (candidate.y - raw.y).pow(2),
+                    candidate.x,
+                    candidate.y,
                 );
                 if best.is_none_or(|(s, _)| score < s) {
                     best = Some((score, candidate));
@@ -255,6 +270,20 @@ mod tests {
             assert_eq!(vacant(&map, side), neighbour.step(side));
             assert_eq!(neighbour.edge(vacant(&map, side)), Some(side));
         }
+    }
+
+    #[test]
+    fn free_card_does_not_jump_to_a_corner_or_chase_an_extra_seam() {
+        let home = Position::default();
+        let mut map = Positions::from([(LOCAL.into(), home), ("b".into(), home.step("right"))]);
+        for raw in [Position { x: 1170, y: 0 }, Position { x: 1080, y: 910 }] {
+            assert_eq!(place(&map, "b", raw).unwrap()["b"], raw);
+        }
+        map.insert("left".into(), home.step("left"));
+        let drop = |x, y| place(&map, "b", Position { x, y }).unwrap()["b"];
+        assert_eq!(drop(-68, 1090), home.step("down"));
+        assert_eq!(drop(-190, 1030), Position { x: -190, y: 1000 });
+        assert_eq!(drop(-440, 1030), Position { x: -440, y: 1000 });
     }
 
     #[test]

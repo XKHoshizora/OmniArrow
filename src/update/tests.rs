@@ -5,11 +5,11 @@ use aws_lc_rs::{
 };
 use serde_json::{Value, json};
 
-fn fixture(v: &str) -> Value {
+pub(super) fn fixture(v: &str) -> Value {
     json!({"schema":"org.omniarrow.desktop/update/1","version":v,
         "assets":TARGETS.map(|t|json!({"name":t.name(v),"size":4,"sha256":hex::encode(Sha256::digest(b"test"))}))})
 }
-fn sign(manifest: Value) -> (Vec<u8>, String) {
+pub(super) fn sign(manifest: Value) -> (Vec<u8>, String) {
     // Ephemeral test identity only. No release key is present on CI.
     let key = EcdsaKeyPair::generate(&ECDSA_P256_SHA256_FIXED_SIGNING).unwrap();
     let payload = manifest.to_string();

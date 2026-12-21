@@ -2,7 +2,7 @@
 //! reverse input. A completed Noise handshake alone does not authorize input.
 use crate::{
     preview::Peer,
-    router::{Board, Device, Event, Outbox, Packet, SessionEnd},
+    router::{Board, Device, Event, KEY_LEASE, KeySignal, Outbox, Packet, SessionEnd},
 };
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -20,6 +20,7 @@ use std::{
 };
 
 mod device;
+mod key_guard;
 #[cfg(test)]
 mod tests;
 mod tls;
@@ -87,6 +88,7 @@ pub struct Session {
     pub sync_board: bool,
     sync_pause: bool,
     wait_for_host: bool,
+    key_guard: bool,
     pub code: String,
 }
 
@@ -105,6 +107,8 @@ struct Introduction {
     pause_input: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wait_for_host: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key_guard: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resume_only: Option<bool>,
 }
@@ -173,6 +177,7 @@ impl Session {
             sync_board: false,
             sync_pause: false,
             wait_for_host: false,
+            key_guard: false,
             handshake: started.elapsed(),
             peer: Device {
                 id,
@@ -225,6 +230,7 @@ impl Session {
                 board: Some(1),
                 pause_input: Some(1),
                 wait_for_host: Some(1),
+                key_guard: (!self.host || me.os == "Windows").then_some(1),
                 resume_only: resume_only.then_some(true),
             },
             known,
@@ -240,6 +246,12 @@ impl Session {
         self.sync_board = intro.board == Some(1);
         self.sync_pause = self.sync_board && intro.pause_input == Some(1);
         self.wait_for_host = intro.wait_for_host == Some(1);
+        self.key_guard = intro.key_guard == Some(1)
+            && if self.host {
+                me.os == "Windows"
+            } else {
+                intro.device.os == "Windows"
+            };
         // A missing field on an older peer always keeps the new session private.
         self.resume_view = self.resume_view.filter(|m| {
             known
@@ -326,6 +338,9 @@ impl Session {
         let measure = self.measure && view.is_some();
         let pending = Mutex::new(None);
         let done = AtomicBool::new(false);
+        if self.key_guard {
+            out.enable_key_guard();
+        }
         thread::scope(|scope| {
             let clock = (measure && self.host).then(|| {
                 scope.spawn(|| {
@@ -346,6 +361,7 @@ impl Session {
                 while let Some(packet) = out.packet() {
                     let result = match packet {
                         Packet::Input(e) => self.send(&e),
+                        Packet::Guard(signal) => self.send_key_signal(signal),
                         Packet::Board(state) => self.send_board(state),
                         Packet::Picture(bytes) => self.send_raw(&bytes),
                         Packet::End(SessionEnd::HostPaused) if self.host && self.wait_for_host => {
@@ -360,8 +376,9 @@ impl Session {
                 let _ = self.stream.shutdown(Shutdown::Both);
             });
             let mut buf = [0; MAX];
+            let mut lease = key_guard::Lease::default();
             let result = (|| loop {
-                let n = self.read_payload(&mut buf)?;
+                let n = lease.receive(self, out, &mut buf, &mut apply)?;
                 if !self.host && n == 1 && buf[0] == GOODBYE {
                     return Ok(SessionEnd::Disconnect);
                 }
@@ -375,6 +392,9 @@ impl Session {
                     ensure!(state.offset.valid_offset(), "invalid layout offset");
                     ensure!(!state.paused || self.sync_pause, "unexpected pause state");
                     *incoming.context("unexpected layout")?.lock() = Some(state);
+                    continue;
+                }
+                if n == 1 && lease.control(self, out, buf[0])? {
                     continue;
                 }
                 if measure && n == 1 {
@@ -395,7 +415,11 @@ impl Session {
                 }
                 let event: Event = serde_json::from_slice(&buf[..n])?;
                 if event != Event::Ping {
-                    apply(event)?
+                    if self.key_guard && !self.host {
+                        lease.apply(event, &mut apply)?;
+                    } else {
+                        apply(event)?;
+                    }
                 }
             })();
             out.close();
@@ -403,6 +427,7 @@ impl Session {
             if let Some(clock) = clock {
                 clock.thread().unpark();
             }
+            lease.finish(&mut apply)?;
             result
         })
     }

@@ -2,7 +2,7 @@
 
 [English](#english) · [简体中文](#简体中文) · [日本語](#日本語)
 
-[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.0/OmniArrow-0.9.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.0/OmniArrow-0.9.0-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.0/SHA256SUMS.txt)
+[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/OmniArrow-0.9.1-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.1/SHA256SUMS.txt)
 
 ## English
 

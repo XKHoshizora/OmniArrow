@@ -1,6 +1,20 @@
 //! Desktop-only updater. The LAN command interface cannot fetch or install
 //! code. GitHub transports bytes, an independently pinned key authorises them.
+mod cache;
 mod install;
+
+/// Only the initialized desktop starts maintenance. A version probe, test
+/// console or failed startup must never retire a rollback image.
+pub fn desktop_ready(dir: &std::path::Path) {
+    let dir = dir.to_owned();
+    let _ = std::thread::Builder::new()
+        .name("update-cleanup".into())
+        .spawn(move || {
+            if let Ok(exe) = std::env::current_exe().and_then(|p| p.canonicalize()) {
+                let _ = cache::sweep(&dir, &exe);
+            }
+        });
+}
 
 pub fn resume(
     dir: &std::path::Path,
@@ -18,11 +32,10 @@ pub fn resume(
     for _ in 0..300 {
         if let Ok(Some(owner)) = crate::instance::Instance::acquire(dir, false) {
             #[cfg(windows)]
-            if let Some(digest) = previous.to_str() {
-                let digest = digest.to_owned();
-                std::thread::spawn(move || {
-                    let _ = install::clean_previous(&digest);
-                });
+            if let Some(digest) = previous.to_str()
+                && let Ok(exe) = std::env::current_exe().and_then(|p| p.canonicalize())
+            {
+                let _ = cache::remember_previous(dir, &exe, digest);
             }
             #[cfg(not(windows))]
             let _ = previous;
@@ -134,6 +147,8 @@ pub struct Release {
     pub version: String,
     asset: Asset,
     target: Target,
+    #[cfg(target_os = "linux")]
+    signed_manifest: Arc<[u8]>,
 }
 impl Release {
     pub fn size(&self) -> u64 {
@@ -216,6 +231,8 @@ fn verify_manifest(
         version: manifest.version,
         asset,
         target,
+        #[cfg(target_os = "linux")]
+        signed_manifest: bytes.into(),
     }))
 }
 

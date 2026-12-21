@@ -77,3 +77,24 @@ class FinishTest(unittest.TestCase):
         plan=ft.audit(self.root,self.ok)
         self.assertEqual(len(plan[2]),1)
         self.assertTrue(all(not n.endswith(".exe") for n in plan[2]))
+
+    def test_nested_stages_and_kits_are_visible_but_never_auto_retired(self):
+        for folder in ("release-0.3.1", "candidate2", "incoming", "final12", "unpacked", "build"):
+            p = self.root / "target" / "qa-903" / folder
+            kit = p / "OmniArrow-0.2.9-mac-signing-kit-v2"
+            kit.mkdir(parents=True)
+            for item in (kit / "omniarrow", p / (kit.name + ".zip"), p / "Omni Arrow (2).lnk",
+                         p / "OmniArrow-0.2.9-windows-x64.zip"):
+                item.write_bytes(b"keep")
+            (p / "Omni Arrow.app").mkdir()
+        current = ft.audit(self.root, self.ok)
+        self.assertEqual(len(current[2]), 2)
+        for folder in ("release-0.3.1", "candidate2", "incoming", "final12", "unpacked", "build"):
+            rel = "target/qa-903/" + folder
+            self.assertIn(rel, current[3])
+            self.assertIn(rel + "/OmniArrow-0.2.9-mac-signing-kit-v2", current[3])
+            self.assertIn(rel + "/OmniArrow-0.2.9-mac-signing-kit-v2.zip", current[3])
+            self.assertIn(rel + "/Omni Arrow.app", current[3])
+            self.assertIn(rel + "/Omni Arrow (2).lnk", current[3])
+            self.assertFalse(any(path.startswith(rel) for path in current[2]))
+        self.assertNotIn("dist/omniarrow.exe", current[3])

@@ -1,7 +1,6 @@
 //! One plan for pointer routing and the drag preview. Only online, enabled
 //! screens take part while sharing. Camera coordinates never enter this plan.
-use super::{Positions, UNIT};
-use crate::router::LOCAL;
+use super::{ALIGN_BAND, Position, Positions, faces};
 use std::collections::BTreeMap;
 
 // Fixed-point fractions make opposite projections agree even at the corners
@@ -69,6 +68,45 @@ fn opposite(side: &str) -> &'static str {
 // Sorted by angle, then by the stable edge index. The bool identifies
 // which endpoint owns this side.
 type BorderEntry = (i64, usize, bool);
+
+/// Is this a shortcut across an existing turn? Require BOTH legs to be
+/// strictly shorter in the horizontal + vertical layout metric. Replacing
+/// a rejected edge by two shorter edges must terminate, so even widely
+/// separated groups and a lone diagonal always retain a path.
+fn blocks(p: Position, q: Position, v: Position) -> bool {
+    let (ax, ay) = (i64::from(p.x - v.x), i64::from(p.y - v.y));
+    let (bx, by) = (i64::from(q.x - v.x), i64::from(q.y - v.y));
+    let direct = (ax - bx).abs() + (ay - by).abs();
+    if (ax.abs() + ay.abs()).max(bx.abs() + by.abs()) >= direct {
+        return false;
+    }
+
+    // An L stays an L while either arm is nudged within its centre band.
+    // Treat the host exactly like a peer, including when the host is moved.
+    let band = i64::from(ALIGN_BAND);
+    if (ax.abs() <= band && by.abs() <= band) || (ay.abs() <= band && bx.abs() <= band) {
+        return true;
+    }
+
+    // Multiple screens at the same depth can deliberately share a side.
+    // A device in the next column, however, is an intermediate stop.
+    let stacked = |origin: Position, tip: Position| {
+        let side = origin.direction(tip);
+        side == origin.direction(v)
+            && if matches!(side, "left" | "right") {
+                (v.x - tip.x).abs() <= ALIGN_BAND
+            } else {
+                (v.y - tip.y).abs() <= ALIGN_BAND
+            }
+    };
+    if stacked(p, q) || stacked(q, p) {
+        return false;
+    }
+    // Leave an angular margin around a right turn instead of flipping at
+    // exactly 90 degrees. Integer dot/cross avoids angle wrap and rounding.
+    4 * (ax * bx + ay * by) <= (ax * by - ay * bx).abs()
+}
+
 #[derive(Default)]
 pub struct Routes {
     pub links: Vec<Link>,
@@ -85,33 +123,7 @@ impl Routes {
                 if p.overlaps(q) {
                     continue;
                 }
-                // Keep real seams. Otherwise use the Gabriel graph. A screen
-                // inside the closed disc with diameter pq supplies a shorter
-                // path. Thus rows don't skip neighbours, a right angle doesn't
-                // grow a diagonal and arbitrarily distant groups stay joined.
-                if p.edge(q).is_none()
-                    && points.iter().any(|&(id, &v)| {
-                        if id == a || id == b {
-                            return false;
-                        }
-                        let disk = i64::from(v.x - p.x) * i64::from(v.x - q.x)
-                            + i64::from(v.y - p.y) * i64::from(v.y - q.y);
-                        if disk > 0 {
-                            return false;
-                        }
-                        // A stack facing the same edge shares that edge even if
-                        // one centre is inside the disc. Do not shortcut across
-                        // the host, an exact corner, or an intermediate column.
-                        let dx = (q.x - p.x).abs();
-                        let dy = (q.y - p.y).abs();
-                        let alongside = if dx > dy {
-                            (v.x - p.x).abs().min((v.x - q.x).abs()) < UNIT / 2
-                        } else {
-                            (v.y - p.y).abs().min((v.y - q.y).abs()) < UNIT / 2
-                        };
-                        id == LOCAL || dx == dy || !alongside
-                    })
-                {
+                if !faces(p, q) && points.iter().any(|&(_, &v)| blocks(p, q, v)) {
                     continue;
                 }
                 let n = graph.links.len();
@@ -204,7 +216,7 @@ impl Routes {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::Position;
+    use crate::router::LOCAL;
 
     fn plan(coords: &[(i32, i32)]) -> Routes {
         let mut m = Positions::from([(LOCAL.into(), Position::default())]);
@@ -212,6 +224,61 @@ mod tests {
             m.insert(i.to_string(), Position { x, y });
         }
         Routes::from(&m, |_| true)
+    }
+
+    #[test]
+    fn nudging_a_right_angle_does_not_open_a_shortcut_but_a_fork_does() {
+        // The left laptop and the lower display seen in the three-device
+        // editor. Also rotate, mirror and stretch the two axes independently.
+        for rotate in [false, true] {
+            for x in [-1, 1] {
+                for y in [-1, 1] {
+                    let point = |a, b| {
+                        if rotate {
+                            (b * y, a * x)
+                        } else {
+                            (a * x, b * y)
+                        }
+                    };
+                    for &(left, down) in &[(1000, 1000), (1240, 1500), (4600, 1340), (1120, 91000)]
+                    {
+                        for shift in (-250..=250).step_by(10) {
+                            let r = plan(&[point(-left, 0), point(shift, down)]);
+                            assert_eq!(r.links.len(), 2, "{left} {shift} {down}");
+                            assert_eq!(r.at(LOCAL).count(), 2);
+                        }
+                    }
+                    let r = plan(&[point(-1100, 0), point(-510, 1450)]);
+                    assert_eq!(r.links.len(), 3);
+                    assert_eq!(r.at("1").count(), 2);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_elbow_can_be_a_peer_and_disappearing_peers_never_isolate_a_diagonal() {
+        let p = |x, y| Position { x, y };
+        let map = Positions::from([
+            (LOCAL.into(), p(-1120, 0)),
+            ("hub".into(), p(0, 0)),
+            ("other".into(), p(-45, 1340)),
+        ]);
+        let normal = Routes::from(&map, |_| true);
+        assert_eq!(normal.at("hub").count(), 2);
+        assert_eq!(normal.at(LOCAL).count(), 1);
+        let paused = Routes::from(&map, |id| id != "hub");
+        assert_eq!(paused.at(LOCAL).next().unwrap().other(LOCAL).0, "other");
+        assert_eq!(paused.links.len(), 1);
+    }
+
+    #[test]
+    fn a_slightly_skewed_rectangle_keeps_the_perimeter_only() {
+        let r = plan(&[(1300, 40), (1350, 1250), (50, 1280)]);
+        assert_eq!(r.links.len(), 4);
+        for id in [LOCAL, "0", "1", "2"] {
+            assert_eq!(r.at(id).count(), 2);
+        }
     }
 
     #[test]

@@ -220,6 +220,9 @@ pub fn run(app: Arc<App>, owner: Instance, path: PathBuf, login: bool) -> Result
         win.events = rx;
         win.tray_available = shell.has_tray();
         win._shell = Some(shell);
+        if let Some(dir) = win.path.parent() {
+            crate::update::desktop_ready(dir);
+        }
         if login && win.tray_available && win.panel != Panel::Welcome && win.error.is_empty() {
             win.apply_close(CloseChoice::Background, &cc.egui_ctx);
         }
@@ -541,6 +544,17 @@ impl Window {
     }
 }
 impl eframe::App for Window {
+    #[cfg(feature = "ui-preview")]
+    fn raw_input_hook(&mut self, ctx: &Context, input: &mut RawInput) {
+        let scene = preview::scene();
+        if !scene.is_empty() {
+            self.auto_attempted = true;
+            self.prefs.auto_check = false;
+            if scene.contains("movie") {
+                input.time = Some(ctx.cumulative_frame_nr() as f64 / 24.);
+            }
+        }
+    }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         // macOS can finish its main loop without returning to run().
         self.app.stop();

@@ -7,7 +7,7 @@ use std::{
     cell::{Cell, OnceCell},
     sync::{Arc, mpsc},
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::{ERROR_INVALID_HOOK_HANDLE, GetLastError},
@@ -17,6 +17,7 @@ use windows_sys::Win32::{
 mod monitor;
 pub(super) type SharedKeys = Arc<Mutex<keys::Keys>>;
 const RECHECK: u32 = WM_APP + 38;
+const HOLD_BEGIN: u32 = WM_APP + 39;
 
 struct Context {
     router: Shared,
@@ -29,7 +30,12 @@ struct Context {
 thread_local! { static CONTEXT: OnceCell<Context> = const { OnceCell::new() }; }
 
 impl Context {
+    #[cfg(test)]
     fn handle(&self, data: &KBDLLHOOKSTRUCT) -> bool {
+        self.handle_at(data, data.time)
+    }
+
+    fn handle_at(&self, data: &KBDLLHOOKSTRUCT, now: u32) -> bool {
         if data.flags & LLKHF_INJECTED != 0 {
             return false;
         }
@@ -39,7 +45,30 @@ impl Context {
         {
             self.away.set(router.focus.keyboard != LOCAL);
             // Both callbacks take this lock only inside the router lock.
-            return self.keys.lock().input(&mut router, data);
+            let mut keys = self.keys.lock();
+            // Late hook callbacks can arrive in a burst after a scheduler
+            // stall. Never type those downs into a new window. Preserve ups,
+            // emergency reclaim and a physical chord that belongs to Windows.
+            if self.away.get()
+                && data.flags & LLKHF_UP == 0
+                && data.vkCode != u32::from(VK_F12)
+                && data.time != 0
+                && now.wrapping_sub(data.time) as i32 >= 250
+            {
+                let block = keys.interrupted(data);
+                router.capture_delayed(keys.held());
+                return block;
+            }
+            let first =
+                self.away.get() && data.flags & LLKHF_UP == 0 && !router.holding_remote_key();
+            let blocked = keys.input(&mut router, data);
+            if first && router.holding_remote_key() {
+                // SAFETY: one scalar notification per hold, no key data.
+                unsafe {
+                    PostMessageW(null_mut(), HOLD_BEGIN, 0, 0);
+                }
+            }
+            return blocked;
         }
         // Never block the system input thread indefinitely. End the stroke
         // outside the callback. Do not type a remote key into a local window.
@@ -59,7 +88,9 @@ unsafe extern "system" fn hook(n: i32, w: usize, l: isize) -> isize {
     if n == 0 && l != 0 {
         // SAFETY: WH_KEYBOARD_LL guarantees this value during HC_ACTION.
         let data = unsafe { &*(l as *const KBDLLHOOKSTRUCT) };
-        if CONTEXT.with(|slot| slot.get().is_some_and(|ctx| ctx.handle(data))) {
+        // SAFETY: same millisecond uptime clock as the message timestamp.
+        let now = unsafe { windows_sys::Win32::System::SystemInformation::GetTickCount() };
+        if CONTEXT.with(|slot| slot.get().is_some_and(|ctx| ctx.handle_at(data, now))) {
             return 1;
         }
     }
@@ -208,6 +239,9 @@ fn run(ctx: &Context, ready: mpsc::SyncSender<u32>, stop: &AtomicBool) -> Result
             // SAFETY: message retrieved on the owning window thread.
             unsafe { DispatchMessageW(&msg) };
         }
+        if listener.heartbeat(ctx, &msg)? {
+            continue;
+        }
         if msg.message != RECHECK && !mismatch && !ctx.fault.get() {
             continue;
         }
@@ -216,19 +250,101 @@ fn run(ctx: &Context, ready: mpsc::SyncSender<u32>, stop: &AtomicBool) -> Result
     Ok(())
 }
 
+// WM_TIMER executes on the same message loop as the keyboard callback. A
+// healthy cursor thread must never impersonate a stalled keyboard thread.
+struct Heartbeat(usize);
+
+impl Heartbeat {
+    fn start() -> Result<Self> {
+        // SAFETY: thread timer, system-assigned id, no callback or payload.
+        let timer = unsafe { SetTimer(null_mut(), 0, 50, None) };
+        ensure!(timer != 0, tr!(windows_loop));
+        Ok(Self(timer))
+    }
+}
+
+impl Drop for Heartbeat {
+    fn drop(&mut self) {
+        // SAFETY: this object owns a timer on this same message loop.
+        unsafe {
+            KillTimer(null_mut(), self.0);
+        }
+    }
+}
+
 struct Listener {
     hook: Hook,
     monitor: Option<monitor::Watch>,
+    timer: Option<Heartbeat>,
+    timing: Option<keys::RepeatTiming>,
     epoch: u64,
 }
 
 impl Listener {
+    fn heartbeat(&mut self, ctx: &Context, msg: &MSG) -> Result<bool> {
+        if !msg.hwnd.is_null() {
+            return Ok(false);
+        }
+        if msg.message == HOLD_BEGIN {
+            if self.timer.is_none() {
+                self.timer = Some(Heartbeat::start()?);
+            }
+            return Ok(true);
+        }
+        if msg.message == WM_TIMER
+            && self
+                .timer
+                .as_ref()
+                .is_some_and(|timer| msg.wParam == timer.0)
+        {
+            self.tick(ctx)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     fn new() -> Result<Self> {
         Ok(Self {
             hook: Hook::install()?,
             monitor: None,
+            timer: None,
+            timing: None,
             epoch: 0,
         })
+    }
+
+    fn tick(&mut self, ctx: &Context) -> Result<()> {
+        if ctx.fault.get() {
+            return self.check(ctx, false);
+        }
+        let expired = {
+            let Some(mut r) = ctx.router.try_lock() else {
+                return Ok(());
+            };
+            if !r.holding_remote_key() {
+                self.timer = None;
+                return Ok(());
+            }
+            let expired = self
+                .timing
+                .as_ref()
+                .is_some_and(|t| ctx.keys.lock().expire(&mut r, Instant::now(), t));
+            r.keyboard_tick();
+            if !r.holding_remote_key() {
+                self.timer = None;
+            }
+            expired
+        };
+        if expired {
+            self.check(ctx, true)?;
+        }
+        Ok(())
+    }
+
+    fn rest(&mut self) {
+        self.timer = None;
+        self.timing = None;
+        self.monitor = None;
     }
 
     fn check(&mut self, ctx: &Context, mismatch: bool) -> Result<()> {
@@ -240,21 +356,28 @@ impl Listener {
         let fault = ctx.fault.replace(false);
         if (remote && (changed || mismatch)) || fault {
             let stale = self.hook.renew()?;
-            if fault || (stale && (mismatch || ctx.away.get())) {
+            if fault
+                || (stale
+                    && (mismatch || (ctx.away.get() && ctx.keys.lock().held().next().is_some())))
+            {
                 let mut r = ctx.router.lock();
                 r.capture_interrupted(ctx.keys.lock().held());
                 self.epoch = r.keyboard_epoch();
                 ctx.away.set(false);
-                self.monitor = None;
+                drop(r);
+                self.rest();
                 return Ok(());
             }
         }
         self.epoch = next;
         ctx.away.set(remote);
         if !remote {
-            self.monitor = None;
-        } else if changed && self.monitor.is_none() {
-            self.monitor = monitor::Watch::start();
+            self.rest();
+        } else if changed {
+            self.timing = keys::RepeatTiming::system();
+            if self.monitor.as_ref().is_none_or(|m| !m.is_registered()) {
+                self.monitor = monitor::Watch::start();
+            }
         }
         Ok(())
     }

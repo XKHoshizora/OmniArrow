@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { directions, sideLabel, type Device, type Point, type Props, type Side } from './api'
 import { Display } from './Board'
+import { Wire } from './Wire'
 import { t } from './i18n'
 import {
   geometry,
@@ -329,46 +330,18 @@ export function Board({ s, send, add, inspect }: BoardProps) {
             if ((to.x - from.x) * dir.x + (to.y - from.y) * dir.y <= 0) return null
           }
           const live = active(link.a) && active(link.b)
-          const distance = Math.hypot(from.x - to.x, from.y - to.y)
-          const spacing = Math.min(0.24, 8 / Math.max(distance, 1))
-          const flow = s.focus.mouse === link.a ? -1 : 1
           return (
-            <g key={link.a + ':' + link.b}>
-              <line
-                x1={from.x}
-                y1={from.y}
-                x2={to.x}
-                y2={to.y}
-                className={live ? (pending ? 'pending' : editing ? 'proposed' : 'live') : ''}
-              />
-              {live &&
-                !editing &&
-                distance > 10 &&
-                [-1, 0, 1].map((i) => {
-                  const w = 0.5 + i * spacing
-                  return (
-                    <circle
-                      className="signal"
-                      key={i}
-                      cx={from.x * (1 - w) + to.x * w}
-                      cy={from.y * (1 - w) + to.y * w}
-                      r={Math.min(i === 0 ? 3.6 : 2.9, distance / 8)}
-                      style={{ animationDelay: i * flow * 0.16 - 0.4 + 's' }}
-                    />
-                  )
-                })}
-              {editing &&
-                !pending &&
-                [from, to].map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.x}
-                    cy={p.y}
-                    r="4"
-                    fill={live ? 'var(--blue)' : 'var(--muted)'}
-                  />
-                ))}
-            </g>
+            <Wire
+              key={link.a + ':' + link.b}
+              link={link}
+              from={from}
+              to={to}
+              live={live && s.ready}
+              editing={!!editing}
+              pending={!!pending}
+              status={s}
+              quiet={!!menu || (!!drag && !editing)}
+            />
           )
         })}
       </svg>

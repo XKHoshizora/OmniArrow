@@ -537,7 +537,9 @@ impl Window {
         let links = links::Links {
             canvas: &canvas,
             palette: p,
-            animate: self.panel == Panel::Main && self.drag.is_none() && !self.background.get(),
+            animate: self.panel == Panel::Main
+                && !self.background.get()
+                && self.workspace.menu.is_none(),
         };
         if recv {
             canvas.set(dots, Workspace::grid(r, p, r.min + vec2(14., 14.), 1.));
@@ -582,10 +584,11 @@ impl Window {
                     let side = origin.direction(offset);
                     let a = links::edge(controller, side, &d.os);
                     let b = links::inward(own, side, &s.local.os);
+                    let cable = links::Cable::new(a, b, matches!(side, "left" | "right"));
                     if !s.receiver_paused {
-                        links.between(a, b, d, &s.local, s);
+                        links.between(cable, d, &s.local, s, false);
                     } else {
-                        links::dashed(&canvas, a, b, p);
+                        cable.inactive(&canvas, p);
                     }
                 }
                 self.screen(ui, controller, d, s, p);
@@ -655,6 +658,14 @@ impl Window {
             .collect();
         let active = self.drag.clone();
         let pointer = ui.input(|i| i.pointer.interact_pos());
+        #[cfg(feature = "ui-preview")]
+        let (active, pointer) = if preview::sample_drag(ui.ctx())
+            && let Some(pos) = s.positions.get("demo1")
+        {
+            (Some(("demo1".into(), Vec2::ZERO)), Some(space.at(*pos)))
+        } else {
+            (active, pointer)
+        };
         let mut landing = None;
         if let Some((id, offset)) = &active
             && let Some(pt) = pointer
@@ -688,30 +699,25 @@ impl Window {
             let (Some(a), Some(b)) = (device(s, &link.a), device(s, &link.b)) else {
                 continue;
             };
-            let marked = (dragging(a) || dragging(b)) && proposed.is_some();
+            let marked = dragging(a) || dragging(b);
+            if marked && proposed.is_none() {
+                continue;
+            }
             let live = s.accepts_input(&a.id) && s.accepts_input(&b.id);
             let hint = marked.then_some((canvas, if live { p.blue } else { p.muted }));
-            let start = space::port(preview(a), link.side, &a.os, link.start.fractions(), hint);
-            let end = space::port(
-                preview(b),
-                link.other(&b.id).1,
-                &b.os,
-                link.end.fractions(),
-                hint,
-            );
+            let (start, end) = space::ports((preview(a), &a.os), (preview(b), &b.os), link, hint);
             if !area.intersects(Rect::from_two_pos(start, end).expand(12.)) {
                 continue;
             }
+            let cable = links::Cable::new(start, end, matches!(link.side, "left" | "right"));
             if !live {
-                links::dashed(canvas, start, end, p);
-            } else if marked {
-                canvas.line_segment([start, end], Stroke::new(2_f32, p.blue));
-                for at in [start, end] {
-                    canvas.circle_filled(at, 4., p.blue);
-                    canvas.circle_filled(at, 1.8, p.surface);
-                }
+                cable.inactive(canvas, p);
             } else {
-                links.between(start, end, a, b, s);
+                let draw = links::Links {
+                    animate: links.animate && (active.is_none() || marked),
+                    ..*links
+                };
+                draw.between(cable, a, b, s, marked);
             }
         }
         let local = screens[0].2;

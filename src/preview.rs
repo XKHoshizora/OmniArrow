@@ -330,6 +330,7 @@ impl Peer {
         }
     }
     pub fn counts(&self) -> serde_json::Value {
+        let keyboard = self.out.upgrade().map(|q| q.keyboard_stats());
         let i = self.info();
         let mut s = self.state.lock();
         let samples = std::mem::take(&mut s.rtt_us);
@@ -338,7 +339,7 @@ impl Peer {
             "handshake_us":s.handshake_us, "kx":s.kx, "suite":s.suite,
             "device_signature":s.handshake_us.map(|_| "ML-DSA-65"),
             "selected":s.selected as u8, "requested":i.requested as u8, "grant":s.grant as u8,
-            "status":i.status, "sending":i.sending
+            "status":i.status, "sending":i.sending, "keyboard":keyboard
         })
     }
     pub fn take_message(&self) -> Option<&'static str> {

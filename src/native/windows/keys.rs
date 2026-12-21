@@ -10,6 +10,59 @@ struct Stroke {
     vk: u32,
     local: bool,
     since: Instant,
+    last_repeat: Option<Instant>,
+    may_repeat: bool,
+}
+
+// Ordinary typematic keys generate independent evidence at the source.
+// Modifier keys, lock keys and overlapping holds cannot be inferred from a
+// quiet keyboard. Only the most recent typematic key has a repeat clock.
+fn repeats(code: u16) -> bool {
+    matches!(code,2..=14 | 16..=28 | 30..=41 | 43..=53 | 55 | 57 | 71..=83 | 86 | 96 | 98 | 102..=111)
+}
+
+pub(super) struct RepeatTiming {
+    pub first: Duration,
+    pub next: Duration,
+}
+
+impl RepeatTiming {
+    pub fn system() -> Option<Self> {
+        use windows_sys::Win32::UI::Accessibility::FILTERKEYS;
+        let mut filter = FILTERKEYS {
+            cbSize: size_of::<FILTERKEYS>() as u32,
+            ..Default::default()
+        };
+        let (mut delay, mut speed) = (0u32, 0u32);
+        // SAFETY: each SPI_GET call writes only to the matching sized
+        // structure or integer. Never change the user's repeat settings.
+        unsafe {
+            if SystemParametersInfoW(
+                SPI_GETFILTERKEYS,
+                filter.cbSize,
+                (&raw mut filter).cast(),
+                0,
+            ) == 0
+                || filter.dwFlags & FKF_FILTERKEYSON != 0
+                || SystemParametersInfoW(SPI_GETKEYBOARDDELAY, 0, (&raw mut delay).cast(), 0) == 0
+                || SystemParametersInfoW(SPI_GETKEYBOARDSPEED, 0, (&raw mut speed).cast(), 0) == 0
+            {
+                return None;
+            }
+        }
+        Some(Self::from_settings(delay, speed))
+    }
+
+    fn from_settings(delay: u32, speed: u32) -> Self {
+        // Windows settings are approximate. Allow scheduler jitter and
+        // several missed repeats, including the slowest desktop setting.
+        let first = 250 * (u64::from(delay.min(3)) + 1);
+        let gap = 2000 * 31 / (31 * 5 + u64::from(speed.min(31)) * 55);
+        Self {
+            first: Duration::from_millis(first + 125),
+            next: Duration::from_millis((gap * 2).max(180)),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -62,15 +115,50 @@ impl Keys {
         };
         if !down {
             self.0.retain(|s| s.code != code);
-        } else if trackable(vk) && !self.0.iter().any(|s| s.code == code) {
+        } else if let Some(current) = self.0.iter_mut().find(|s| s.code == code) {
+            current.last_repeat = Some(Instant::now());
+            current.may_repeat = repeats(code);
+        } else {
+            let may_repeat = repeats(code);
+            if may_repeat {
+                for previous in &mut self.0 {
+                    previous.may_repeat = false;
+                }
+            }
             self.0.push(Stroke {
                 code,
                 vk,
                 local: !blocked,
                 since: Instant::now(),
+                last_repeat: None,
+                may_repeat,
             });
         }
         blocked
+    }
+
+    // This runs on the source keyboard thread, outside the hook. Missing
+    // evidence only permits an up for a key that this session already owns.
+    pub(super) fn expire(
+        &mut self,
+        router: &mut Router,
+        now: Instant,
+        timing: &RepeatTiming,
+    ) -> bool {
+        let mut interrupted = false;
+        for key in &mut self.0 {
+            if key.local || !key.may_repeat {
+                continue;
+            }
+            let (at, limit) = key
+                .last_repeat
+                .map_or((key.since, timing.first), |at| (at, timing.next));
+            if now.saturating_duration_since(at) >= limit {
+                key.may_repeat = false;
+                interrupted |= router.expire_unconfirmed_key(key.code);
+            }
+        }
+        interrupted
     }
 
     pub(super) fn before_handoff(&mut self, router: &mut Router) {
@@ -86,7 +174,10 @@ impl Keys {
 
     fn reconcile(&mut self, router: &mut Router, now: Instant, held: impl Fn(u32) -> bool) {
         self.0.retain(|s| {
-            if !s.local || now.duration_since(s.since) < Duration::from_millis(50) || held(s.vk) {
+            if !s.local
+                || now.duration_since(s.since) < Duration::from_millis(50)
+                || (trackable(s.vk) && held(s.vk))
+            {
                 return true;
             }
             router.clear_released_local_key(s.code);
@@ -145,6 +236,73 @@ mod tests {
         for down in [true, false] {
             assert!(router.input(Event::Button(1, down)));
         }
+    }
+
+    #[test]
+    fn absent_release_stops_a_repeat_without_stealing_the_next_keyboard() {
+        for mode in [Follow::Smart, Follow::Click, Follow::Always] {
+            let (mut router, other, linux) = desk(mode);
+            router.target("keyboard", "Linux").unwrap();
+            let mut keys = Keys::default();
+            let timing = RepeatTiming::from_settings(1, 31);
+            let press = sample(VK_A, 30, 0);
+            assert!(keys.input(&mut router, &press));
+            assert_eq!(linux.next(), Some(Event::Key(30, true)));
+            let then = keys.0[0].since;
+            assert!(!keys.expire(&mut router, then + Duration::from_millis(510), &timing));
+            assert!(keys.expire(&mut router, then + Duration::from_millis(640), &timing));
+            assert_eq!(linux.next(), Some(Event::Key(30, false)));
+            assert_eq!(router.focus.keyboard, "Linux");
+            router.target("keyboard", "macOS").unwrap();
+            assert!(keys.input(&mut router, &press));
+            for flags in [0, LLKHF_UP] {
+                assert!(keys.input(&mut router, &sample(VK_B, 48, flags)));
+            }
+            assert!(keys.input(&mut router, &sample(VK_A, 30, LLKHF_UP)));
+            assert_eq!(other.next(), Some(Event::Key(48, true)));
+            assert_eq!(other.next(), Some(Event::Key(48, false)));
+            assert_eq!(other.pending_input(), 0);
+            assert!(keys.0.is_empty());
+        }
+    }
+
+    #[test]
+    fn genuine_repeat_refreshes_while_modifiers_and_overlapping_holds_are_not_timed_out() {
+        let mut keys = Keys::default();
+        let (mut router, _, linux) = desk(Follow::Smart);
+        router.target("keyboard", "Linux").unwrap();
+        let slow = RepeatTiming::from_settings(3, 0);
+        let quick = RepeatTiming::from_settings(1, 31);
+        let press = sample(VK_A, 30, 0);
+        assert!(keys.input(&mut router, &press));
+        assert!(!keys.expire(
+            &mut router,
+            keys.0[0].since + Duration::from_millis(1050),
+            &slow
+        ));
+        for _ in 0..75 {
+            assert!(keys.input(&mut router, &press));
+            let at = keys.0[0].last_repeat.unwrap();
+            assert!(!keys.expire(&mut router, at + Duration::from_millis(120), &quick));
+            assert!(!keys.expire(&mut router, at + Duration::from_millis(440), &slow));
+            router.keyboard_tick();
+        }
+        assert_eq!(linux.next(), Some(Event::Key(30, true)));
+        assert_eq!(linux.pending_input(), 0);
+        for (vk, scan) in [(VK_LCONTROL, 29), (VK_B, 48)] {
+            assert!(keys.input(&mut router, &sample(vk, scan, 0)));
+        }
+        assert!(keys.input(&mut router, &sample(VK_B, 48, LLKHF_UP)));
+        assert!(!keys.expire(
+            &mut router,
+            Instant::now() + Duration::from_secs(40),
+            &quick
+        ));
+        for (vk, scan) in [(VK_A, 30), (VK_LCONTROL, 29)] {
+            assert!(keys.input(&mut router, &sample(vk, scan, LLKHF_UP)));
+        }
+        assert!(keys.0.is_empty());
+        assert_eq!(linux.pending_input(), 5);
     }
 
     #[test]

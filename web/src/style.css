@@ -282,33 +282,94 @@ p {
   height: 100%;
   pointer-events: none;
 }
-.links line {
+.wire {
+  fill: none;
+  color: var(--blue);
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.wire .inactive,
+.wire .pending {
   stroke: #9bacc9;
-  stroke-width: 2;
-  stroke-dasharray: 4 4;
+  stroke-dasharray: 4 5;
 }
-.links line.live {
-  stroke: var(--blue);
-  stroke-width: 2;
-  stroke-opacity: 0.42;
-  stroke-dasharray: none;
+.wire .live {
+  opacity: 0.42;
 }
-.links .signal {
-  fill: var(--blue);
+.wire.lit .live {
+  opacity: 0.55;
+}
+.wire .proposed {
+  opacity: 0.54;
+  stroke-width: 2.25;
+}
+.wire .lane {
+  stroke-width: 7;
+  opacity: 0.1;
+}
+.wire .signal {
+  --center: -32px;
+  stroke-dasharray: 36 64;
+  stroke-dashoffset: var(--center);
+  stroke-width: 2.8;
+  opacity: 0.46;
+}
+.wire .crest {
+  --center: -43px;
+  stroke-dasharray: 14 86;
+  stroke-dashoffset: var(--center);
+  stroke-width: 3;
+}
+.wire .proposed ~ .signal {
+  stroke-width: 4;
+}
+.wire .proposed ~ .crest {
+  stroke: #0088e6;
+  stroke-width: 4;
+}
+.wire .entry {
+  opacity: 0.58;
+}
+.wire circle {
+  stroke-width: 2.2;
+  fill: white;
+}
+.wire:has(.inactive) {
+  color: var(--muted);
+}
+.wire .handoff {
+  opacity: 0;
+  stroke-dasharray: 0.01 110;
+}
+.wire:has(.handoff[data-active]) :is(.signal, .crest) {
+  opacity: 0;
+}
+body:has([role='dialog'], dialog[open]) .wire .handoff {
+  display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(:has([role='dialog'])) .board:not(.moving-device) .links .signal {
-    animation: flow 1.9s ease-in-out infinite;
+  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) :is(.signal, .crest) {
+    animation: shimmer 1.42s ease-in-out infinite alternate;
+  }
+  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .proposed ~ :is(.signal, .crest) {
+    animation: preview-sweep 1.25s linear infinite;
   }
 }
-@keyframes flow {
-  0%,
-  68%,
-  100% {
-    opacity: 0.55;
+@keyframes shimmer {
+  from {
+    stroke-dashoffset: calc(var(--center) + 12px);
   }
-  32% {
-    opacity: 1;
+  to {
+    stroke-dashoffset: calc(var(--center) - 12px);
+  }
+}
+@keyframes preview-sweep {
+  from {
+    stroke-dashoffset: var(--center);
+  }
+  to {
+    stroke-dashoffset: calc(var(--center) - 100px);
   }
 }
 .reset-layout {
@@ -423,6 +484,8 @@ p {
 }
 .tile-foot {
   font-size: 1.025rem;
+  container: metadata / inline-size;
+  min-height: 1.25rem;
   font-weight: 400;
   gap: 0.35em;
   line-height: 1.25;
@@ -456,8 +519,10 @@ p {
   height: 1.18rem;
   width: 1.18rem;
 }
-.peer:has(.inputs:not(:empty)) .spec span {
-  display: none;
+@container metadata (max-width: 14em) {
+  .spec span {
+    display: none;
+  }
 }
 .offline {
   background-color: #f9fafdf7;
@@ -1116,9 +1181,6 @@ code {
     width: 1.22rem;
     height: 1.22rem;
   }
-  .peer:has(.inputs:not(:empty)) .spec {
-    display: none;
-  }
   .controls {
     margin: 1.65rem 0;
   }
@@ -1402,6 +1464,13 @@ dialog h3,
   width: 16px;
   height: 16px;
 }
+.board.editable .tile-foot {
+  min-height: 16px;
+}
+.board.editable .tile-foot .inputs {
+  height: 16px;
+  gap: 5px;
+}
 .board.editable.compact .screen {
   padding: 7px 10px;
 }
@@ -1433,20 +1502,6 @@ dialog h3,
 }
 .board.editable .screen.local.invalid {
   color: white;
-}
-.board.editable .links line.pending {
-  stroke: var(--blue);
-  stroke-opacity: 0.5;
-  stroke-dasharray: 3 4;
-}
-.board.editable .links line.proposed {
-  stroke: var(--blue);
-  stroke-dasharray: none;
-  stroke-width: 2.5;
-}
-.board.editable .links circle {
-  stroke: #fff;
-  stroke-width: 1.4;
 }
 .board.editable .vacant {
   background: transparent;

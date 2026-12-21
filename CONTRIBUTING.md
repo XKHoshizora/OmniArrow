@@ -11,16 +11,26 @@ npm ci --prefix web
 npm run check --prefix web
 npm run build --prefix web
 cargo fmt --all -- --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-cargo build --locked --release
+python -B scripts/target_cache.py run cargo clippy --locked --all-targets -- -D warnings
+python -B scripts/target_cache.py run cargo test --locked
+python -B scripts/target_cache.py run cargo build --locked --release
 ```
 
 Run the web build **before** compiling Rust whenever changing icons or the console. Cargo embeds the last completed `web/dist` and `web/dist-native`. Both lockfiles belong in version control. Run `npm run format --prefix web` to format the console.
 
 Desktop tests use an inert adapter and local egui pointer events. On Windows, run `python scripts/test_window_windows.py target/release/omniarrow.exe` in an interactive session to exercise the close button, tray restore and quit on disposable profiles. For screenshots, build with `--features ui-preview`, set `OA_PREVIEW` to `desktop`, `empty`, `desktop-dark`, `desktop-close`, `single-ultrawide`, `single-receiver`, `single-focused` or `small-full` and set `OA_PREVIEW_TO` to a new PNG path. Run the preview with `--config-dir` pointing at an empty temporary directory. Leave this feature off in all distributions.
 
-Use `cargo test --locked desktop::board::links` for board geometry and animation checks. The tests sample egui shapes at known times to check both travel directions, the steady state, reduced motion and disconnects without a screen recorder. Set `OA_PREVIEW_LANG` to `en`, `zh` or `ja` for the sample screenshots. The preview freezes motion so that two captures are comparable.
+Use `python -B scripts/target_cache.py run cargo test --locked desktop::board::links` for board geometry and animation checks. The tests sample egui shapes at known times to check both travel directions, idle repainting, reduced motion and disconnects without a screen recorder. Set `OA_PREVIEW_LANG` to `en`, `zh` or `ja`. Still captures freeze motion.
+
+For a synthetic motion sequence, point `OA_PREVIEW_TO` at an empty directory. Use `cable-drag-movie` to cross the branch threshold in both directions, `cable-drag-drop-movie` to check release, or `cable-long-movie` to check input handoffs. Append `-reduced` for the same trajectory with reduced motion. Each sequence renders 96 numbered frames at 24 frames per simulated second. These samples exercise drawing, not live hardware.
+
+### Local build and test cleanup
+
+Use `python -B scripts/target_cache.py run <command> [arguments...]` for local tests, builds and packaging. The dedicated Windows WSL launcher below already manages its own storage. A plain Cargo or shell command outside these entry points has no cleanup hook.
+
+- Store disposable test profiles, copies and unpacked packages under the command's `OA_TEST_TEMP`. The launcher also directs standard temporary directories there. Keep evidence in a separate directory. Each test must still close its own processes, listeners and mounts in a finally block.
+- The launcher locks `target/.omniarrow-cache`, removes abandoned work, and repeats cleanup on exit, including failure. If forcibly interrupted, cleanup resumes on the next run after the lock is free. [Cargo's build directory](https://doc.rust-lang.org/cargo/reference/build-cache.html) separates intermediates from finished binaries. The local cache drops groups unused for 14 days and evicts the oldest groups above 10 GiB. Unrecognized locations and earlier build trees are preserved.
+- Inspect with `python -B scripts/target_cache.py status`. A build never approves a release. On Windows, run `python -B scripts/finish_test.py` for the release inventory. Pass `--accepted PLATFORM=VERSION` only for individually tested platforms with verified artifacts. Review the preview before adding `--apply`. Never retire a rollback copy for an installation still in use.
 
 ### Languages and first-run experience
 
@@ -35,7 +45,7 @@ When working on the protocol, run both the two-peer tests and migration tests. C
 ```sh
 cd web
 npx playwright install chromium
-npm test
+python -B ../scripts/target_cache.py run npm test
 ```
 
 Playwright starts three loopback consoles backed by the Rust test binary. They use actual transport sessions with inert desktop adapters. The loopback exception for the LAN protocol only exists in test builds. The suite checks bilateral approval, layout, pinning, three policies, responsive widths, reload and stop. To use an installed Chrome, set `OA_BROWSER` to `chrome`. To save screenshots, set `OA_EVIDENCE` to a private output directory. Cross builds can set `OMNIARROW_TEST_BIN` to an absolute path to the target test executable.
@@ -52,11 +62,31 @@ Run `/usr/bin/python3 scripts/check_x11_session.py` to test preview availability
 
 On any supported graphical desktop, `python scripts/smoke.py target/release/omniarrow` checks three launches against temporary settings without enabling sharing. Append `.exe` on Windows. On a Linux build server use `xvfb-run -a python3 scripts/smoke.py target/release/omniarrow`.
 
+### Dedicated WSL builds on Windows
+
+If your workstation has the provisioned `OmniArrow-Build` WSL 2 distribution on E, run these commands in PowerShell from the checkout on the same drive. Other environments can use the standard platform instructions.
+
+```powershell
+python -B scripts/build_wsl.py status
+python -B scripts/build_wsl.py test --offline
+python -B scripts/build_wsl.py all --offline
+python -B scripts/build_wsl.py windows --export
+python -B scripts/build_wsl.py prune
+```
+
+The launcher verifies the distribution, disk location, user and 32 GiB filesystem limit. It never falls back to the default distribution. It copies the working versions of Git-tracked files, including edits. Add new source files to Git before building. Omit `--offline` if the SDK needs to fetch dependencies.
+
+Use `windows`, `amd64`, `arm64`, `armhf` or `all` for packaging. By default the temporary output is discarded after validation. With `--export` the launcher rechecks each copy and writes a separate directory under `E:\OmniArrow-Build\artifacts` with `SHA256SUMS.local.txt`. Keep only the candidate packages you need. Local builds leave `dist` and published releases untouched.
+
+The Windows export includes the standalone executable used for in-app updates. Compare it with the executable inside the portable ZIP. The `all --export` command also collects the dependency notices for every target. For an offline release, cache the complete Cargo dependency set first. Complete the [release checks](docs/updates.md#publishing-a-stable-release) before signing.
+
+Each build takes an exclusive lock and checks free space. Allow 8 GiB on C, 24 GiB on E and 7 GiB inside WSL. The launcher checks again during builds with a 4 GiB guest floor. Before and after each run it removes its own abandoned work directories and disposable caches unused for 14 days. It then evicts the least recently used cache groups until they occupy at most 10 GiB. This budget covers compiler, Zig and npm outputs. It excludes the OS, SDK, Cargo registry, exported packages and backups. The launcher preserves unfamiliar directories. Use `prune` to preview a manual cleanup and `prune --apply` to apply it after review.
+
 ### Windows setup
 
-Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.0-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
+Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.1-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
 
-On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.0-windows-x64-setup.exe dist/OmniArrow-0.9.0-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
+On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.1-windows-x64-setup.exe dist/OmniArrow-0.9.1-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
 
 
 To assemble a local archive after building, use `python scripts/package.py TARGET PATH_TO_BINARY` with the Rust target triple. The script checks the embedded assets and collects notices for installed dependencies. Packaging does not sign or publish binaries.

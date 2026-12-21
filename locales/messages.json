@@ -391,6 +391,7 @@
   "permission_windows": ["系统拒绝输入，请检查目标窗口权限","Windows blocked input. Check the target window’s privileges.","Windows が入力を拒否しました。操作先のウインドウの権限を確認してください。"],
   "input_recovered": ["键盘输入中断，键鼠已收回本机。请确认输入位置后再跨屏。","Keyboard input was interrupted. Control is back on this PC. Check your typing location before crossing again.","キーボード入力が中断したため、この PC に操作を戻しました。入力先を確認してからもう一度画面を移動してください。"],
   "windows_hooks": ["无法启动 Windows 输入监听","Could not start Windows input monitoring.","Windows の入力監視を開始できません。"],
+  "keys_expired": ["按键响应超时，已停止这次输入。请松开按键，确认输入位置后再继续。","Keyboard response timed out. Release the keys and check where you’re typing before continuing.","キー入力がタイムアウトしたため、入力を停止しました。キーを離し、入力先を確認してから続けてください。"],
   "windows_loop": ["Windows 消息循环已中断","The Windows message loop was interrupted.","Windows メッセージループが中断されました。"],
   "view_timeout": ["画面邀请已过期","Preview invitation expired.","プレビューの招待の期限が切れました。"],
   "view_declined": ["对方未接受画面邀请","Preview invitation declined.","プレビューの招待が拒否されました。"],

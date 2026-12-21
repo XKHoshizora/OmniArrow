@@ -360,6 +360,9 @@ impl App {
             if s.problem.is_empty() && router.recently_recovered() {
                 s.problem = tr!(input_recovered).into();
             }
+            if s.problem.is_empty() && router.recently_released_keys() {
+                s.problem = tr!(keys_expired).into();
+            }
             if let Some(controller) = &s.controller
                 && let Some(board) = *r.live.received.lock()
             {
@@ -417,8 +420,9 @@ impl App {
                     .context(tr!(save_device_error))?;
             }
             "clear" => {
-                #[cfg(windows)]
                 if let Some(run) = &i.run {
+                    run.live.router.lock().dismiss_key_notice();
+                    #[cfg(windows)]
                     run.live.router.lock().dismiss_recovery();
                 }
                 i.problem.clear();
@@ -742,7 +746,13 @@ impl App {
             if self.previews.confirming.load(Ordering::Acquire) {
                 return receiver.release_held();
             }
-            receiver.apply(e)
+            receiver.apply(e)?;
+            if matches!(e, crate::router::Event::Key(..))
+                && self.measure_link.load(Ordering::Relaxed)
+            {
+                out.key_applied();
+            }
+            Ok(())
         });
         self.previews.disconnect(view);
         result.context(tr!(input_released))

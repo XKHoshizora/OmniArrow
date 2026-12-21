@@ -18,6 +18,11 @@ PLATFORMS = {
 }
 PREVIEW = ("OmniArrow-{}-macos-universal.zip", "OmniArrow-{}-macos-universal-preview.dmg")
 STAGES = re.compile(r"(?:target/(?:qa-\d{3,}(?:/(?:release|verified))?|desktop|live-test(?:/pre-final-dist)?|browser-tests|previous-releases/\d+\.\d+\.\d+(?:-macos-preview)?)|dist)")
+# Discovery is deliberately wider than STAGES. Never promote a name match
+# (even a familiar signing kit or candidate) to an automatic removal.
+STAGING_NAME = re.compile(
+    r"(?:release|candidate|final|incoming|build|unpack(?:ed)?|extract(?:ed)?|stage|staging|"
+    r"pack(?:age)?|notary)\d*(?:[-_.].*)?|.*[-_]candidate\d*|.*signing[-_]kit.*|.*\.app", re.I)
 
 
 def plain(path):
@@ -60,6 +65,98 @@ def classify(name):
         if m := re.fullmatch(re.escape(fmt).replace(r"\{\}", f"({VERSION})"), name):
             return "macos", m[1], True
     return None
+
+
+def inventory(root):
+    """Find staging folders and copies for manual review, including nested kits."""
+    found = set()
+
+    def visit(folder):
+        for path in folder.iterdir():
+            name = path.name.lower()
+            if name in {".omniarrow-cache", ".git", ".fingerprint", "incremental", "deps", "node_modules"}:
+                continue
+            rel = path.relative_to(root).as_posix()
+            if not plain(path) or (path.is_dir() and path.is_mount()):
+                found.add(rel)
+            elif path.is_dir():
+                if STAGING_NAME.fullmatch(name):
+                    found.add(rel)
+                if not name.endswith(".app"):
+                    visit(path)
+            elif (name.endswith((".exe", ".msi", ".lnk", ".dmg", ".deb", ".tar.gz", ".inactive", ".tar"))
+                  or name == "omniarrow" or (name.endswith(".zip") and not name.endswith("-source.zip"))):
+                found.add(rel)
+
+    for path in root.iterdir():
+        if path.name not in ("target", "dist"):
+            if not STAGING_NAME.fullmatch(path.name) or (plain(path) and not path.is_dir()
+                                                         and path.suffix.lower() != ".zip"):
+                continue
+        if path.name not in ("target", "dist") or not plain(path) or path.is_mount():
+            found.add(path.name)
+        if plain(path) and path.is_dir() and not path.is_mount():
+            visit(path)
+    return found
+
+
+def windows_install():
+    """Only Omni Arrow's own registration and named application entry points."""
+    if sys.platform != "win32":
+        return {}
+    import ctypes
+    import winreg
+    output = {"installed": None, "entries": [], "unverified": []}
+    try:
+        key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\OmniArrow"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as k:
+            output["installed"] = "unverified"
+            if winreg.QueryValueEx(k, "ProductId")[0] == "org.omniarrow.desktop":
+                path = Path(winreg.QueryValueEx(k, "InstallLocation")[0]) / "omniarrow.exe"
+                v = winreg.QueryValueEx(k, "DisplayVersion")[0]
+                if (re.fullmatch(VERSION, v) and path.is_absolute() and not path.drive.startswith("\\")
+                        and path.parent.name == "Omni Arrow" and path.resolve(strict=True) == path
+                        and plain(path) and path.is_file()):
+                    output.update(installed=v, sha256=digest(path))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, TypeError):
+        output["installed"] = "unverified"
+    for n, name in [(2, "Programs"), (16, "Desktop"), (23, "Common Programs"), (25, "Public Desktop")]:
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, n, None, 0, buf):
+            output["unverified"].append(name)
+            continue
+        folder = Path(buf.value)
+        try:
+            if not folder.is_absolute() or folder.drive.startswith("\\") or not plain(folder):
+                output["unverified"].append(name)
+                continue
+            for item in folder.iterdir():
+                if re.fullmatch(r"omni[ _-]?arrow.*\.(lnk|exe|appref-ms)", item.name, re.I):
+                    output["entries"].append(f"{name}/{item.name}")
+        except OSError:
+            output["unverified"].append(name)
+    return output
+
+
+def end_of_run(root):
+    """Read-only checkout report. A build's exit code is never acceptance."""
+    dist = root / "dist"
+    try:
+        if not dist.exists() or not plain(dist) or not (dist / "SHA256SUMS.txt").is_file():
+            hashes, versions, review = {}, {}, inventory(root)
+        else:
+            hashes, versions, _, review = audit(root, {})
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        # An in-progress package can legitimately predate its new manifest.
+        # Preserve the build's return code. The explicit release gate still fails.
+        print("Checkout audit: unverified, preserve release files:", exc, file=sys.stderr)
+        return
+    installed = windows_install()
+    print("Checkout audit:", len(hashes), "verified files", versions, "review", len(review),
+          "installed", installed.get("installed"), "entries", len(installed.get("entries", [])),
+          file=sys.stderr, flush=True)
 
 
 def audit(root, accepted):
@@ -146,6 +243,8 @@ def audit(root, accepted):
                     candidates[rel] = sha
                     continue
             review.append(rel)
+    registered = {f"dist/{n}" for n in hashes}
+    review = sorted(set(review) | (inventory(root) - registered - candidates.keys()))
     return hashes, verified, candidates, review
 
 
@@ -191,8 +290,17 @@ def main():
         if p not in PLATFORMS or p in approved or not re.fullmatch(VERSION, v):
             arg.error("invalid or duplicate platform acceptance")
         approved[p] = v
+    installed = windows_install()
+    if installed:
+        print("WINDOWS", installed)
     plan = audit(ROOT, approved)
+    if (opts.apply and "windows" in approved and installed.get("installed")
+            and (installed["installed"] != approved["windows"]
+                 or installed.get("sha256") != plan[0].get("omniarrow.exe"))):
+        arg.error("Preserve rollback packages until the installed Windows release is verified")
     print("CHECKED", len(plan[0]), plan[1])
+    for name in sorted(plan[0]):
+        print("VERIFIED", name, plan[0][name])
     print("PLAN", len(plan[2]), "REVIEW", len(plan[3]))
     for rel in plan[2]:
         print("RECYCLE" if opts.apply else "WOULD RECYCLE", rel)

@@ -8,6 +8,14 @@ pub(super) fn scene() -> String {
     std::env::var("OA_PREVIEW").unwrap_or_default()
 }
 
+// Frame-indexed, synthetic layout for visual regression. No input is sent
+// to the native capture backend or another process.
+pub(super) fn sample_drag(ctx: &Context) -> bool {
+    let scene = scene();
+    let frame = ctx.cumulative_frame_nr().saturating_sub(5);
+    scene.contains("cable-drag") && (!scene.contains("drop") || (8..64).contains(&frame))
+}
+
 impl Window {
     // Artificial light and dark artwork, never derived from the desktop.
     pub(super) fn sample_covers(&mut self, ctx: &Context, s: &Snapshot) {
@@ -60,13 +68,31 @@ impl Window {
         if scene.is_empty() {
             return s;
         }
-        if let Some(image) = ctx.input(|i| {
-            i.events.iter().find_map(|e| match e {
-                Event::Screenshot { image, .. } => Some(image.clone()),
-                _ => None,
-            })
+        let movie = scene.contains("movie");
+        let frame = ctx.cumulative_frame_nr().saturating_sub(5);
+        // The renderer may return a capture several repaints after the
+        // request. Identify each image by its requested frame, including
+        // when two are delivered in the same update.
+        for (index, image) in ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::Screenshot {
+                        user_data, image, ..
+                    } => Some((
+                        *user_data.data.as_ref()?.downcast_ref::<u64>()?,
+                        image.clone(),
+                    )),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
         }) {
-            let path = std::env::var_os("OA_PREVIEW_TO").unwrap();
+            let path = PathBuf::from(std::env::var_os("OA_PREVIEW_TO").unwrap());
+            let path = if movie {
+                path.join(format!("frame-{index:03}.png"))
+            } else {
+                path
+            };
             image::save_buffer(
                 path,
                 image.as_raw(),
@@ -75,13 +101,18 @@ impl Window {
                 image::ColorType::Rgba8,
             )
             .unwrap();
-            self.quit(ctx);
-        } else if ctx.cumulative_frame_nr() == 5 {
-            ctx.send_viewport_cmd(ViewportCommand::Screenshot(Default::default()));
+            if !movie || index == 95 {
+                self.quit(ctx);
+            }
+        }
+        if ctx.cumulative_frame_nr() == 5 || (movie && (1..96).contains(&frame)) {
+            ctx.send_viewport_cmd(ViewportCommand::Screenshot(UserData::new(frame)));
         }
         self.prefs.dark = scene.contains("dark");
         skin(ctx, self.prefs.dark);
-        ctx.style_mut(|style| style.animation_time = 0.);
+        if !movie || scene.contains("reduced") {
+            ctx.style_mut(|style| style.animation_time = 0.);
+        }
         ctx.request_repaint();
         s.local.name = "Studio PC".into();
         s.local.w = 3440;
@@ -134,6 +165,37 @@ impl Window {
             }
         }
         s.positions = crate::layout::aligned(&s.devices);
+        if scene.contains("cable") && s.devices.len() == 2 {
+            use crate::layout::Position;
+            s.devices[0].side = "left".into();
+            s.devices[1].side = "down".into();
+            let t = (frame as f32 / 95.).min(1.);
+            let offset = if scene.contains("fork") {
+                -530
+            } else if movie && scene.contains("drop") {
+                // Before press, across the junction, then the committed
+                // position after release with enough time to settle.
+                let u = (frame.saturating_sub(9) as f32 / 48.).min(1.);
+                (-70. - 460. * u * u * (3. - 2. * u)).round() as i32
+            } else if movie && sample_drag(ctx) && !scene.contains("fixed") {
+                (-70. - 490. * (std::f32::consts::PI * t).sin().powi(2)).round() as i32
+            } else {
+                -70
+            };
+            s.positions.insert(
+                "demo0".into(),
+                Position {
+                    x: if scene.contains("long") { -2110 } else { -1200 },
+                    y: 0,
+                },
+            );
+            s.positions
+                .insert("demo1".into(), Position { x: offset, y: 1510 });
+            if movie && !scene.contains("drag") && (31..67).contains(&frame) {
+                s.focus.mouse = "demo0".into();
+                s.focus.keyboard = "demo0".into();
+            }
+        }
         if scene.contains("branches") && s.devices.len() >= 2 {
             for (index, y) in [-660, 660].into_iter().enumerate() {
                 let id = &s.devices[index].id;

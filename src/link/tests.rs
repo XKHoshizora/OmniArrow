@@ -1,7 +1,7 @@
 use super::*;
 use std::net::TcpListener;
 
-fn sockets() -> (Arc<TcpStream>, Arc<TcpStream>) {
+pub(super) fn sockets() -> (Arc<TcpStream>, Arc<TcpStream>) {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
     let server = listener.accept().unwrap().0;
@@ -267,4 +267,74 @@ fn handshake_latency() {
         "LAN/3 {KEY_EXCHANGE} ML-DSA-65, 100 handshakes, p50 {} us, p95 {} us",
         us[49], us[94]
     );
+}
+
+#[test]
+fn key_lease_expires_without_any_traffic_and_discards_in_flight_keys_until_ready() {
+    let (mut source, mut receiver) = connect(&identity().unwrap(), &identity().unwrap());
+    source.key_guard = true;
+    receiver.key_guard = true;
+    let q = Outbox::default();
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::scope(|scope| {
+        let job = scope.spawn(|| {
+            receiver.run(&q, None, None, |e| {
+                tx.send(e)?;
+                Ok(())
+            })
+        });
+        let key = Event::Key(30, true);
+        source.send(&key).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), key);
+        // A total blackout: no pointer activity and no incidental frame to
+        // wake a blocked read. Release must precede the socket idle timeout.
+        assert_eq!(
+            rx.recv_timeout(Duration::from_millis(1150)).unwrap(),
+            Event::ReleaseKeys
+        );
+        let mut response = [0; MAX];
+        let n = source.read_payload(&mut response).unwrap();
+        assert_eq!(&response[..n], &[7]);
+        for event in [
+            key,
+            Event::Key(30, false),
+            Event::Key(31, true),
+            Event::Key(31, false),
+        ] {
+            source.send(&event).unwrap();
+        }
+        source.send_key_signal(KeySignal::Pulse).unwrap();
+        source.send(&Event::Move(6, 7)).unwrap();
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(2)).unwrap(),
+            Event::Move(6, 7)
+        );
+        source.send_key_signal(KeySignal::Ready).unwrap();
+        for e in [key, Event::Key(30, false)] {
+            source.send(&e).unwrap();
+            assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), e);
+        }
+        source.send_raw(&[GOODBYE]).unwrap();
+        assert_eq!(job.join().unwrap().unwrap(), SessionEnd::Disconnect);
+        assert!(rx.try_recv().is_err());
+    });
+}
+
+#[test]
+fn guard_controls_require_negotiation_direction_and_a_pending_recovery() {
+    let (mut host, mut client) = connect(&identity().unwrap(), &identity().unwrap());
+    let q = Outbox::default();
+    let mut lease = key_guard::Lease::default();
+    for side in [&host, &client] {
+        for b in [6, 7, 8] {
+            assert!(lease.control(side, &q, b).is_err());
+        }
+    }
+    host.key_guard = true;
+    client.key_guard = true;
+    assert!(lease.control(&host, &q, 6).is_err());
+    assert!(lease.control(&host, &q, 8).is_err());
+    assert!(lease.control(&client, &q, 7).is_err());
+    assert!(lease.control(&client, &q, 8).is_err());
+    assert_eq!(q.pending_input(), 0);
 }

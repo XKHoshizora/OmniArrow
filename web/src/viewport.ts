@@ -64,11 +64,17 @@ export function geometry(area: Area, positions: Plan['positions'], manual?: View
     const side = reverse ? opposite[link.side] : link.side
     const tile = card(map[id], id === 'local')
     const [a, b] = reverse ? link.end : link.start
-    const fraction = (a + b) / 20000 - 0.5
     const { x, y } = vector[side]
+    // At very low zoom a fixed five-pixel offset would reverse the path.
+    const gap = Math.min(5, (x ? step.x : step.y) * 0.04)
+    const edge = (fraction: number) => ({
+      x: tile.left + tile.width * (x ? x * 0.5 : fraction - 0.5) + x * gap,
+      y: tile.top + tile.height * (y ? y * 0.5 : fraction - 0.5) + y * gap,
+    })
     return {
-      x: tile.left + tile.width * (x ? x * 0.5 : fraction),
-      y: tile.top + tile.height * (y ? y * 0.5 : fraction),
+      ...edge((a + b) / 20000),
+      start: edge(a / 10000),
+      end: edge(b / 10000),
     }
   }
   return {
