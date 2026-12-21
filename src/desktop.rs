@@ -521,10 +521,11 @@ impl Window {
         }
         self.sync_panel(s);
         self.first_connection_hint(ctx, s);
-        self.refresh_views(ctx);
-        // Run the session and consent logic above even when there is no
-        // drawable surface. Never commit a drop from a minimized window.
-        if ctx.input(|i| i.viewport().minimized == Some(true)) {
+        // Dialogs overlay the board. Only the window's visibility controls
+        // preview demand, including when a dialog has keyboard focus.
+        let visible = !self.background.get() && ctx.input(|i| i.viewport().minimized != Some(true));
+        self.refresh_views(ctx, visible);
+        if !visible {
             self.cancel_canvas_gesture();
             return;
         }

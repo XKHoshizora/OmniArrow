@@ -10,23 +10,23 @@ Move your pointer across the edge of a screen to use a second computer. You can 
 
 This illustration uses the native app and sample devices. Sharing and previews are off by default.
 
-**In 0.9.3** · [Fix for freezes on minimize](verification-0.9.3.zh-CN.md) · [Manage previews](#optional-wallpaper-and-live-preview) · [Compare the three link styles](#read-the-lines-between-screens)
+**In 0.9.4** · [Keep previews visible behind dialogs](#optional-wallpaper-and-live-preview) · [Preview tests in Chinese](verification-0.9.4.zh-CN.md) · [Compare the three link styles](#read-the-lines-between-screens)
 
 Blue links mark active routes. A bright dot moves in the direction of a focus change. A dashed line marks an empty slot or a paused or offline neighbour. [See the animation](board-demo.gif).
 
-## Download 0.9.3
+## Download 0.9.4
 
 **Update all computers together.** Versions 0.5 and earlier cannot connect to 0.9. If you are moving from [0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0), quit the old app before replacing it. Your name, layout, keyboard policy and original identity are retained. Compare the three groups one more time when you reconnect to enroll the new signing keys.
 
 | Platform | Install |
 | --- | --- |
-| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
-| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-macos-universal-notarized.zip) with the signed app is also available. |
-| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-x64.tar.gz) |
-| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-arm64.tar.gz) |
-| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/omniarrow_0.9.3_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/OmniArrow-0.9.3-linux-armv7hf.tar.gz) |
+| Windows x64 | [Install for this user](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-windows-x64-setup.exe) or extract the [portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-windows-x64.zip) and open `omniarrow.exe`. Neither download is Authenticode-signed. Check the source and hash. |
+| macOS 12 or later, Apple silicon or Intel | Open the [notarized DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-macos-universal-notarized.dmg) and drag the Omni Arrow icon on the left onto the folder on the right. Once copying finishes, open Omni Arrow from **Applications**. A [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-macos-universal-notarized.zip) with the signed app is also available. |
+| Linux x86-64 | [Debian / Ubuntu amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/omniarrow_0.9.4_amd64.deb) · [x64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-linux-x64.tar.gz) |
+| Linux 64-bit ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/omniarrow_0.9.4_arm64.deb) · [ARM64 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-linux-arm64.tar.gz) |
+| Linux 32-bit ARMv7 or newer, hard float | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/omniarrow_0.9.4_armhf.deb) · [ARMv7 archive](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-linux-armv7hf.tar.gz) |
 
-Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.3/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.3). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
+Compare the SHA-256 hash with [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/SHA256SUMS.txt) on the [release page](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.4). Use `Get-FileHash .\filename.zip` on Windows, `shasum -a 256 filename.dmg` on macOS or `sha256sum filename.deb` on Linux. Substitute the actual filename. Stop if the values differ.
 
 **Windows setup** shows the full installation path. Use **Change** to choose a parent folder on a writable local drive. Setup adds an Omni Arrow subfolder and a Start menu shortcut. A desktop shortcut and launching at sign-in are optional. Run setup again to repair the app or change these choices. Updates keep the selected location. To move it, uninstall in Windows Settings, then install in the new location.
 
@@ -40,7 +40,7 @@ Use `dpkg --print-architecture` on Debian-based systems. Choose the package for 
 
 ## Updating in the app
 
-If you use 0.6.1 or earlier, quit Omni Arrow and install 0.9.3 manually once. Existing 0.6, 0.7 and 0.8 pairings and screen positions carry over. Keep the same profile on the same computer.
+If you use 0.6.1 or earlier, quit Omni Arrow and install 0.9.4 manually once. Existing 0.6, 0.7 and 0.8 pairings and screen positions carry over. Keep the same profile on the same computer.
 
 1. Open **Settings → Updates**. A spinning ring shows a check is in progress. New profiles check GitHub once every 24 hours while the window is open. Upgrades keep your saved preference. Turn off **Check automatically each day** to check manually with **Check for updates**.
 2. Confirm the download. Omni Arrow checks the publisher’s signature and verifies the file for your platform.
@@ -124,7 +124,9 @@ Choose **Previews** to change your own card. For another computer, click its scr
 
 **Several previews.** Click the device count in the banner to manage each device. **Stop all sending** turns off outgoing previews and automatic sharing for those devices. View-only sessions and input remain connected.
 
-**Remember a preview.** By default each new link asks again. After a successful two-way exchange, you can reuse the last choice. To skip the prompt, both people must opt in on their own computer for the same device and picture type. The app rechecks both identities on each connection. One-way requests cannot enable this. Choose **End sharing** on that device, revoke it in **Settings → Devices** or use **Stop sending previews** in the tray to withdraw your permission. An approved sender can keep sending while its window is hidden. A hidden viewer stops requesting images.
+**Remember a preview.** By default each new link asks again. After a successful two-way exchange, you can reuse the last choice. To skip the prompt, both people must opt in on their own computer for the same device and picture type. The app rechecks both identities on each connection. One-way requests cannot enable this. Choose **End sharing** on that device, revoke it in **Settings → Devices** or use **Stop sending previews** in the tray to withdraw your permission.
+
+**While the canvas is visible.** Settings, the close dialog and switching to another app leave approved previews running. Minimize Omni Arrow or send it to the background to pause incoming previews. Restoring the window requests fresh images. Approved outgoing previews may continue while the window is hidden.
 
 ## Connection and trust
 

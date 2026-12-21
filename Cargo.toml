@@ -1,6 +1,6 @@
 [package]
 name = "omniarrow"
-version = "0.9.3"
+version = "0.9.4"
 edition = "2024"
 license = "MIT"
 description = "Share a keyboard and mouse across LAN desktops, together or independently."
@@ -30,6 +30,9 @@ ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
 zeroize = "1.9"
 ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider","rustls-webpki-roots"] }
 semver = "1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["time"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 tar = { version = "0.4", default-features = false }

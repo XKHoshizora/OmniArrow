@@ -9,7 +9,7 @@ use std::{
         Arc, Weak,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::{Duration, SystemTime},
+    time::Duration,
 };
 
 #[cfg(any(target_os = "macos", test))]
@@ -239,21 +239,40 @@ struct State {
     grant: Mode,
     requested: Mode,
     offered: Mode,
-    last_request: Option<SystemTime>,
-    last_heartbeat: Option<SystemTime>,
-    last_frame: Option<SystemTime>,
+    last_request: Option<Duration>,
+    last_heartbeat: Option<Duration>,
+    last_frame: Option<Duration>,
     received: Option<Arc<Frame>>,
     assembly: Vec<u8>,
     issue: u8,
     local_issue: u8,
     generation: u64,
     worker: u64,
-    sent: Option<SystemTime>,
-    checked: Option<SystemTime>,
+    sent: Option<Duration>,
+    checked: Option<Duration>,
 }
 
-fn recent(t: Option<SystemTime>, max: Duration) -> bool {
-    t.and_then(|t| t.elapsed().ok())
+// Use one clock for the viewer, the capture worker and the sender. Wall-clock
+// corrections must not expire a live view, but sleep must expire stale frames.
+#[cfg(unix)]
+fn uptime() -> Duration {
+    use rustix::time::{ClockId, clock_gettime};
+    #[cfg(target_os = "linux")]
+    let clock = ClockId::Boottime;
+    // On macOS CLOCK_MONOTONIC includes sleep, unlike CLOCK_UPTIME_RAW.
+    #[cfg(not(target_os = "linux"))]
+    let clock = ClockId::Monotonic;
+    let t = clock_gettime(clock);
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+#[cfg(windows)]
+fn uptime() -> Duration {
+    use windows_sys::Win32::System::SystemInformation::GetTickCount64;
+    // SAFETY: GetTickCount64 takes no arguments and has no preconditions.
+    Duration::from_millis(unsafe { GetTickCount64() })
+}
+fn recent(t: Option<Duration>, max: Duration) -> bool {
+    t.and_then(|t| uptime().checked_sub(t))
         .is_some_and(|age| age < max)
 }
 impl State {
@@ -505,7 +524,7 @@ impl Peer {
                 }
                 s.requested = s.demand;
                 s.offered = s.grant;
-                s.last_heartbeat = Some(SystemTime::now());
+                s.last_heartbeat = Some(uptime());
                 s.last_request = s.last_heartbeat;
             } else if matches!(kind, PAUSE | UNAVAILABLE) {
                 s.clear();
@@ -514,7 +533,7 @@ impl Peer {
                 if let Some(frame) = frame {
                     s.received = Some(Arc::new(Frame(frame.0.clone())));
                 }
-                s.last_frame = Some(SystemTime::now());
+                s.last_frame = Some(uptime());
                 s.issue = ACK;
             }
             return;
@@ -536,7 +555,7 @@ impl Peer {
         } else {
             q.push_back(header.to_vec());
         }
-        s.last_heartbeat = Some(SystemTime::now());
+        s.last_heartbeat = Some(uptime());
         out.pictures(q, matches!(kind, ACK | UNCHANGED) && s.wanted());
     }
     pub fn receive(&self, data: &[u8]) -> Result<()> {
@@ -563,15 +582,28 @@ impl Peer {
                 self.queue(&mut s, ACK, None);
             }
         }
-        s.last_request = Some(SystemTime::now());
+        s.last_request = Some(uptime());
         if s.demand == Mode::Static || s.demand != s.offered {
             return Ok(());
         }
         if kind == ACK {
             return Ok(());
         }
-        if kind == UNCHANGED && s.demand == Mode::Wallpaper && s.received.is_some() {
-            s.last_frame = Some(SystemTime::now());
+        if kind == UNCHANGED && s.demand == Mode::Wallpaper {
+            if s.received.is_some() {
+                s.last_frame = Some(uptime());
+            } else if s.issue != UNCHANGED
+                && let Some(out) = self.out.upgrade()
+            {
+                // A fast hide/show can coalesce the viewer's pause with its
+                // resume. With no still to renew, send an ordered reset before
+                // the current demand. Do this once per miss, even if more
+                // unchanged notices are already in flight.
+                s.issue = UNCHANGED;
+                s.assembly.clear();
+                out.view_command(vec![0, Mode::Static as u8, s.grant as u8, ACK]);
+                self.queue(&mut s, ACK, None);
+            }
             return Ok(());
         }
         if kind == PAUSE || kind == UNAVAILABLE {
@@ -597,7 +629,7 @@ impl Peer {
             }
             s.rx += 1;
             s.received = Some(Arc::new(Frame(std::mem::take(&mut s.assembly))));
-            s.last_frame = Some(SystemTime::now());
+            s.last_frame = Some(uptime());
             s.issue = ACK;
         }
         Ok(())
@@ -711,7 +743,7 @@ impl Peer {
             if recent(s.checked, SECOND) {
                 return true;
             }
-            s.checked = Some(SystemTime::now());
+            s.checked = Some(uptime());
             (
                 s.grant,
                 s.generation,
@@ -751,7 +783,7 @@ impl Peer {
         } else {
             if frame.is_some() {
                 s.capture_ms = start.elapsed().as_millis() as u64;
-                s.sent = Some(SystemTime::now())
+                s.sent = Some(uptime())
             }
             self.queue(&mut s, status, frame.as_ref());
             if let Some(frame) = frame

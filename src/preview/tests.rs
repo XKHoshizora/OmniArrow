@@ -219,7 +219,7 @@ fn revoke_or_sleep_during_capture_drops_image() {
     );
     assert_eq!(pic(&out), [0, 0, 0, 0]);
     p.allow(Mode::Live);
-    p.state.lock().last_request = Some(SystemTime::now() - LEASE);
+    p.state.lock().last_request = uptime().checked_sub(LEASE);
     let worker = p.state.lock().worker;
     p.step(worker, || true, |_| panic!("expired interest"));
     assert!(!p.state.lock().wanted());
@@ -253,6 +253,48 @@ fn wallpaper_reuses_still_without_recapture() {
     let worker = p.state.lock().worker;
     p.step(worker, || true, |_| panic!("unexpected refresh"));
     assert_eq!(pic(&out)[3], UNCHANGED);
+}
+
+#[test]
+fn missing_still_after_fast_restore_requests_fresh_pixels() {
+    let (viewer, request) = peer();
+    let (sender, delivery) = peer();
+    viewer.select(Mode::Wallpaper);
+    sender.receive(&pic(&request)).unwrap();
+    sender.allow(Mode::Wallpaper);
+    let receive_still = || {
+        for _ in 0..BYTES.div_ceil(CHUNK) {
+            viewer.receive(&pic(&delivery)).unwrap();
+        }
+        viewer.visible(true).unwrap()
+    };
+    tick(&sender);
+    let first = receive_still();
+    // The writer gets no turn between minimizing and restoring.
+    assert!(viewer.visible(false).is_none());
+    assert!(viewer.visible(true).is_none());
+    sender.receive(&pic(&request)).unwrap();
+    sender.state.lock().checked = None;
+    tick(&sender);
+    let unchanged = pic(&delivery);
+    assert_eq!(unchanged[3], UNCHANGED);
+    viewer.receive(&unchanged).unwrap();
+    viewer.receive(&unchanged).unwrap();
+    assert!(viewer.visible(true).is_none());
+    for expected in [Mode::Static, Mode::Wallpaper] {
+        sender.receive(&pic(&request)).unwrap();
+        assert_eq!(sender.info().requested, expected);
+    }
+    sender.sample_color([0, 255, 0]);
+    let second = receive_still();
+    assert!(first.0 != second.0);
+    assert_eq!(viewer.info().grant, Mode::Static);
+    // A real lease expiry must still forget the picture.
+    viewer.state.lock().last_frame = uptime().checked_sub(LEASE);
+    assert!(viewer.visible(true).is_none());
+    viewer.visible(false);
+    viewer.receive(&unchanged).unwrap();
+    assert_eq!(pic(&request), [0, 0, 0, ACK]);
 }
 
 #[test]

@@ -12,26 +12,10 @@ impl Window {
         }
         self.pictures.clear();
     }
-    pub(super) fn refresh_views(&mut self, ctx: &Context) {
-        let hidden = self.background.get() || ctx.input(|i| i.viewport().minimized == Some(true));
-        if self.panel.confirmation() && hidden {
+    pub(super) fn refresh_views(&mut self, ctx: &Context, visible: bool) {
+        if !visible && self.panel.confirmation() {
             self.dismiss()
         }
-        #[cfg(target_os = "macos")]
-        let managing = matches!(self.panel, Panel::Permission(..));
-        #[cfg(not(target_os = "macos"))]
-        let managing = false;
-        let show = !hidden
-            && (managing
-                || matches!(
-                    self.panel,
-                    Panel::Main
-                        | Panel::Views
-                        | Panel::Sharing
-                        | Panel::Peer(_)
-                        | Panel::Device(_)
-                        | Panel::Target(_)
-                ));
         let peers = self.app.previews.all();
         self.requested_views.retain(|session, (expected, auto)| {
             let Some(peer) = peers.iter().find(|peer| peer.session == *session) else {
@@ -50,7 +34,7 @@ impl Window {
         });
         self.pictures
             .retain(|id, _| peers.iter().any(|p| p.device.id == *id));
-        let mirror = show
+        let mirror = visible
             .then(|| peers.iter().filter_map(|p| p.mirror()).next())
             .flatten();
         for peer in peers {
@@ -65,13 +49,13 @@ impl Window {
                 && mirror.as_ref().is_some_and(|(_, mode)| {
                     *mode == info.selected || info.selected == Mode::Static
                 });
-            let own = peer.visible(show && !reuse);
+            let own = peer.visible(visible && !reuse);
             let picture = if reuse {
                 mirror.clone()
             } else {
                 own.map(|frame| (frame, info.selected))
             };
-            if show && info.selected != Mode::Static {
+            if visible && info.selected != Mode::Static {
                 ctx.request_repaint_after(Duration::from_millis(300));
             }
             let Some((frame, mode)) = picture else {

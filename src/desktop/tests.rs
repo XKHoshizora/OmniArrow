@@ -14,6 +14,16 @@ fn fixture() -> (TempDir, Context, Window) {
     (dir, ctx, win)
 }
 
+// Release the shared loopback port before SERIAL unlocks, even on assertion failure.
+struct StopPair([Arc<App>; 2]);
+impl Drop for StopPair {
+    fn drop(&mut self) {
+        for app in &self.0 {
+            app.stop();
+        }
+    }
+}
+
 #[test]
 fn daily_checks_default_on_and_preserve_an_existing_choice() {
     let dir = tempfile::tempdir().unwrap();
@@ -132,6 +142,7 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     let (guest, input) = make(dir.path(), "Guest", "macOS", 1440, 900);
     let gc = Context::default();
     let mut guest = Window::new(guest, dir.path().join("window-v1.json"), &gc);
+    let _stop = StopPair([guest.app.clone(), host.app.clone()]);
     let id = pair(&host.app, &guest.app, "right");
     let remote = |w: &Window| w.app.previews.all().into_iter().find(|p| p.session != 0);
     wait_for(|| remote(&host).is_some() && remote(&guest).is_some());
@@ -238,6 +249,30 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
         assert_eq!(host.panel, Panel::Peer(a.session));
         assert_eq!(a.info().exchange, active);
         host.dismiss();
+
+        // The close question still overlays a visible board. Verify both cards,
+        // and that live frames actually advance rather than freezing a texture.
+        host.close_request(&hc);
+        frame(&mut host, &hc, vec![]);
+        assert!(matches(&host, LOCAL, mode, from_host));
+        assert!(matches(&host, &id, mode, from_guest));
+        if mode == Mode::Live {
+            let next = [0, 255, 255];
+            wait_for(|| {
+                frame(&mut host, &hc, vec![]);
+                frame(&mut guest, &gc, vec![]);
+                a.sample_color(from_host);
+                b.sample_color(next);
+                matches(&host, &id, mode, next)
+            });
+            let counts = a.counts();
+            assert_eq!(counts["drawn"], counts["rx"]);
+        }
+        assert_eq!(host.panel, Panel::Close);
+        assert_eq!(b.info().requested, mode);
+        click_label(&mut host, &hc, tr!(cancel));
+        assert_eq!(host.panel, Panel::Main);
+        assert_eq!(a.info().exchange, active);
     }
     click_label(&mut guest, &gc, "结束互看");
     wait_for(|| a.info().exchange == Exchange::Idle);
@@ -271,6 +306,87 @@ fn paired_windows_show_the_right_picture_and_stop_independently_of_input() {
     host.app.stop();
     wait_for(|| guest.app.snapshot().host_paused);
     guest.app.stop();
+}
+
+#[test]
+fn visible_dialogs_keep_the_preview_until_the_window_is_hidden() {
+    let (_dir, ctx, mut w) = fixture();
+    let me = w.app.previews.all().pop().unwrap();
+    me.select(Mode::Wallpaper);
+    me.allow(Mode::Wallpaper);
+    me.sample_color([0, 255, 0]);
+    frame(&mut w, &ctx, vec![]);
+    let original = w.pictures[LOCAL].1.id();
+    let check = |w: &Window| {
+        assert_eq!(me.info().requested, Mode::Wallpaper, "{:?}", w.panel);
+        assert_eq!(w.pictures[LOCAL].1.id(), original);
+        assert!(!w.app.previews.sharing());
+    };
+    for panel in [
+        Panel::Welcome,
+        Panel::Guide,
+        Panel::Add,
+        Panel::Host,
+        Panel::Join,
+        Panel::Views,
+        Panel::ForgetHost("192.0.2.1".into()),
+    ] {
+        w.panel = panel;
+        frame(&mut w, &ctx, vec![]);
+        check(&w);
+    }
+    w.begin_confirmation(Panel::Grant(0, Mode::Live));
+    frame(&mut w, &ctx, vec![]);
+    check(&w);
+    assert_eq!(me.info().grant, Mode::Wallpaper);
+    w.dismiss();
+    w.navigate(Panel::Settings, &w.app.snapshot());
+    for (tab, page) in [
+        (tr!(configure), SettingsPage::General),
+        (tr!(device_prefs), SettingsPage::Devices),
+        (tr!(network_tab), SettingsPage::Network),
+        (tr!(updates), SettingsPage::Updates),
+    ] {
+        click_label(&mut w, &ctx, tab);
+        assert_eq!(w.settings_page, page);
+        check(&w);
+    }
+    w.close_request(&ctx);
+    frame(&mut w, &ctx, vec![]);
+    check(&w);
+    click_label(&mut w, &ctx, tr!(cancel));
+    assert_eq!(w.panel, Panel::Settings);
+    check(&w);
+
+    let mut minimized = RawInput::default();
+    minimized
+        .viewports
+        .get_mut(&ViewportId::ROOT)
+        .unwrap()
+        .minimized = Some(true);
+    let _ = ctx.run(minimized, |ctx| w.draw(ctx, &w.app.snapshot()));
+    assert_eq!(me.info().requested, Mode::Static);
+    assert!(w.pictures.is_empty());
+    frame(&mut w, &ctx, vec![]);
+    assert_eq!(me.info().requested, Mode::Wallpaper);
+    assert!(w.pictures.is_empty());
+    me.sample_color([255, 0, 0]);
+    frame(&mut w, &ctx, vec![]);
+    assert_ne!(w.pictures[LOCAL].1.id(), original);
+    w.tray_available = true;
+    w.close_request(&ctx);
+    click_label(&mut w, &ctx, tr!(background));
+    assert!(w.background.get() && w.pictures.is_empty());
+    assert_eq!(me.info().requested, Mode::Static);
+    assert_eq!(me.info().selected, Mode::Wallpaper);
+    let (tx, rx) = mpsc::channel();
+    w.events = rx;
+    tx.send(shell::Event::Show).unwrap();
+    w.tick(&ctx);
+    frame(&mut w, &ctx, vec![]);
+    assert_eq!(w.panel, Panel::Settings);
+    assert_eq!(me.info().requested, Mode::Wallpaper);
+    assert!(w.pictures.is_empty());
 }
 
 #[test]
@@ -1010,6 +1126,7 @@ fn background_preserves_a_paired_session_across_reopen() {
     let _guard = SERIAL.lock();
     let (_host_dir, hc, mut h) = fixture();
     let (_peer_dir, pc, mut peer) = fixture();
+    let _stop = StopPair([peer.app.clone(), h.app.clone()]);
     h.tray_available = true;
     let (tx, rx) = mpsc::channel();
     h.events = rx;
@@ -1115,6 +1232,7 @@ fn hidden_receiver_delivers_motion_click_and_keys_in_all_modes() {
     let (app, events) = make(peer_dir.path(), "Receiver", "macOS", 1280, 720);
     let ctx = Context::default();
     let mut peer = Window::new(app, peer_dir.path().join("window-v1.json"), &ctx);
+    let _stop = StopPair([peer.app.clone(), host.app.clone()]);
     peer.tray_available = true;
     let id = pair(&host.app, &peer.app, "right");
     peer.close_request(&ctx);
