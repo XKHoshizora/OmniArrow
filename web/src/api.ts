@@ -14,6 +14,8 @@ export type Device = {
   online: boolean
 }
 export type Mode = 'smart' | 'click' | 'always'
+export type LinkEffect = 'breathe' | 'static' | 'traffic'
+export type Traffic = { input: boolean; sent: boolean; received: boolean }
 export type Point = { x: number; y: number }
 export type Cable = {
   a: string
@@ -31,6 +33,8 @@ export type Status = Plan & {
   receiver_paused: boolean
   locale: Locale
   language: Language
+  link_effect: LinkEffect
+  traffic?: Record<string, Traffic>
   mode: Mode
   local: Device
   devices: Device[]
@@ -57,6 +61,7 @@ export type Command = {
   retry?: boolean
   position?: Point
   language?: Language
+  link_effect?: LinkEffect
   mode?: Mode
   addr?: string
   name?: string

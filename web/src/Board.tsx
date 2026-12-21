@@ -1,9 +1,20 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown, Keyboard, Laptop, Monitor, Mouse, Pin, PinOff } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronUp,
+  ChevronsDown,
+  ChevronsUp,
+  Keyboard,
+  Laptop,
+  Monitor,
+  Mouse,
+  Pin,
+  PinOff,
+} from 'lucide-react'
 import { t } from './i18n'
 import { type Device, type Props, type Side, type Status } from './api'
 import { unit, vector } from './viewport'
-import { Wire } from './Wire'
+import { Wire, directions } from './Wire'
 
 export function ReceiverBoard({ s }: { s: Status }) {
   const offset = s.receiver_offset
@@ -77,10 +88,32 @@ export function ReceiverBoard({ s }: { s: Status }) {
 export function Display({ d, s }: { d: Device; s: Status }) {
   const local = d.id === 'local'
   const Icon = d.os === 'macOS' ? Laptop : Monitor
+  const transfer = s.traffic?.[d.id]
+  const direct =
+    transfer &&
+    (s.role === 'receiver'
+      ? s.receiver_offset && !s.receiver_paused
+      : !s.paused?.includes(d.id) &&
+        s.links.some(({ a, b }) => (a === 'local' && b === d.id) || (b === 'local' && a === d.id)))
   return (
     <>
       <span className="tile-head">
         <Icon className="display-icon" aria-hidden />
+        {transfer && !direct && (
+          <span className="transfer-port" aria-hidden>
+            {directions(transfer, s.role === 'host', true).map(({ key, forward }) => {
+              const Arrow =
+                key === 'input'
+                  ? forward
+                    ? ChevronDown
+                    : ChevronUp
+                  : forward
+                    ? ChevronsDown
+                    : ChevronsUp
+              return <Arrow key={key} className={key === 'input' ? 'input' : 'pictures'} />
+            })}
+          </span>
+        )}
         {local ? (
           <span className="self">{t('local')}</span>
         ) : (

@@ -2,6 +2,7 @@
 
 #[macro_use]
 mod i18n;
+mod activity;
 mod app;
 mod config;
 mod connect_code;

@@ -141,6 +141,12 @@ test('quick start switches languages, fits narrow windows and survives reload', 
   await expect(host).toHaveURL(desktops.origin + '/')
   await shot(host, 'idle')
   await host.locator('.screen.local').click()
+  const effects = dialog.getByRole('group', { name: '连线动效' })
+  await expect(button(effects, '呼吸')).toHaveAttribute('aria-pressed', 'true')
+  for (const label of ['静态', '传输方向', '呼吸']) {
+    await button(effects, label).click()
+    await expect(button(effects, label)).toHaveAttribute('aria-pressed', 'true')
+  }
   await button(host, '网络与信任').click()
   await expect(dialog).not.toContainText(/ML-KEM|X25519|ML-DSA|Noise XX/)
   await host.setViewportSize({ width: 390, height: 480 })
@@ -254,6 +260,76 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await mac.emulateMedia({ reducedMotion: 'reduce' })
   await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS('animation-name', 'none')
   await mac.emulateMedia({ reducedMotion: 'no-preference' })
+  await button(mac, '设置').click()
+  await button(mac, '静态').click()
+  await expect(button(mac, '静态')).toHaveAttribute('aria-pressed', 'true')
+  await mac.keyboard.press('Escape')
+  await expect(mac.locator('.receiver-board .wire.static .crest')).toHaveCSS(
+    'animation-name',
+    'none',
+  )
+  await button(mac, '设置').click()
+  await button(mac, '传输方向').click()
+  await expect(button(mac, '传输方向')).toHaveAttribute('aria-pressed', 'true')
+  await mac.keyboard.press('Escape')
+  await expect(mac.locator('.receiver-board .wire.traffic .live')).toHaveCount(1)
+  await expect(mac.locator('.receiver-board .wire :is(.crest,.transfer)')).toHaveCount(0)
+  // Only the UI fixture gets synthetic activity. The Rust loopback tests
+  // cover the live event source with inert input and thumbnail backends.
+  const stream = async (route) => {
+    const response = await route.fetch()
+    const state = await response.json()
+    state.traffic = { [state.controller.id]: { input: true, sent: true, received: true } }
+    await route.fulfill({ response, json: state })
+  }
+  await mac.route('**/api/state', stream)
+  try {
+    for (const [type, forward] of [
+      ['input', true],
+      ['sent', false],
+      ['received', true],
+    ]) {
+      const flow = mac.locator(`.wire [data-flow="${type}"]`)
+      await expect(flow).toHaveAttribute('data-forward', String(forward))
+      const arrow = flow.locator('.transfer').first()
+      await expect(arrow).toHaveCSS('animation-name', 'show-transfer')
+      await expect(arrow).toHaveCSS('animation-direction', forward ? 'normal' : 'reverse')
+      const travel = await arrow.evaluate((element, forward) => {
+        const motion = element.getAnimations()[0]
+        const at = (t) => {
+          motion.currentTime = t * motion.effect.getTiming().duration
+          return element.getBoundingClientRect().x
+        }
+        const ink = () => Number(getComputedStyle(element.querySelector('path')).strokeOpacity)
+        motion.pause()
+        const shift = at(0.75) - at(0.25)
+        const middle = ink()
+        at(forward ? 0.025 : 0.975)
+        const edge = ink()
+        motion.play()
+        return { shift, middle, edge }
+      }, forward)
+      // Mac is left of the host in this fixture.
+      expect(travel.shift * (forward ? -1 : 1)).toBeGreaterThan(3)
+      expect(travel.middle).toBe(1)
+      expect(travel.edge).toBeGreaterThan(0)
+      expect(travel.edge).toBeLessThan(0.3)
+    }
+    await mac.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(mac.locator('.transfer').first()).toHaveCSS('animation-name', 'none')
+    await expect(mac.locator('.transfer').first()).toBeVisible()
+    await mac.emulateMedia({ reducedMotion: 'no-preference' })
+  } finally {
+    await mac.unroute('**/api/state', stream)
+  }
+  await expect(mac.locator('.wire .transfer')).toHaveCount(0)
+  await button(mac, '设置').click()
+  await button(mac, '呼吸').click()
+  await mac.keyboard.press('Escape')
+  await expect(mac.locator('.receiver-board .wire .crest')).toHaveCSS(
+    'animation-name',
+    'route-breathe',
+  )
   await expect(mac.locator('.receiver-board .local [aria-label="鼠标"]')).toBeVisible()
   await expect(mac.locator('.receiver-board [aria-label="键盘"]')).toHaveCount(0)
   await expect(mac.getByText(/键盘已固定/)).toBeVisible()

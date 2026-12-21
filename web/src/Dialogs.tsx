@@ -415,6 +415,20 @@ export function Settings({ s, send, close, guide }: Closeable & { guide: () => v
         {!network && (
           <>
             <LanguagePicker s={s} send={send} />
+            <h3>{t('link_motion')}</h3>
+            <div className="segmented link-options" role="group" aria-label={t('link_motion')}>
+              {(['breathe', 'static', 'traffic'] as const).map((effect) => (
+                <button
+                  type="button"
+                  key={effect}
+                  aria-pressed={effect === s.link_effect}
+                  onClick={() => send({ action: 'linkEffect', link_effect: effect })}
+                >
+                  {t(`link_${effect}`)}
+                </button>
+              ))}
+            </div>
+            <p>{t(`link_${s.link_effect}_hint`)}</p>
             <button
               type="button"
               className="retry-switch"

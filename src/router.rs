@@ -207,6 +207,7 @@ impl Buffer {
 }
 #[derive(Default)]
 pub struct Outbox {
+    pub activity: crate::activity::Activity,
     send_board: bool,
     buffer: Mutex<Buffer>,
     ready: Condvar,

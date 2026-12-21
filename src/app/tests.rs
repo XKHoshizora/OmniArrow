@@ -127,6 +127,30 @@ pub(crate) fn router(a: &App) -> Shared {
 }
 
 #[test]
+fn link_effect_is_local_persists_and_defaults_on_older_configs() {
+    let dir = tempdir().unwrap();
+    let app = window_fixture(dir.path());
+    assert_eq!(app.state()["link_effect"], "breathe");
+    assert!(app.state().get("traffic").is_none());
+    for choice in ["traffic", "static"] {
+        do_it(&app, json!({"action":"linkEffect","link_effect":choice}));
+        assert_eq!(app.state()["link_effect"], choice);
+        assert_eq!(
+            app.snapshot().link_effect,
+            Config::load(&app.path).unwrap().link_effect
+        );
+    }
+    let mut legacy = serde_json::to_value(Config::load(&app.path).unwrap()).unwrap();
+    legacy.as_object_mut().unwrap().remove("link_effect");
+    assert_eq!(
+        serde_json::from_value::<Config>(legacy)
+            .unwrap()
+            .link_effect,
+        LinkEffect::Breathe
+    );
+}
+
+#[test]
 fn host_layout_and_owners_follow_drag_click_pin_and_rejoin() {
     let _guard = SERIAL.lock();
     let dir = tempdir().unwrap();

@@ -47,6 +47,18 @@ const PAUSE: u8 = 3;
 const UNAVAILABLE: u8 = 4;
 const UNCHANGED: u8 = 5;
 
+/// Only count a completed thumbnail after its final chunk has been written.
+/// ACKs, invitations, unchanged wallpaper and diagnostic probes share the
+/// queue, but none of them carry pixels.
+pub(crate) fn frame_tail(bytes: &[u8]) -> bool {
+    let [0, _, _, kind, index, pixels @ ..] = bytes else {
+        return false;
+    };
+    (*kind == Mode::Wallpaper as u8 || *kind == Mode::Live as u8)
+        && usize::from(*index) == (BYTES - 1) / CHUNK
+        && pixels.len() == (BYTES - 1) % CHUNK + 1
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[repr(u8)]
@@ -580,6 +592,9 @@ impl Peer {
         }
         s.assembly.extend_from_slice(&data[5..]);
         if s.assembly.len() == BYTES {
+            if let Some(out) = self.out.upgrade() {
+                out.activity.received_frame();
+            }
             s.rx += 1;
             s.received = Some(Arc::new(Frame(std::mem::take(&mut s.assembly))));
             s.last_frame = Some(SystemTime::now());

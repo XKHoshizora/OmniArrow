@@ -115,6 +115,21 @@ impl Window {
         }
         ctx.request_repaint();
         s.local.name = "Studio PC".into();
+        if scene.contains("static") {
+            s.link_effect = crate::activity::LinkEffect::Static;
+        } else if scene.contains("traffic") {
+            s.link_effect = crate::activity::LinkEffect::Traffic;
+            if scene.contains("traffic-demo") {
+                s.traffic.insert(
+                    "demo0".into(),
+                    crate::activity::Traffic {
+                        input: true,
+                        sent: true,
+                        received: true,
+                    },
+                );
+            }
+        }
         s.local.w = 3440;
         s.local.h = 1440;
         s.local.os = "Windows".into();

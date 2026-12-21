@@ -284,6 +284,7 @@ fn local_visibility_does_not_restart_or_truncate_outgoing_wallpaper() {
 }
 #[test]
 fn encrypted_bidirectional_fixture_input_and_grant_isolation() {
+    use crate::activity::{LinkEffect, Traffic};
     use crate::app::tests::{SERIAL, make, pair, router, wait_for};
     let _guard = SERIAL.lock();
     let dir = tempfile::tempdir().unwrap();
@@ -291,7 +292,18 @@ fn encrypted_bidirectional_fixture_input_and_grant_isolation() {
     let (client, keys) = make(dir.path(), "Guest", "macOS", 1920, 1080);
     host.enable_previews();
     client.enable_previews();
+    let effect = |app: &Arc<crate::app::App>, value| {
+        app.command(crate::app::Command {
+            action: "linkEffect".into(),
+            link_effect: Some(value),
+            ..Default::default()
+        })
+        .unwrap();
+    };
+    effect(&host, LinkEffect::Traffic);
     pair(&host, &client, "right");
+    assert_eq!(client.snapshot().link_effect, LinkEffect::Breathe);
+    effect(&client, LinkEffect::Traffic);
     wait_for(|| host.previews.all().len() == 2 && client.previews.all().len() == 2);
     let a = host
         .previews
@@ -326,9 +338,49 @@ fn encrypted_bidirectional_fixture_input_and_grant_isolation() {
     wait_for(|| client.snapshot().receiver_paused);
     assert!(a.visible(true).is_none() && b.visible(true).is_none());
     let start = Instant::now();
+    assert!(host.snapshot().traffic.is_empty());
+    assert!(client.snapshot().traffic.is_empty());
     tick(&a);
+    let host_activity = || {
+        host.snapshot()
+            .traffic
+            .get(&a.device.id)
+            .copied()
+            .unwrap_or_default()
+    };
+    let client_activity = || {
+        client
+            .snapshot()
+            .traffic
+            .get(&b.device.id)
+            .copied()
+            .unwrap_or_default()
+    };
+    wait_for(|| host_activity().sent && client_activity().received);
+    assert_eq!(
+        host_activity(),
+        Traffic {
+            sent: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        client_activity(),
+        Traffic {
+            received: true,
+            ..Default::default()
+        }
+    );
     tick(&b);
     wait_for(|| a.visible(true).is_some() && b.visible(true).is_some());
+    wait_for(|| host_activity().received && client_activity().sent);
+    let both = Traffic {
+        input: false,
+        sent: true,
+        received: true,
+    };
+    assert_eq!(host_activity(), both);
+    assert_eq!(client_activity(), both);
     eprintln!("Two encrypted test thumbnails {:?}", start.elapsed());
     assert!(client.snapshot().receiver_paused);
     assert_eq!(a.info().grant, Mode::Wallpaper);
@@ -355,8 +407,14 @@ fn encrypted_bidirectional_fixture_input_and_grant_isolation() {
     r.lock().input(Event::Key(31, false));
     wait_for(|| keys.lock().contains(&Event::Key(31, false)));
     assert!(!keys.lock().contains(&Event::Key(30, true)));
+    wait_for(|| host_activity().input && client_activity().input);
+    effect(&host, LinkEffect::Static);
+    assert_eq!(host_activity(), Traffic::default());
+    effect(&host, LinkEffect::Traffic);
+    assert_eq!(host_activity(), Traffic::default());
     host.stop();
     client.stop();
+    assert!(host.snapshot().traffic.is_empty() && client.snapshot().traffic.is_empty());
     assert_eq!(host.previews.all().len(), 1);
     assert!(!host.previews.sharing());
 }

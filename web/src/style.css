@@ -339,21 +339,73 @@ p {
   color: var(--muted);
 }
 .wire .handoff {
-  opacity: 0;
+  stroke-opacity: 0;
   stroke-dasharray: 0.01 110;
+}
+.wire .pictures,
+.transfer-port .pictures {
+  color: #078263;
+}
+.transfer-port {
+  display: inline-flex;
+  color: var(--blue);
+  background: white;
+  border-radius: 10px;
+}
+.transfer-port svg {
+  width: 14px;
+  height: 16px;
+  stroke-width: 3;
+}
+.wire .transfer {
+  stroke: currentColor;
+  stroke-linejoin: round;
+  offset-anchor: 0 0;
+  offset-rotate: auto;
 }
 .wire:has(.handoff[data-active]) :is(.signal, .crest) {
   opacity: 0;
+}
+/* Crossfade the arrow ink without compositing the entire SVG group.
+   Stroke opacity remains available for fading individual arrow tips. */
+.wire:has(.handoff[data-active]) [data-flow] {
+  color: transparent;
 }
 body:has([role='dialog'], dialog[open]) .wire .handoff {
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
-  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .live ~ :is(.signal, .crest) {
+  body:not(:has([role='dialog'], dialog[open]))
+    .wire.breathe:not(.quiet)
+    .live
+    ~ :is(.signal, .crest) {
     animation: route-breathe 2.8s ease-in-out infinite;
+  }
+  body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .transfer {
+    animation-name: show-transfer;
+    animation-duration: 820ms;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+  }
+  .wire [data-flow] {
+    transition: color 90ms ease-out;
   }
   body:not(:has([role='dialog'], dialog[open])) .wire:not(.quiet) .proposed ~ :is(.signal, .crest) {
     animation: preview-sweep 1.25s linear infinite;
+  }
+}
+@keyframes show-transfer {
+  from {
+    offset-distance: var(--start);
+    stroke-opacity: var(--entry);
+  }
+  11%,
+  89% {
+    stroke-opacity: 1;
+  }
+  to {
+    offset-distance: var(--end);
+    stroke-opacity: var(--exit);
   }
 }
 @keyframes route-breathe {

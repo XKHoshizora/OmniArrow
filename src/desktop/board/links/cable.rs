@@ -146,8 +146,9 @@ impl Cable {
         focus: bool,
         motion: Option<f64>,
         handoff: Option<(f32, bool)>,
-        preview: bool,
+        pattern: Pattern,
     ) {
+        let preview = matches!(pattern, Pattern::Preview);
         let c = links.canvas;
         let p = links.palette;
         let Some((lo, hi)) = self.visible(c.clip_rect().expand(12.)) else {
@@ -205,6 +206,29 @@ impl Cable {
             return;
         }
 
+        if let Pattern::Traffic(arrows, opacity) = pattern {
+            if !arrows.is_empty() {
+                let pitch = span / (span / 94.).ceil();
+                let first = ((lo - pad) / pitch).floor().max(0.) as usize;
+                let last = ((hi - pad) / pitch).ceil().min((span / pitch).round()) as usize;
+                let phase = motion.map_or(0.5, |t| (t / 0.82).fract() as f32);
+                for i in first..last {
+                    for arrow in arrows.iter() {
+                        let t = if arrow.forward { phase } else { 1. - phase };
+                        let pos = pad + (i as f32 + t) * pitch;
+                        let tangent = (self.at(pos + 0.5) - self.at(pos - 0.5)).normalized();
+                        let alpha =
+                            ((pos - pad).min(end - pos) / (span * 0.22).min(7.)).clamp(0., 1.);
+                        let center = self.at(pos) + tangent.rot90() * arrow.lane;
+                        arrow.paint(links, center, tangent, alpha * opacity);
+                    }
+                }
+                if motion.is_some() {
+                    c.ctx().request_repaint_after(Duration::from_millis(32));
+                }
+            }
+            return;
+        }
         // Only a proposed route sweeps. Anchor its wave to distance so a
         // new crest enters at the port without shifting the other crests.
         let (pitch, phase, color) = if preview {
@@ -288,8 +312,17 @@ mod tests {
                     palette: Palette::new(false),
                     animate: true,
                 };
-                Cable::new(pos2(start, 20.), pos2(end, 120.), true)
-                    .paint(&links, true, time, None, preview);
+                Cable::new(pos2(start, 20.), pos2(end, 120.), true).paint(
+                    &links,
+                    true,
+                    time,
+                    None,
+                    if preview {
+                        Pattern::Preview
+                    } else {
+                        Pattern::Idle
+                    },
+                );
             });
             out.shapes
                 .into_iter()

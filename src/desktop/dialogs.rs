@@ -1,4 +1,5 @@
 use super::*;
+use crate::activity::LinkEffect;
 
 pub(super) fn label(ui: &mut Ui, t: &str, p: Palette) {
     ui.label(RichText::new(t).font(font(14., true)).color(p.ink));
@@ -977,23 +978,35 @@ impl Window {
         let idle = s.role == "idle";
         label(ui, tr!(language), p);
         self.language_picker(ui, s, p);
-        label(ui, tr!(computer_name), p);
-        let enter = field(ui, &mut self.name, tr!(device_name), idle);
-        if !idle {
-            note(ui, tr!(stop_to_edit), p);
-        }
-        if idle
-            && self.name != s.local.name
-            && (action(ui, tr!(save_name), None, Kind::Solid, true, p) || enter)
-            && self.command(Command {
-                action: "rename".into(),
-                name: self.name.trim().into(),
+        label(ui, tr!(link_motion), p);
+        let effects = [LinkEffect::Breathe, LinkEffect::Static, LinkEffect::Traffic];
+        let selected = effects
+            .iter()
+            .position(|&v| v == s.link_effect)
+            .unwrap_or(0);
+        if let Some(next) = welcome::segments(
+            ui,
+            "link-motion",
+            &[tr!(link_breathe), tr!(link_static), tr!(link_traffic)],
+            selected,
+            p,
+            |_, active| font(13., active),
+        ) {
+            self.command(Command {
+                action: "linkEffect".into(),
+                link_effect: Some(effects[next]),
                 ..Default::default()
-            })
-        {
-            self.name = self.name.trim().into();
+            });
         }
-        ui.add_space(3.);
+        note(
+            ui,
+            match s.link_effect {
+                LinkEffect::Breathe => tr!(link_breathe_hint),
+                LinkEffect::Static => tr!(link_static_hint),
+                LinkEffect::Traffic => tr!(link_traffic_hint),
+            },
+            p,
+        );
         ui.separator();
         label(ui, tr!(on_close), p);
         let mut choice = self.prefs.close;
@@ -1047,6 +1060,24 @@ impl Window {
             }
             self.launch_at_login = setup::login_enabled();
         }
+        ui.separator();
+        label(ui, tr!(computer_name), p);
+        let enter = field(ui, &mut self.name, tr!(device_name), idle);
+        if !idle {
+            note(ui, tr!(stop_to_edit), p);
+        }
+        if idle
+            && self.name != s.local.name
+            && (action(ui, tr!(save_name), None, Kind::Solid, true, p) || enter)
+            && self.command(Command {
+                action: "rename".into(),
+                name: self.name.trim().into(),
+                ..Default::default()
+            })
+        {
+            self.name = self.name.trim().into();
+        }
+        ui.add_space(3.);
         ui.separator();
         label(ui, tr!(saved_connections), p);
         let prefs = self.app.continuity();

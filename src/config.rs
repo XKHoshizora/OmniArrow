@@ -61,6 +61,8 @@ pub struct Config {
     #[serde(default)]
     pub follow: Follow,
     #[serde(default)]
+    pub link_effect: crate::activity::LinkEffect,
+    #[serde(default)]
     pub continuity: Continuity,
 }
 impl Config {
@@ -80,6 +82,7 @@ impl Config {
                 peers: old.peers,
                 hosts: old.hosts,
                 follow: old.follow,
+                link_effect: Default::default(),
                 continuity: Continuity::default(),
             }
         } else {
@@ -97,6 +100,7 @@ impl Config {
                 peers: Vec::new(),
                 hosts: BTreeMap::new(),
                 follow: Follow::default(),
+                link_effect: Default::default(),
                 continuity: Continuity::default(),
             }
         };

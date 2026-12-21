@@ -360,10 +360,14 @@ impl Session {
             scope.spawn(|| {
                 while let Some(packet) = out.packet() {
                     let result = match packet {
-                        Packet::Input(e) => self.send(&e),
+                        Packet::Input(e) => self.send(&e).map(|()| out.activity.input(e)),
                         Packet::Guard(signal) => self.send_key_signal(signal),
                         Packet::Board(state) => self.send_board(state),
-                        Packet::Picture(bytes) => self.send_raw(&bytes),
+                        Packet::Picture(bytes) => self.send_raw(&bytes).map(|()| {
+                            if crate::preview::frame_tail(&bytes) {
+                                out.activity.sent_frame();
+                            }
+                        }),
                         Packet::End(SessionEnd::HostPaused) if self.host && self.wait_for_host => {
                             self.send_raw(&[HOST_PAUSED])
                         }
@@ -420,6 +424,7 @@ impl Session {
                     } else {
                         apply(event)?;
                     }
+                    out.activity.input(event);
                 }
             })();
             out.close();

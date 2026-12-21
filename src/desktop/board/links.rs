@@ -1,8 +1,11 @@
 //! Place neighbours from the display edges. The board can grow independently
 //! of the size of an individual display, especially on an ultrawide desktop.
 use super::*;
+use crate::activity::LinkEffect;
 mod cable;
 pub(super) use cable::Cable;
+mod traffic;
+use traffic::Arrows;
 
 #[derive(Clone, Copy)]
 pub(super) struct Slot {
@@ -156,10 +159,22 @@ struct Flow {
     // Mouse and keyboard ownership at both ends of this particular seam.
     last: Option<(u8, u8)>,
     pulse: Option<(f64, bool)>,
+    showing_since: Option<f64>,
     seen: u64,
 }
 
 impl Flow {
+    // Let newly active arrows (including those returning after a handoff)
+    // fade in without restarting their travel on every status update.
+    fn reveal(&mut self, now: f64, visible: bool) -> f32 {
+        if !visible {
+            self.showing_since = None;
+            return 1.;
+        }
+        let t = ((now - *self.showing_since.get_or_insert(now)) / 0.09).clamp(0., 1.) as f32;
+        1. - (1. - t).powi(2)
+    }
+
     fn step(&mut self, now: f64, inputs: Option<(u8, u8)>, motion: bool) -> Option<f32> {
         if !motion || inputs.is_none() {
             self.pulse = None;
@@ -186,8 +201,13 @@ impl Flow {
     }
 }
 
-/// A visible route may repaint for a slow change in brightness. Only input
-/// handoffs and proposed edges move along the path.
+enum Pattern {
+    Idle,
+    Preview,
+    Traffic(Arrows, f32),
+}
+
+/// Handoffs and placement are independent of the chosen resting appearance.
 pub(super) struct Links<'a> {
     pub canvas: &'a Painter,
     pub palette: Palette,
@@ -224,7 +244,9 @@ impl Links<'_> {
         let id = Id::new(("board-link", s.role, &source.id, &peer.id));
         let at_source = inputs_on(&source.id);
         let frame = ctx.cumulative_frame_nr();
-        let phase = ctx.data_mut(|d| {
+        let arrows = (online && !preview && s.link_effect == LinkEffect::Traffic)
+            .then(|| Arrows::between(s, &source.id, &peer.id));
+        let (phase, opacity) = ctx.data_mut(|d| {
             let flow = d.get_temp_mut_or_default::<Flow>(id);
             // A paused, culled or temporarily rerouted link missed a frame.
             // Its previous owners cannot tell us how focus got here.
@@ -232,22 +254,32 @@ impl Links<'_> {
                 *flow = Flow::default();
             }
             flow.seen = frame;
-            let t = flow.step(
+            let progress = flow.step(
                 now,
                 online.then_some((at_source, inputs)),
                 motion && !preview,
-            )?;
-            Some((t, flow.pulse?.1))
+            );
+            let pulse = progress.zip(flow.pulse.map(|(_, forward)| forward));
+            let showing =
+                motion && pulse.is_none() && arrows.as_ref().is_some_and(|a| !a.is_empty());
+            (pulse, flow.reveal(now, showing))
         });
         if !online {
             path.inactive(c, self.palette);
         } else {
+            let pattern = if preview {
+                Pattern::Preview
+            } else if let Some(arrows) = arrows {
+                Pattern::Traffic(arrows, opacity)
+            } else {
+                Pattern::Idle
+            };
             path.paint(
                 self,
                 inputs | at_source != 0,
-                motion.then_some(now),
+                (motion && (preview || s.link_effect != LinkEffect::Static)).then_some(now),
                 phase,
-                preview,
+                pattern,
             );
         }
     }
@@ -490,6 +522,108 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn idle_traffic_sleeps_and_every_mode_preserves_the_same_handoff() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = crate::app::tests::window_fixture(dir.path()).snapshot();
+        s.role = "host";
+        s.ready = true;
+        let peer = Device {
+            id: "right".into(),
+            online: true,
+            ..Default::default()
+        };
+        for effect in [LinkEffect::Breathe, LinkEffect::Static, LinkEffect::Traffic] {
+            s.link_effect = effect;
+            s.traffic.clear();
+            s.focus.mouse = LOCAL.into();
+            let ctx = Context::default();
+            let render = |s: &Snapshot, t, animate| {
+                let out = ctx.run(
+                    RawInput {
+                        time: Some(t),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        Links {
+                            canvas: &ctx.debug_painter(),
+                            palette: Palette::new(false),
+                            animate,
+                        }
+                        .draw(pos2(0., 40.), pos2(160., 40.), &peer, s);
+                    },
+                );
+                let dot = out.shapes.iter().find_map(|shape| match &shape.shape {
+                    Shape::Circle(circle) => Some(circle.center.x),
+                    _ => None,
+                });
+                let arrows = out
+                    .shapes
+                    .iter()
+                    .filter_map(|shape| match &shape.shape {
+                        Shape::Path(path) if path.points.len() == 3 => Some(path.points[1]),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                (
+                    out.viewport_output[&ViewportId::ROOT].repaint_delay,
+                    dot,
+                    arrows,
+                )
+            };
+            for i in 0..4 {
+                render(&s, i as f64 * 0.01, true);
+            }
+            let (idle, dot, arrows) = render(&s, 0.1, true);
+            assert_eq!(
+                idle < Duration::from_millis(100),
+                effect == LinkEffect::Breathe
+            );
+            assert!(dot.is_none() && arrows.is_empty());
+            if effect == LinkEffect::Traffic {
+                s.traffic.insert(
+                    peer.id.clone(),
+                    crate::activity::Traffic {
+                        input: true,
+                        sent: true,
+                        received: true,
+                    },
+                );
+                let (active, _, one) = render(&s, 0.18, true);
+                let two = render(&s, 0.24, true).2;
+                assert!(active <= Duration::from_millis(32));
+                assert_eq!(one.len(), 10);
+                assert!(one[0].x < two[0].x && one[1].x < two[1].x && one[3].x > two[3].x);
+                let still = render(&s, 0.28, false).2;
+                assert_eq!(still, render(&s, 0.36, false).2);
+            }
+            s.focus.mouse.clone_from(&peer.id);
+            assert_eq!(render(&s, 1., true).1, Some(6.));
+            let (_, center, arrows) = render(&s, 1.215, true);
+            assert!((center.unwrap() - 80.).abs() < 0.01);
+            assert!(arrows.is_empty());
+            assert!(render(&s, 1.5, true).1.is_none());
+        }
+    }
+
+    #[test]
+    fn transmission_fades_in_again_after_the_handoff() {
+        let mut flow = Flow::default();
+        assert_eq!(flow.reveal(0., true), 0.);
+        assert_eq!(flow.reveal(0.1, true), 1.);
+        flow.reveal(1., false);
+        assert_eq!(flow.reveal(1.43, true), 0.);
+        let samples = (1..=10)
+            .map(|i| flow.reveal(1.43 + f64::from(i) * 0.01, true))
+            .collect::<Vec<_>>();
+        assert!(
+            samples
+                .windows(2)
+                .all(|p| p[0] <= p[1] && p[1] - p[0] < 0.22)
+        );
+        assert_eq!(samples[9], 1.);
     }
 
     #[test]

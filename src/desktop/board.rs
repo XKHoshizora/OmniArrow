@@ -592,6 +592,9 @@ impl Window {
                     }
                 }
                 self.screen(ui, controller, d, s, p);
+                if s.receiver_offset.is_none() || s.receiver_paused {
+                    links.at_peer(s, &d.id, controller);
+                }
                 self.screen(ui, own, &s.local, s, p);
             } else {
                 self.screen(
@@ -853,6 +856,15 @@ impl Window {
             }
             let screen = preview(d);
             self.screen(ui, screen, d, s, p);
+            if active.is_none()
+                && s.traffic.contains_key(&d.id)
+                && (!s.accepts_input(&d.id)
+                    || !routes.iter().any(|link| {
+                        (link.a == LOCAL && link.b == d.id) || (link.b == LOCAL && link.a == d.id)
+                    }))
+            {
+                links.at_peer(s, &d.id, screen);
+            }
             if s.paused.contains(&d.id) && active.is_none() {
                 self.card_resume(ui, d, screen, p, available);
             }

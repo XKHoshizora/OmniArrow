@@ -1,4 +1,5 @@
 use crate::{
+    activity::{LinkEffect, Traffic},
     config::Config,
     layout::{self, Position, Positions},
     link::{self, Session},
@@ -10,6 +11,7 @@ use parking_lot::{Condvar, Mutex};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     io::ErrorKind,
     net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
     path::PathBuf,
@@ -57,6 +59,7 @@ pub struct Command {
     pub position: Option<Position>,
     pub split: bool,
     pub mode: Option<Follow>,
+    pub link_effect: Option<LinkEffect>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -92,6 +95,9 @@ pub struct Snapshot {
     pub focus: Focus,
     pub problem: String,
     pub mode: Follow,
+    pub link_effect: LinkEffect,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub traffic: BTreeMap<String, Traffic>,
     pub invite: String,
     pub remaining: u64,
     pub pair: Option<Pending>,
@@ -146,6 +152,9 @@ struct Inner {
 }
 struct Run {
     live: Arc<Live>,
+    // A view is optional. The authenticated transport exists even when
+    // previews are disabled, including in the local maintenance console.
+    connections: BTreeMap<String, Weak<Outbox>>,
     ready: bool,
     reconnecting: bool,
     host_paused: bool,
@@ -326,6 +335,8 @@ impl App {
             focus: Focus::default(),
             problem: i.problem.clone(),
             mode: i.cfg.follow,
+            link_effect: i.cfg.link_effect,
+            traffic: BTreeMap::new(),
             invite: String::new(),
             remaining: 0,
             pair: None,
@@ -374,6 +385,32 @@ impl App {
             for d in &mut s.devices {
                 d.online = router.online(&d.id)
             }
+            drop(router);
+            if s.link_effect == LinkEffect::Traffic && s.ready && !r.live.stopped() {
+                for (id, weak) in &r.connections {
+                    let live = if r.live.host {
+                        s.devices.iter().any(|d| &d.id == id && d.online)
+                    } else {
+                        s.controller.as_ref().is_some_and(|d| &d.id == id)
+                    };
+                    if live
+                        && let Some(out) = weak.upgrade()
+                        && let Some(mut recent) = out.activity.sample()
+                    {
+                        // An old host layout on this receiver must not mask
+                        // activity from the current host after a role swap.
+                        recent.input &= if r.live.host {
+                            !s.paused.contains(id)
+                        } else {
+                            !s.receiver_paused
+                        };
+                        if recent == Traffic::default() {
+                            continue;
+                        }
+                        s.traffic.insert(id.clone(), recent);
+                    }
+                }
+            }
         }
         s
     }
@@ -414,6 +451,19 @@ impl App {
         }
         let mut i = self.inner.lock();
         match c.action.as_str() {
+            "linkEffect" => {
+                let effect = c.link_effect.context(tr!(invalid_request))?;
+                if effect != i.cfg.link_effect {
+                    let mut cfg = i.cfg.clone();
+                    cfg.link_effect = effect;
+                    self.commit(&mut i, cfg)?;
+                    if let Some(run) = &i.run {
+                        for out in run.connections.values().filter_map(Weak::upgrade) {
+                            out.activity.enable(effect == LinkEffect::Traffic);
+                        }
+                    }
+                }
+            }
             "language" => {
                 let choice = c.language.context(tr!(invalid_request))?;
                 crate::i18n::save(self.path.parent().context(tr!(missing_settings))?, choice)
@@ -591,6 +641,7 @@ impl App {
                     i.recent_host = None;
                     i.run = Some(Run {
                         live: live.clone(),
+                        connections: BTreeMap::new(),
                         ready: false,
                         reconnecting: automatic && !host,
                         host_paused: false,
@@ -888,6 +939,11 @@ impl App {
             r.host_paused = false;
             r.ready = true;
         }
+        out.activity
+            .enable(i.cfg.link_effect == LinkEffect::Traffic);
+        let connections = &mut i.run.as_mut().unwrap().connections;
+        connections.retain(|_, weak| weak.strong_count() != 0);
+        connections.insert(id.clone(), Arc::downgrade(&out));
         Ok(out)
     }
 }

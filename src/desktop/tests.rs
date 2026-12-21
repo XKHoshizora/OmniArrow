@@ -369,6 +369,24 @@ fn click(w: &mut Window, ctx: &Context, pos: Pos2) {
 }
 
 #[test]
+fn link_motion_can_be_changed_from_the_native_preferences() {
+    use crate::activity::LinkEffect;
+    let (_dir, ctx, mut w) = fixture();
+    w.navigate(Panel::Settings, &w.app.snapshot());
+    for (label, expected) in [
+        (tr!(link_traffic), LinkEffect::Traffic),
+        (tr!(link_static), LinkEffect::Static),
+        (tr!(link_breathe), LinkEffect::Breathe),
+    ] {
+        click_label(&mut w, &ctx, label);
+        let s = w.app.snapshot();
+        assert_eq!(s.link_effect, expected);
+        assert_eq!(s.role, "idle");
+        assert!(s.traffic.is_empty());
+    }
+}
+
+#[test]
 fn settings_keep_tabs_refresh_and_footer_fixed_while_the_list_scrolls() {
     use crate::i18n::{Language, RENDER_LOCALE};
     for lang in [Language::Zh, Language::En, Language::Ja] {
@@ -696,7 +714,7 @@ fn reopening_close_and_settings_never_clips_the_actions() {
                 }
             }
         };
-        check(&mut w, &["退出 Omni Arrow"]);
+        check(&mut w, &["呼吸", "静态", "传输方向", "退出 Omni Arrow"]);
         w.close_request(&ctx);
         check(&mut w, &["不再询问", "取消", "退出应用", "后台运行"]);
         w.dismiss();

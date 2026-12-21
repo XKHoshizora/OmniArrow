@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import type { Cable, Point, Status } from './api'
+import { type CSSProperties, useEffect, useRef } from 'react'
+import type { Cable, Point, Status, Traffic } from './api'
 import { vector } from './viewport'
 
 type Port = Point & { start: Point; end: Point }
@@ -12,6 +12,65 @@ type WireProps = {
   editing?: boolean
   pending?: boolean
   quiet?: boolean
+}
+
+// A crossing between two receivers isn't a direct network connection.
+export function directions(t: Traffic | undefined, host: boolean, outbound: boolean) {
+  if (!t) return []
+  return [
+    { key: 'input', active: t.input, forward: outbound === host },
+    { key: 'sent', active: t.sent, forward: outbound },
+    { key: 'received', active: t.received, forward: !outbound },
+  ].filter((item) => item.active)
+}
+
+function Transfers({
+  status,
+  link,
+  d,
+  span,
+}: Pick<WireProps, 'status' | 'link'> & { d: string; span: number }) {
+  const outbound = link.a === 'local'
+  if (outbound === (link.b === 'local')) return null
+  const t = status.traffic?.[outbound ? link.b : link.a]
+  // Every arrow advances one pitch per cycle. Its neighbour takes over at
+  // the same point and velocity, with fading only at the device edges.
+  const count = Math.min(24, Math.ceil(span / 94))
+  return directions(t, status.role === 'host', outbound).map(({ key, forward }) => {
+    const picture = key !== 'input'
+    const sign = forward ? 1 : -1
+    return (
+      <g
+        key={key}
+        className={picture ? 'pictures' : 'input'}
+        data-flow={key}
+        data-forward={forward}
+      >
+        {Array.from({ length: count }, (_, i) => (
+          <g
+            key={i}
+            className="transfer"
+            style={
+              {
+                offsetPath: `path("${d}")`,
+                offsetDistance: `${(100 * (i + 0.5)) / count}%`,
+                '--start': `${(100 * i) / count}%`,
+                '--end': `${(100 * (i + 1)) / count}%`,
+                '--entry': i === 0 ? 0 : 1,
+                '--exit': i === count - 1 ? 0 : 1,
+                animationDirection: forward ? 'normal' : 'reverse',
+              } as CSSProperties
+            }
+          >
+            <path
+              transform={`translate(0 ${picture ? sign * 10 : 0}) scale(${sign} 1)`}
+              d={picture ? 'M-4 -3l3 3-3 3 M1 -3l3 3-3 3' : 'M-1.5 -3l3 3-3 3'}
+            />
+          </g>
+        ))}
+      </g>
+    )
+  })
 }
 
 export function Wire({ link, from, to, status, live, editing, pending, quiet }: WireProps) {
@@ -64,10 +123,10 @@ export function Wire({ link, from, to, status, live, editing, pending, quiet }: 
     el.dataset.active = ''
     const pulse = el.animate(
       [
-        { strokeDashoffset: '0', opacity: 0 },
-        { opacity: 1, offset: 0.18 },
-        { opacity: 1, offset: 0.82 },
-        { strokeDashoffset: '-100', opacity: 0 },
+        { strokeDashoffset: '0', strokeOpacity: 0 },
+        { strokeOpacity: 1, offset: 0.18 },
+        { strokeOpacity: 1, offset: 0.82 },
+        { strokeDashoffset: '-100', strokeOpacity: 0 },
       ],
       { duration: 430, easing: 'ease-in-out', direction: direction > 0 ? 'normal' : 'reverse' },
     )
@@ -87,13 +146,19 @@ export function Wire({ link, from, to, status, live, editing, pending, quiet }: 
   }, [focus.mouse, focus.keyboard, link.a, link.b, quiet, editing, live])
 
   return (
-    <g className={'wire' + (lit ? ' lit' : '') + (quiet ? ' quiet' : '')}>
+    <g className={'wire ' + status.link_effect + (lit ? ' lit' : '') + (quiet ? ' quiet' : '')}>
       {style === 'proposed' && <path d={d} className="lane" />}
       <path d={d} className={style} />
       {live && !pending && span > 8 && (
         <>
-          <path className="signal" d={d} pathLength={100 * repeats} />
-          <path className="crest" d={d} pathLength={100 * repeats} />
+          {!editing && status.link_effect === 'traffic' ? (
+            <Transfers status={status} link={link} d={d} span={span} />
+          ) : (
+            <>
+              <path className="signal" d={d} pathLength={100 * repeats} />
+              <path className="crest" d={d} pathLength={100 * repeats} />
+            </>
+          )}
           {!editing && (
             <g className="handoff" ref={marker}>
               <path d={d} pathLength="100" stroke="white" strokeWidth="10" />
