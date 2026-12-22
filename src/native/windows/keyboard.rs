@@ -9,10 +9,7 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-use windows_sys::Win32::{
-    Foundation::{ERROR_INVALID_HOOK_HANDLE, GetLastError},
-    System::Threading::GetCurrentThreadId,
-};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 
 mod monitor;
 pub(super) type SharedKeys = Arc<Mutex<keys::Keys>>;
@@ -96,50 +93,6 @@ unsafe extern "system" fn hook(n: i32, w: usize, l: isize) -> isize {
     }
     // SAFETY: pass on the original parameters without retaining the pointer.
     unsafe { CallNextHookEx(null_mut(), n, w, l) }
-}
-
-struct Hook(HHOOK);
-
-impl Hook {
-    fn install() -> Result<Self> {
-        // SAFETY: the process owns the callback and its containing module.
-        let h =
-            unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook), GetModuleHandleW(null()), 0) };
-        ensure!(!h.is_null(), tr!(windows_hooks));
-        Ok(Self(h))
-    }
-
-    // Install before retiring the old handle, on the same message thread.
-    // A stale handle is evidence of a gap. An unmatched timestamp alone
-    // must never force the user home (remappers, key rollover, IMEs).
-    fn renew(&mut self) -> Result<bool> {
-        let next = Self::install()?;
-        // SAFETY: self owns the old registration. GetLastError is read
-        // immediately on this same thread if unregistration failed.
-        let stale = unsafe {
-            if UnhookWindowsHookEx(self.0) != 0 {
-                false
-            } else {
-                ensure!(
-                    GetLastError() == ERROR_INVALID_HOOK_HANDLE,
-                    tr!(windows_hooks)
-                );
-                true
-            }
-        };
-        self.0 = null_mut();
-        *self = next;
-        Ok(stale)
-    }
-}
-
-impl Drop for Hook {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            // SAFETY: owned by this thread until teardown.
-            unsafe { UnhookWindowsHookEx(self.0) };
-        }
-    }
 }
 
 pub(super) struct Pump {
@@ -305,7 +258,7 @@ impl Listener {
 
     fn new() -> Result<Self> {
         Ok(Self {
-            hook: Hook::install()?,
+            hook: Hook::install(WH_KEYBOARD_LL, Some(hook))?,
             monitor: None,
             timer: None,
             timing: None,

@@ -5,7 +5,7 @@ pub(super) mod macos;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub(super) use windows::install;
+pub(super) use windows::{canvas_cursor, install};
 
 #[cfg(not(target_os = "macos"))]
 const BUTTON: f32 = 46.;

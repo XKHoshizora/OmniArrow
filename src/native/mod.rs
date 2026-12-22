@@ -8,10 +8,14 @@ mod linux;
 pub(crate) use linux::open_display;
 #[cfg(target_os = "linux")]
 pub use linux::{OS, open};
+#[cfg(all(test, windows))]
+pub(crate) mod test_desktop;
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use windows::{OS, open};
+#[cfg(windows)]
+pub(crate) use windows::{input_component, running_elevated};
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]

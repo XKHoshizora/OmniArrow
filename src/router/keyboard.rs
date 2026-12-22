@@ -33,6 +33,11 @@ fn modifier(k: u16) -> bool {
 }
 
 impl Keyboard {
+    #[cfg(windows)]
+    pub fn tracks(&self, key: u16) -> bool {
+        self.strokes.contains_key(&key)
+    }
+
     pub fn route(
         &mut self,
         key: u16,

@@ -2,7 +2,7 @@
 //! owns cursor parking. The keyboard has an independent message pump. Both
 //! acquire the router first and the small Windows stroke table second.
 use super::{Desktop, Event, Shared};
-use crate::router::LOCAL;
+use crate::router::{LOCAL, Router};
 use anyhow::{Result, ensure};
 use std::{
     cell::RefCell,
@@ -13,7 +13,7 @@ use std::{
     },
 };
 use windows_sys::Win32::{
-    Foundation::{HWND, POINT},
+    Foundation::{ERROR_INVALID_HOOK_HANDLE, GetLastError, HWND, POINT},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -23,10 +23,13 @@ use windows_sys::Win32::{
 };
 
 pub const OS: &str = "Windows";
+mod compatibility;
 mod cursor;
+pub(crate) use compatibility::{input_component, running_elevated};
 mod input_desktop;
 mod keyboard;
 mod keys;
+mod recovery;
 #[derive(Clone, Copy)]
 struct Win {
     x: i32,
@@ -39,6 +42,9 @@ struct Capture {
     r: Shared,
     wheel: (i32, i32),
     last_local: Option<(i32, i32)>,
+    edge: recovery::Edge,
+    observed: bool,
+    interrupted: bool,
     keys: keyboard::SharedKeys,
 }
 const WM_FOCUS_CHANGED: u32 = WM_APP + 37;
@@ -56,15 +62,27 @@ fn edge_delta(next: i32, current: i32, previous: i32, length: i32) -> i32 {
 }
 
 impl Capture {
-    fn motion(&mut self, p: POINT, prev: POINT) -> bool {
-        let mut r = self.r.lock();
-        if r.return_pending() {
+    fn interrupt(&mut self) -> bool {
+        self.interrupted = true;
+        // SAFETY: signal our own pump. Do not wait for the router in a hook.
+        unsafe {
+            PostMessageW(null_mut(), WM_FOCUS_CHANGED, 0, 0);
+        }
+        false
+    }
+
+    fn motion(&mut self, r: &mut Router, p: POINT, prev: POINT) -> bool {
+        if r.return_pending() || r.entry_pending() {
             // The return point has been chosen but not yet applied. Do not
             // expose the parking pixel or react to stale absolute positions.
             return true;
         }
         let remote = r.focus.mouse != LOCAL;
         let (x, y) = (p.x - self.d.x, p.y - self.d.y);
+        if !remote && self.edge.blocked(x, y, self.d.w, self.d.h) {
+            self.last_local = Some((x, y));
+            return false;
+        }
         let (px, py) = (prev.x - self.d.x, prev.y - self.d.y);
         let (dx, dy) = if remote {
             (x - px, y - py)
@@ -76,12 +94,11 @@ impl Capture {
             )
         };
         if !remote && (x <= 0 || x >= self.d.w - 1 || y <= 0 || y >= self.d.h - 1) {
-            self.keys.lock().before_handoff(&mut r);
+            self.keys.lock().before_handoff(r);
         }
         let block = r.motion(x, y, dx, dy);
         self.last_local = (!remote && !block).then_some((x, y));
-        let changed = remote != (r.focus.mouse != LOCAL);
-        drop(r);
+        let changed = r.entry_pending() || remote != (r.focus.mouse != LOCAL);
         if changed {
             // SAFETY: null HWND posts to this hook thread's message queue.
             // No pointers are passed. Do not wait for the next timer tick.
@@ -164,61 +181,67 @@ unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
     if n == 0 && l != 0 {
         // SAFETY: HC_ACTION on WH_MOUSE_LL guarantees a live MSLLHOOKSTRUCT.
         let data = unsafe { &*(l as *const MSLLHOOKSTRUCT) };
-        if data.flags & LLMHF_INJECTED == 0
-            && CURRENT.with(|slot| {
-                let Ok(mut s) = slot.try_borrow_mut() else {
-                    return false;
-                };
-                let Some(c) = s.as_mut() else { return false };
-                let msg = w as u32;
-                match msg {
-                    WM_MOUSEMOVE => {
-                        let mut prev = POINT::default();
-                        // SAFETY: prev is writable for the duration of this call.
-                        if unsafe { GetCursorPos(&mut prev) } == 0 {
-                            return false;
-                        }
-                        c.motion(data.pt, prev)
+        if CURRENT.with(|slot| {
+            let Ok(mut s) = slot.try_borrow_mut() else {
+                return false;
+            };
+            let Some(c) = s.as_mut() else { return false };
+            let msg = w as u32;
+            c.observed |= msg == WM_MOUSEMOVE;
+            if data.flags & LLMHF_INJECTED != 0 || c.interrupted {
+                return false;
+            }
+            // Like the keyboard hook, do not wait indefinitely: Windows
+            // may silently remove an unresponsive low-level hook.
+            let router = c.r.clone();
+            let Some(mut r) = router.try_lock_for(std::time::Duration::from_millis(8)) else {
+                return c.interrupt();
+            };
+            match msg {
+                WM_MOUSEMOVE => {
+                    let mut prev = POINT::default();
+                    // SAFETY: prev is writable for the duration of this call.
+                    if unsafe { GetCursorPos(&mut prev) } == 0 {
+                        return c.interrupt();
                     }
-                    WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP
-                    | WM_MBUTTONDOWN | WM_MBUTTONUP => {
-                        let b = match msg {
-                            WM_LBUTTONDOWN | WM_LBUTTONUP => 1,
-                            WM_MBUTTONDOWN | WM_MBUTTONUP => 2,
-                            _ => 3,
-                        };
-                        let mut r = c.r.lock();
-                        if msg == WM_LBUTTONDOWN && r.focus.mouse != r.focus.keyboard {
-                            c.keys.lock().before_handoff(&mut r);
-                        }
-                        r.input(Event::Button(
-                            b,
-                            matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN),
-                        ))
-                    }
-                    WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
-                        let mut r = c.r.lock();
-                        if r.focus.mouse == LOCAL {
-                            return false;
-                        }
-                        let delta = (data.mouseData >> 16) as i16 as i32;
-                        if msg == WM_MOUSEWHEEL {
-                            c.wheel.1 += delta
-                        } else {
-                            c.wheel.0 += delta
-                        }
-                        let (x, y) = (c.wheel.0 / 120, c.wheel.1 / 120);
-                        c.wheel.0 %= 120;
-                        c.wheel.1 %= 120;
-                        if (x, y) != (0, 0) {
-                            r.input(Event::Wheel(x.clamp(-32, 32), y.clamp(-32, 32)));
-                        }
-                        true
-                    }
-                    _ => false,
+                    c.motion(&mut r, data.pt, prev)
                 }
-            })
-        {
+                WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP | WM_MBUTTONDOWN
+                | WM_MBUTTONUP => {
+                    let b = match msg {
+                        WM_LBUTTONDOWN | WM_LBUTTONUP => 1,
+                        WM_MBUTTONDOWN | WM_MBUTTONUP => 2,
+                        _ => 3,
+                    };
+                    if msg == WM_LBUTTONDOWN && r.focus.mouse != r.focus.keyboard {
+                        c.keys.lock().before_handoff(&mut r);
+                    }
+                    r.input(Event::Button(
+                        b,
+                        matches!(msg, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN),
+                    ))
+                }
+                WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
+                    if r.focus.mouse == LOCAL {
+                        return false;
+                    }
+                    let delta = (data.mouseData >> 16) as i16 as i32;
+                    if msg == WM_MOUSEWHEEL {
+                        c.wheel.1 += delta
+                    } else {
+                        c.wheel.0 += delta
+                    }
+                    let (x, y) = (c.wheel.0 / 120, c.wheel.1 / 120);
+                    c.wheel.0 %= 120;
+                    c.wheel.1 %= 120;
+                    if (x, y) != (0, 0) {
+                        r.input(Event::Wheel(x.clamp(-32, 32), y.clamp(-32, 32)));
+                    }
+                    true
+                }
+                _ => false,
+            }
+        }) {
             return 1;
         }
     }
@@ -226,8 +249,49 @@ unsafe extern "system" fn mouse_hook(n: i32, w: usize, l: isize) -> isize {
     unsafe { CallNextHookEx(null_mut(), n, w, l) }
 }
 
+struct Hook(HHOOK, WINDOWS_HOOK_ID, HOOKPROC);
+
+impl Hook {
+    fn install(kind: WINDOWS_HOOK_ID, callback: HOOKPROC) -> Result<Self> {
+        // SAFETY: these are our own process-lifetime low-level callbacks.
+        let h = unsafe { SetWindowsHookExW(kind, callback, GetModuleHandleW(null()), 0) };
+        ensure!(!h.is_null(), tr!(windows_hooks));
+        Ok(Self(h, kind, callback))
+    }
+
+    // Renew on the owning thread. A timing mismatch is only a reason to
+    // check. Only an invalid previous handle establishes an actual gap.
+    fn renew(&mut self) -> Result<bool> {
+        let next = Self::install(self.1, self.2)?;
+        // SAFETY: the previous handle is ours. Read the error immediately.
+        let stale = unsafe {
+            if UnhookWindowsHookEx(self.0) != 0 {
+                false
+            } else {
+                ensure!(
+                    GetLastError() == ERROR_INVALID_HOOK_HANDLE,
+                    tr!(windows_hooks)
+                );
+                true
+            }
+        };
+        self.0 = null_mut();
+        *self = next;
+        Ok(stale)
+    }
+}
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: owned by this thread until teardown.
+            unsafe { UnhookWindowsHookEx(self.0) };
+        }
+    }
+}
+
 struct Hooks {
-    mouse: HHOOK,
+    mouse: Hook,
     timer: usize,
 }
 impl Drop for Hooks {
@@ -236,9 +300,6 @@ impl Drop for Hooks {
         unsafe {
             if self.timer != 0 {
                 KillTimer(null_mut(), self.timer);
-            }
-            if !self.mouse.is_null() {
-                UnhookWindowsHookEx(self.mouse);
             }
         }
         CURRENT.with(|slot| *slot.borrow_mut() = None)
@@ -268,37 +329,36 @@ fn mouse(flags: u32, data: i32, x: i32, y: i32) -> Result<()> {
     })
 }
 
-impl Desktop for Win {
-    fn size(&self) -> (i32, i32) {
-        (self.w, self.h)
-    }
-    fn capture(&mut self, r: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
-        let keys = keyboard::SharedKeys::default();
+impl Win {
+    fn pump(
+        &mut self,
+        r: &Shared,
+        keys: &keyboard::SharedKeys,
+        stop: &AtomicBool,
+        ready: &dyn Fn(),
+    ) -> Result<()> {
         let mut keyboard = keyboard::Pump::start(r.clone(), keys.clone())?;
+        let mut hooks = Hooks {
+            mouse: Hook::install(WH_MOUSE_LL, Some(mouse_hook))?,
+            // SAFETY: a thread-owned timer without a callback.
+            timer: unsafe { SetTimer(null_mut(), 0, 10, None) },
+        };
+        ensure!(hooks.timer != 0, tr!(windows_hooks));
         CURRENT.with(|slot| {
             *slot.borrow_mut() = Some(Capture {
                 d: *self,
                 r: r.clone(),
                 wheel: (0, 0),
                 last_local: None,
+                edge: recovery::Edge::default(),
+                observed: false,
+                interrupted: false,
                 keys: keys.clone(),
             })
         });
-        // SAFETY: the mouse callback lives for the process lifetime. Hooks installs
-        // and drops both handles on this thread, including partial setup failures.
-        let hooks = unsafe {
-            let module = GetModuleHandleW(null());
-            Hooks {
-                mouse: SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_hook), module, 0),
-                timer: SetTimer(null_mut(), 0, 10, None),
-            }
-        };
-        ensure!(
-            !hooks.mouse.is_null() && hooks.timer != 0,
-            tr!(windows_hooks)
-        );
         let mut parking = cursor::Parking::new();
-        let mut desktop = input_desktop::Access::default();
+        let mut watch = recovery::MotionWatch::default();
+        let mut desktop = input_desktop::Access::attach(r, keys);
         ready();
         let mut away = false;
         let mut msg = MSG::default();
@@ -312,35 +372,81 @@ impl Desktop for Win {
                 // SAFETY: dispatch only messages retrieved on this thread.
                 unsafe { DispatchMessageW(&msg) };
             }
-            if !desktop.active(&r, &keys) {
+            if compatibility::switch_pending(r) {
+                // Drop both installed hooks on their owning threads before
+                // the other process can become the input owner.
+                return Ok(());
+            }
+            if !desktop.active(r, keys) {
                 // Never warp the pointer onto a lock screen or secure prompt.
                 let epoch = r.lock().keyboard_epoch();
                 keyboard.update(epoch)?;
                 if away {
-                    parking.show(false);
+                    parking.hide();
                     away = false;
                 }
+                watch.reset();
                 continue;
             }
-            let (mouse, epoch, warp) = {
+            if watch.interrupted(&mut hooks.mouse)? {
+                r.lock()
+                    .capture_failed(crate::router::Recovery::MouseGap, keys.lock().held());
+                watch.reset();
+                parking.hide();
+                away = false;
+                continue;
+            }
+            let (mouse, epoch, warp, entry) = {
                 let mut router = r.lock();
                 let (mouse, _, warp) = router.poll();
-                (mouse, router.keyboard_epoch(), warp)
+                (mouse, router.keyboard_epoch(), warp, router.entry_ticket())
             };
             keyboard.update(epoch)?;
-            if let Some((x, y)) = warp {
-                self.inject(Event::Move(x, y))?
-            } else if mouse && !away {
-                parking.show(true);
-                self.inject(Event::Move(parking.x - self.x, parking.y - self.y))?
+            if entry.is_some() || warp.is_some() {
+                // Never hold a router lock while calling window APIs. Recheck
+                // the input desktop here, independently of the idle timer.
+                if !input_desktop::receiving_input() {
+                    desktop.observe(false, r, keys);
+                    parking.hide();
+                    away = false;
+                    continue;
+                }
+                let destination =
+                    warp.or_else(|| parking.park().map(|p| (p.x - self.x, p.y - self.y)));
+                let placed = destination.is_some_and(|(x, y)| {
+                    (0..self.w).contains(&x)
+                        && (0..self.h).contains(&y)
+                        && self.inject(Event::Move(x, y)).is_ok()
+                });
+                away = recovery::placement(r, keys, entry.filter(|_| warp.is_none()), placed);
+                if !away {
+                    parking.hide();
+                }
+            } else if !mouse && away {
+                parking.hide();
+                away = false;
             }
-            if !mouse && away {
-                // Reveal only after moving the hotspot back to the seam.
-                parking.show(false);
-            }
-            away = mouse;
         }
         Ok(())
+    }
+}
+
+impl Desktop for Win {
+    fn size(&self) -> (i32, i32) {
+        (self.w, self.h)
+    }
+    fn capture(&mut self, r: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
+        let keys = keyboard::SharedKeys::default();
+        recovery::supervise(&r, &keys, stop, ready, |online| {
+            loop {
+                self.pump(&r, &keys, stop, online)?;
+                if stop.load(Ordering::Acquire) {
+                    return Ok(());
+                }
+                compatibility::serve(&r, stop);
+                *keys.lock() = keys::Keys::default();
+            }
+        })
     }
     fn inject(&mut self, e: Event) -> Result<()> {
         match e {

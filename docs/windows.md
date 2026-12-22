@@ -2,7 +2,7 @@
 
 [English](#english) · [简体中文](#简体中文) · [日本語](#日本語)
 
-[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/OmniArrow-0.9.4-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.4/SHA256SUMS.txt)
+[Windows x64 Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64.zip) · [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/SHA256SUMS.txt)
 
 ## English
 
@@ -15,6 +15,10 @@ Use **Setup** for everyday use. Use the **ZIP** to run directly from a writable 
 
 Uninstall preserves preferences, pairings, the layout and saved preview choices. Before handing over your PC, end previews, revoke recurring access in **Settings → Devices** and forget the other devices. Never send anyone the profile folder. To remove a portable copy, quit it and remove only the extracted files.
 
+**If the pointer stops at the edge of a Windows administrator window**, switch to a regular window first. To keep the administrator window in front, open **Settings → Preferences → Enhanced compatibility → Enable once** on the Windows host and review the Windows prompt. Only the input component runs as administrator. It closes when sharing stops.
+
+Press **F12** and release held keys before enabling. Start the app normally and use the same Windows account for approval. Check the executable path, especially if Windows shows an unknown publisher. Cancel if the path is unfamiliar or the prompt requests a different account. Turning this off returns input to the host. Pairing, previews, updates and network traffic stay in the ordinary app. The setting is local to the native Windows window and resets when the last controllable device goes away. Windows consent and lock screens stay local.
+
 ## 简体中文
 
 日常使用建议下载 **安装版**。如果只想解压后直接运行，就选 **便携 ZIP**。两版包含相同的程序，共用当前 Windows 账户下的 `%LOCALAPPDATA%\OmniArrow` 配置。移动程序不会带走设备身份。
@@ -26,6 +30,10 @@ Uninstall preserves preferences, pairings, the layout and saved preview choices.
 
 卸载保留偏好、配对、布局和已保存的画面选择。电脑交给别人前，请结束互看，在 **设置 → 设备与连接** 撤销自动互看并移除已配对设备。不要把配置目录发给别人。移除便携版只需退出后删除解压出来的程序文件。
 
+**管理员窗口在前台时跨不过去？** 可以先切回普通窗口。需要保留管理员窗口焦点时，在 Windows 主机打开 **设置 → 偏好设置 → 增强兼容模式 → 本次开启**，核对后确认 Windows 提示。只有键鼠组件会获得管理员权限，停止共享后自动关闭。
+
+请正常启动应用，先按 **F12** 收回键鼠，松开按键。系统可能显示「发布者未知」，请核对程序路径。若路径不符，或要求改用另一账户，请取消。关闭增强兼容会将键鼠收回本机。配对、画面、更新和网络连接仍由普通权限的主程序处理。这个选项只能在 Windows 原生应用中开启，最后一台可控设备断开或暂停后自动关闭。系统授权和锁屏仍在本机处理。
+
 ## 日本語
 
 普段使うパソコンでは **インストーラー版** を、展開してすぐ使う場合は **ポータブル ZIP** を選びます。どちらも同じプログラムを使用し、設定は Windows のユーザーごとに `%LOCALAPPDATA%\OmniArrow` に保存されます。プログラムを移動しても端末の識別情報は移動しません。
@@ -36,3 +44,7 @@ Uninstall preserves preferences, pairings, the layout and saved preview choices.
 4. 「設定」→「アップデート」で現在の場所のまま更新できます。修復やオプション変更はインストーラーを再実行します。移動する場合は Windows の「設定」→「アプリ」→「インストールされているアプリ」からアンインストールした後、新しい場所にインストールします。ポータブル版から移行する前にアプリを終了してください。アプリ内更新後もポータブル版はそのまま残ります。
 
 アンインストール後も設定、ペアリング、配置、プレビューの選択内容が残ります。パソコンを譲渡する前に相互表示を終了し、「設定 → デバイス」で自動再開を解除してから端末の登録を削除してください。設定フォルダーを他人に送らないでください。ポータブル版の削除は、アプリを終了して展開したファイルだけを削除します。
+
+**管理者権限のウィンドウで画面の端を越えられないとき** は、通常のウィンドウに切り替えてみてください。そのまま使うには、Windows ホストで **設定 → 一般設定 → 互換性の強化 → 今回のみ有効** を選び、Windows の確認画面で許可します。管理者権限を使うのは入力用のプロセスだけです。共有を停止すると終了します。
+
+通常の権限で起動し、**F12** で操作を戻してからキーを離します。発行元が不明と表示されたら、実行ファイルの場所を確認してください。場所が異なる場合や別のアカウントを求められた場合はキャンセルします。オフにすると操作がホストに戻ります。ペアリング、プレビュー、更新、通信は通常権限のアプリで処理します。Windows アプリでのみ有効にでき、最後の操作対象が切断または一時停止すると終了します。確認画面やロック画面はその PC で操作してください。

@@ -136,7 +136,7 @@ impl Outbox {
     }
 
     #[cfg(any(windows, test))]
-    fn pulse(&self) {
+    pub(super) fn pulse(&self) {
         let mut b = self.buffer.lock();
         if b.keys.stats.guard
             && !b.closed
@@ -146,7 +146,7 @@ impl Outbox {
         {
             b.keys.signal = Some(KeySignal::Pulse);
             b.keys.last_pulse = Some(Instant::now());
-            self.ready.notify_one();
+            self.notify_input();
         }
     }
 }

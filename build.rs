@@ -9,6 +9,12 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
             .set_icon("web/dist-native/omniarrow.ico")
+            .append_rc_content(
+                r#"101 CURSOR "web/dist-native/canvas-arrow.cur"
+102 CURSOR "web/dist-native/canvas-point.cur"
+103 CURSOR "web/dist-native/canvas-hold.cur"
+104 CURSOR "web/dist-native/canvas-blocked.cur""#,
+            )
             .set("ProductName", "Omni Arrow")
             .set("FileDescription", "Omni Arrow")
             .compile()

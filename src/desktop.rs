@@ -583,6 +583,15 @@ impl eframe::App for Window {
             }));
         }
         self.draw(ctx, &state);
+        #[cfg(windows)]
+        {
+            let area = self.workspace.cursor_area.take();
+            let active = self.panel == Panel::Main
+                && area.is_some_and(|r| {
+                    ctx.input(|i| i.pointer.hover_pos().is_some_and(|p| r.contains(p)))
+                });
+            chrome::canvas_cursor(active.then(|| ctx.output(|o| o.cursor_icon)));
+        }
         if self
             .app
             .measure_link

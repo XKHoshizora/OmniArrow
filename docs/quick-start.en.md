@@ -2,7 +2,7 @@
 
 Run the same version on both computers and connect them to the same trusted local network. Wallpaper and screen previews are off by default. Input sharing works with both off.
 
-On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.9.4/docs/windows.md).
+On Windows, choose [setup or portable ZIP](https://github.com/XKHoshizora/OmniArrow/blob/v0.9.5/docs/windows.md).
 
 **On a Mac**, open the DMG and drag Omni Arrow from the left onto the folder on the right. After copying, eject the disk image in Finder. Press **⇧⌘A** in Finder to open Applications, then double-click Omni Arrow.
 
@@ -16,7 +16,7 @@ Release any held buttons or keys. Move the pointer past the right edge of the fi
 
 ## Arrange three or more computers
 
-With 0.9.4 on both computers, move a screen on the host to update the pair’s relative positions on the receiver. The mouse and keyboard icons show where the next input will go. Press **F11** on the host to release a pinned keyboard.
+With 0.9.5 on both computers, move a screen on the host to update the pair’s relative positions on the receiver. The mouse and keyboard icons show where the next input will go. Press **F11** on the host to release a pinned keyboard.
 
 A **solid blue line** marks an available crossing. When the mouse or keyboard switches screens, a dot travels toward the computer taking control.
 
@@ -30,6 +30,8 @@ Move any screen, including the host. Drag near a neighbour to snap, drop on its 
 
 - Drag the background to pan. Scroll to zoom around the pointer. Double-click the background or press **F** to fit all screens. Use the controls at the bottom left to find the host, undo or redo a move.
 - Click or right-click a remote screen and choose **Pause input** to keep its connection and any active previews. Choose **Resume** on its card to use it again. **Disconnect device** ends that connection and keeps the pairing and position. Press **F12** to bring both inputs home.
+
+**If the pointer stops at the edge of a Windows administrator window**, switch to a regular window first. To keep the administrator window in front, open **Settings → Preferences → Enhanced compatibility → Enable once** on the Windows host and review the Windows prompt. Only the input component runs as administrator. It closes when sharing stops.
 
 ## When macOS needs permission
 
@@ -51,10 +53,10 @@ Mutual previews ask again unless both devices opt in to the same mode. Revoke sa
 
 ## Get updates
 
-Install 0.9.4 manually once if you use 0.6.1 or earlier. New profiles check GitHub daily. A blue dot on **Settings** points to a new version. Manage daily checks or check manually under **Settings → Updates**. Upgrades preserve your preference. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
+Install 0.9.5 manually once if you use 0.6.1 or earlier. New profiles check GitHub daily. A blue dot on **Settings** points to a new version. Manage daily checks or check manually under **Settings → Updates**. Upgrades preserve your preference. Confirm the download, stop sharing and choose **Restart and update**. Debian packages open in the system installer. Keep the app in a writable location.
 
 **Coming from 0.5?** Update both computers. Compare the pairing codes again to recognize the new device identities. Your saved layout is kept. The short connection code only locates the host.
 
 **Can’t connect?** Stop sharing and check both computers are on the same network. Recreate the invite, using the network options if needed. Check the host firewall on the trusted network and Wi-Fi client isolation. On macOS, allow Accessibility and, when hosting, Input Monitoring if prompted. On Linux use X11.
 
-[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.9.4/docs/README.en.md)
+[Full English guide](https://github.com/XKHoshizora/OmniArrow/blob/v0.9.5/docs/README.en.md)

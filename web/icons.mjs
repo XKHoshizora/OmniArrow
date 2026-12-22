@@ -57,6 +57,35 @@ const images = sizes.map((size, i) => {
 })
 write('omniarrow.ico', Buffer.concat([header, ...images]))
 
+// The same 24-pixel artwork and hotspots as the browser. Each cursor has
+// a transparent gutter to fit the Windows 32-pixel system cursor box.
+for (const [name, x, y] of [
+  ['arrow', 2, 2],
+  ['point', 9, 2],
+  ['hold', 12, 12],
+  ['blocked', 12, 12],
+]) {
+  const svg = readFileSync(new URL(`./public/pointers/${name}.svg`, import.meta.url), 'utf8')
+  const padded = svg.replace('viewBox="0 0 24 24"', 'viewBox="0 0 32 32"')
+  const sizes = [32, 40, 48, 56, 64, 72, 80, 96, 112, 128]
+  const directory = Buffer.alloc(6 + sizes.length * 16)
+  directory.writeUInt16LE(2, 2)
+  directory.writeUInt16LE(sizes.length, 4)
+  let offset = directory.length
+  const frames = sizes.map((size, i) => {
+    const png = draw(padded, size).asPng()
+    const entry = 6 + 16 * i
+    directory[entry] = directory[entry + 1] = size
+    directory.writeUInt16LE(Math.round((x * size) / 32), entry + 4)
+    directory.writeUInt16LE(Math.round((y * size) / 32), entry + 6)
+    directory.writeUInt32LE(png.length, entry + 8)
+    directory.writeUInt32LE(offset, entry + 12)
+    offset += png.length
+    return png
+  })
+  write(`canvas-${name}.cur`, Buffer.concat([directory, ...frames]))
+}
+
 function chunk(id, data) {
   const info = Buffer.alloc(8)
   info.write(id, 0, 'ascii')

@@ -126,11 +126,29 @@ Linux checks the current logind session over D-Bus before and after capture. A d
 
 | File under `src/native` | Host | Receiver |
 | --- | --- | --- |
-| `windows.rs` | Low-level hooks on one message loop, virtual desktop bounds | Scan codes and absolute coordinates via SendInput |
+| `windows.rs` | Independent mouse and keyboard message loops, virtual desktop bounds | Scan codes and absolute coordinates via SendInput |
 | `macos.rs` | Quartz event tap, primary display in logical points | Quartz mouse events, scroll axes and physical key map |
 | `linux.rs` | XInput 2.1 for local activity, separate X11 grabs and pointer queries | XTest with evdev-based X11 keycodes |
 
 `mod.rs` tracks held inputs and cleans up on loss of focus or connection. Windows hides the local cursor and parks it close to the departure edge. macOS parks an idle pointer along the lower edge, away from hot corners. The router uses one desktop rectangle per computer. Reconnect after changes to monitor geometry.
+
+### Windows handoff and recovery
+
+At a local edge the Windows host stages a destination and a generation number. The mouse thread checks the input desktop, finds an anchor within the existing cursor bounds and asks Windows to move there. Only a successful request with the current generation can change the displayed owner, move the keyboard or send the first motion. Reclaim, a new click, a layout change or a desktop switch invalidates a pending handoff.
+
+A rejected entry leaves the pointer local and preserves any keyboard pin. Move back into the desktop before trying the edge again. A failed return or confirmed loss of capture cancels outstanding input and releases remote holds. After startup, a failed input loop can restart with backoff while the listener, trusted sessions and preview permissions stay intact. Cursor samples only help detect a missing hook. They never generate input. A failed [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) call alone cannot establish why Windows rejected a move.
+
+The canvas uses the normal desktop cursor outside its client area. Within that area, Windows loads four private cursor resources from the same artwork as the browser console. Hovering a card selects a hand. Only an active drag selects a closed hand or a prohibited drop. Windows high contrast and browser forced colors use system cursors.
+
+### Enhanced compatibility on Windows
+
+The host starts with its existing input loop. A missing movement at an enabled screen edge can prompt a check of the foreground application's elevation bit. This check reads no window contents. It can offer a link to Preferences. It cannot start an elevated process. Only a local action in the native Windows host can request Windows consent. The browser, a pairing and a reconnect have no such action.
+
+On approval, the same executable starts in a dedicated input role before loading a profile, the network runtime, the update client or any previews. The ordinary host retains those responsibilities. The two input loops run in turn. Both use the same router, keyboard policy, F12 recovery and cursor parking code. The component runs only for the current sharing session. Loss of the last enabled peer, an explicit stop or a broken control pipe ends that role. No service or elevated login task is installed.
+
+The host owns one local, owner-restricted message pipe. It checks the client against the process handle returned by Windows. The input component checks the pipe server PID, executable path, account, session and non-elevated token. The host describes anonymous screen geometry, repeat policy and focus changes. There is no host-to-component command for injecting keys, running a program or opening a file. The component returns only remote input and routing status. The host maps slots to authenticated peers and rejects expired input or a stale layout generation. The first message and steady-state I/O have separate deadlines. An interrupted transfer releases pending holds without replaying the batch.
+
+The Windows consent screen and a locked desktop remain local. If the user cancels authorization, the regular input loop resumes. A failed launch does not trigger another prompt. The option is not saved in a device profile.
 
 ## Release updates
 

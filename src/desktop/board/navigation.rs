@@ -7,6 +7,8 @@ use super::{
 
 #[derive(Default)]
 pub(in crate::desktop) struct Workspace {
+    #[cfg(windows)]
+    pub(in crate::desktop) cursor_area: Option<Rect>,
     view: Option<View>,
     transition: Option<(View, View, f64)>,
     past_area: Option<Rect>,
@@ -38,6 +40,10 @@ impl Workspace {
     pub(in crate::desktop) fn cancel(&mut self) {
         self.menu = None;
         self.pan = None;
+    }
+
+    pub(super) fn panning(&self) -> bool {
+        self.pan.is_some()
     }
 
     pub(super) fn grid(r: Rect, p: Palette, view: View) -> Shape {
@@ -189,11 +195,7 @@ impl Workspace {
             {
                 self.pan = None;
             }
-            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
             return true;
-        }
-        if background.hovered() {
-            ui.ctx().set_cursor_icon(CursorIcon::Grab);
         }
         if background.double_clicked()
             || ui.input(|i| i.key_pressed(Key::F) && i.modifiers.is_none())

@@ -381,10 +381,35 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   const percent = button(host, '原始大小 (100%)')
   const bounds = await board.boundingBox()
   const original = await desk.boundingBox()
+  const arrow = /pointers\/arrow\.svg"\) 2 2, default$/
+  const point = /pointers\/point\.svg"\) 9 2, pointer$/
+  const hold = /pointers\/hold\.svg"\) 12 12, grabbing$/
+  await expect(board).toHaveCSS('cursor', arrow)
+  await expect(desk).toHaveCSS('cursor', point)
+  await expect(left).toHaveCSS('cursor', point)
+  // A valid computed cursor alone doesn't guarantee the embedded console
+  // serves a decodable SVG under its real content security policy.
+  for (const name of ['arrow', 'point', 'hold', 'blocked']) {
+    const size = await board.evaluate(async (node, key) => {
+      const value = getComputedStyle(node).getPropertyValue('--canvas-' + key)
+      const img = new Image()
+      img.src = value.match(/url\(["']?([^)"']+)["']?\)/)[1]
+      await img.decode()
+      return [img.naturalWidth, img.naturalHeight]
+    }, name)
+    expect(size).toEqual([24, 24])
+  }
+  await host.emulateMedia({ forcedColors: 'active' })
+  await expect(desk).toHaveCSS('cursor', 'pointer')
+  await expect(board).toHaveCSS('cursor', 'default')
+  await host.emulateMedia({ forcedColors: 'none' })
   await host.mouse.move(bounds.x + 60, bounds.y + 44)
   await host.mouse.down()
+  await expect(board).toHaveCSS('cursor', arrow)
   await host.mouse.move(bounds.x + 132, bounds.y + 72, { steps: 5 })
+  await expect(board).toHaveCSS('cursor', hold)
   await host.mouse.up()
+  await expect(board).toHaveCSS('cursor', arrow)
   expect(Math.abs((await desk.boundingBox()).x - original.x - 72)).toBeLessThan(1)
   await host.mouse.wheel(0, -100)
   await expect(percent).not.toHaveText('100%')
@@ -397,6 +422,7 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await host.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
   await host.mouse.down()
   await host.mouse.move(before.x + 50, before.y + 10, { steps: 4 })
+  await expect(left).toHaveCSS('cursor', hold)
   await expect(board.locator('.links .proposed')).toHaveCount(1)
   const crest = board.locator('.wire:has(.proposed) .crest')
   await expect(crest).toHaveCSS('animation-name', 'preview-sweep')
@@ -415,9 +441,23 @@ test('pair two desktops, move them, split focus and return home', async ({ deskt
   await host.emulateMedia({ reducedMotion: 'no-preference' })
   await shot(host, 'dragging')
   await host.keyboard.press('Escape')
+  await expect(left).toHaveCSS('cursor', point)
   await host.mouse.up()
   await expect(board.locator('.links .proposed')).toHaveCount(0)
   await expect(board.getByRole('menu')).toHaveCount(0)
+  expect(await left.boundingBox()).toEqual(before)
+  // The capturing card still owns the pointer outside the canvas. Re-entry
+  // should resume the gesture. Releasing outside must never move the device.
+  const blocked = /pointers\/blocked\.svg"\) 12 12, not-allowed$/
+  await host.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
+  await host.mouse.down()
+  await host.mouse.move(bounds.x + 20, bounds.y - 10)
+  await expect(left).toHaveCSS('cursor', blocked)
+  await host.mouse.move(before.x + 28, before.y + 18)
+  await expect(left).toHaveCSS('cursor', hold)
+  await host.mouse.move(bounds.x + 20, bounds.y - 10)
+  await host.mouse.up()
+  await expect(left).toHaveCSS('cursor', point)
   expect(await left.boundingBox()).toEqual(before)
   // Delay two consecutive planner responses. The first pointer move has
   // no result yet; the second has an up-to-date card and a provisional edge.

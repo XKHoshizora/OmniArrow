@@ -28,6 +28,17 @@ For a synthetic motion sequence, point `OA_PREVIEW_TO` at an empty directory. Us
 
 Movie capture forces repaints. To assess real frame pacing, measure elapsed time between updates in an isolated window with a fixed synthetic layout, no pointer movement and no screenshot requests. Compare a visible active route with reduced motion and an open dialog. Only the active route should add frames to the normal status refresh.
 
+### Check Windows handoff and canvas cursors
+
+The regular Windows suite covers denied entry, delayed completion, key and button releases, lock transitions, and two loopback peers during a capture restart. It also checks cursor hotspots at ten sizes. On a Windows test machine with a native Rust toolchain, run the two private desktop cases separately after building the web assets.
+
+```powershell
+python -B scripts/target_cache.py run cargo test --locked qa_capture_recovery -- --ignored --test-threads=1
+python -B scripts/target_cache.py run cargo test --locked qa_canvas_cursor_window -- --ignored --test-threads=1
+```
+
+Both tests create a temporary desktop that stays inactive. Keep the filters in place. Other ignored tests can move the real pointer. For a physical comparison use the same build, peer and screen edge in both runs. Check a normal foreground window, the affected window, then the normal window again. Compare hook delivery, edge detection, placement and completed round trips. Keep desktop contents and keystrokes out of diagnostics.
+
 ### Measure live link motion
 
 With the owner's consent, launch the native app with `--config-dir PATH --session-stats --compare-links` and keep the canvas visible. Start sharing and approve previews through the ordinary interface. The comparison changes only the local visualization. It cycles through Still, Breathe and Traffic in 30-second Unix time slots, so machines with synchronized clocks can be compared. Choosing a style manually cancels the override. The comparison never writes the temporary style to preferences.
@@ -94,9 +105,9 @@ Each build takes an exclusive lock and checks free space. Allow 8 GiB on C, 24 G
 
 ### Windows setup
 
-Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.4-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
+Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.5-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
 
-On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.4-windows-x64-setup.exe dist/OmniArrow-0.9.4-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
+On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.5-windows-x64-setup.exe dist/OmniArrow-0.9.5-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
 
 
 To assemble a local archive after building, use `python scripts/package.py TARGET PATH_TO_BINARY` with the Rust target triple. The script checks the embedded assets and collects notices for installed dependencies. Packaging does not sign or publish binaries.

@@ -19,8 +19,18 @@ mod update;
 use anyhow::{Context, Result, bail};
 use std::path::PathBuf;
 
+fn main() -> Result<()> {
+    #[cfg(windows)]
+    if let Some(result) = native::input_component() {
+        // No profile, async runtime, network, updater, console or tray.
+        // Do not print the arguments or the contents of an IPC error.
+        std::process::exit(if result.is_ok() { 0 } else { 1 });
+    }
+    main_app()
+}
+
 #[tokio::main(flavor = "multi_thread", worker_threads = 2)]
-async fn main() -> Result<()> {
+async fn main_app() -> Result<()> {
     #[cfg(any(windows, target_os = "macos"))]
     let cli = std::env::args_os().skip(1).any(|a| {
         matches!(

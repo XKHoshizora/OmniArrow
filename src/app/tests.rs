@@ -151,6 +151,76 @@ fn link_effect_is_local_persists_and_defaults_on_older_configs() {
 }
 
 #[test]
+#[cfg(windows)]
+fn host_preserves_both_sessions_across_rejected_entry_and_capture_restart() {
+    use crate::router::Recovery;
+
+    struct Sessions([Arc<App>; 3]);
+    impl Drop for Sessions {
+        fn drop(&mut self) {
+            for app in &self.0 {
+                app.stop();
+            }
+        }
+    }
+    let _guard = SERIAL.lock();
+    let dir = tempdir().unwrap();
+    let (h, _) = make(dir.path(), "Desk", "Windows", 3440, 1440);
+    let (m, mac) = make(dir.path(), "Notebook", "macOS", 1440, 900);
+    let (l, linux) = make(dir.path(), "Board", "Linux", 1920, 1280);
+    let _sessions = Sessions([h.clone(), m.clone(), l.clone()]);
+    let left = pair(&h, &m, "left");
+    let below = pair(&h, &l, "down");
+    let host = router(&h);
+    let first = router(&m);
+    let second = router(&l);
+    let positions = h.snapshot().positions;
+    let check_sessions = || {
+        let s = h.snapshot();
+        assert!(s.ready && !s.problem.is_empty());
+        assert_eq!(s.focus.mouse, LOCAL);
+        assert_eq!(s.focus.keyboard, LOCAL);
+        assert_eq!(s.devices.iter().filter(|d| d.online).count(), 2);
+    };
+    {
+        let mut r = host.lock();
+        r.capture_ready();
+        assert!(r.motion(0, 720, -32, 0));
+        let ticket = r.entry_ticket().unwrap();
+        assert!(r.reject_entry(ticket));
+    }
+    check_sessions();
+    assert!(mac.lock().is_empty());
+    let enter = |target: &str| {
+        let mut r = host.lock();
+        r.target("mouse", target).unwrap();
+        let ticket = r.entry_ticket().unwrap();
+        assert!(r.cursor_parked(ticket));
+        r.primary_click();
+        assert_eq!(r.focus.keyboard, target);
+    };
+    enter(&below);
+    assert!(host.lock().input(Event::Key(30, true)));
+    wait_for(|| linux.lock().contains(&Event::Key(30, true)));
+    host.lock()
+        .capture_failed(Recovery::Retrying, std::iter::empty());
+    check_sessions();
+    wait_for(|| linux.lock().contains(&Event::Key(30, false)));
+    assert!(host.lock().target("keyboard", &left).is_err());
+    host.lock().capture_ready();
+    enter(&left);
+    for down in [true, false] {
+        assert!(host.lock().input(Event::Key(31, down)));
+    }
+    wait_for(|| mac.lock().contains(&Event::Key(31, false)));
+    assert!(!linux.lock().contains(&Event::Key(31, true)));
+    assert_eq!(h.snapshot().positions, positions);
+    assert!(Arc::ptr_eq(&host, &router(&h)));
+    assert!(Arc::ptr_eq(&first, &router(&m)));
+    assert!(Arc::ptr_eq(&second, &router(&l)));
+}
+
+#[test]
 fn host_layout_and_owners_follow_drag_click_pin_and_rejoin() {
     let _guard = SERIAL.lock();
     let dir = tempdir().unwrap();

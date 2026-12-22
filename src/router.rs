@@ -13,6 +13,10 @@ mod guard;
 pub(crate) use guard::{KEY_LEASE, KeySignal};
 mod keyboard;
 use keyboard::{Keyboard, Route};
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub(crate) use windows::{Recovery, relay};
 
 pub const LOCAL: &str = "local";
 pub const SIDES: [&str; 4] = ["left", "right", "up", "down"];
@@ -153,6 +157,8 @@ impl Event {
 struct Pending {
     event: Event,
     queued: Instant,
+    #[cfg(windows)]
+    mode: Enqueue,
 }
 
 impl From<Event> for Pending {
@@ -160,6 +166,8 @@ impl From<Event> for Pending {
         Self {
             event,
             queued: Instant::now(),
+            #[cfg(windows)]
+            mode: Enqueue::Normal,
         }
     }
 }
@@ -179,6 +187,17 @@ struct Buffer {
     closed: bool,
 }
 impl Buffer {
+    // Keep the session, view commands and pending picture. An input barrier
+    // replaces the queue, so even a full queue has room for both releases.
+    fn cancel_input(&mut self) {
+        self.events.clear();
+        self.merge_motion = false;
+        self.last_key = None;
+        self.keys.stop_pulses();
+        self.events
+            .extend([Event::ReleaseKeys, Event::ReleaseMouse].map(Pending::from));
+    }
+
     // An unsent press represents the current hold until a matching release.
     // Motion, clicks and other keys may be interleaved with auto-repeat.
     // Only scan the bounded pending queue, never the history of sent input.
@@ -208,6 +227,8 @@ impl Buffer {
 #[derive(Default)]
 pub struct Outbox {
     pub activity: crate::activity::Activity,
+    #[cfg(windows)]
+    local_writer: Option<std::thread::Thread>,
     send_board: bool,
     buffer: Mutex<Buffer>,
     ready: Condvar,
@@ -220,6 +241,8 @@ pub enum Packet {
     End(SessionEnd),
 }
 
+#[cfg_attr(windows, derive(Serialize, Deserialize))]
+#[derive(Clone, Copy)]
 enum Enqueue {
     Normal,
     Seam,
@@ -232,6 +255,15 @@ pub enum SessionEnd {
     HostPaused,
 }
 impl Outbox {
+    fn notify_input(&self) {
+        #[cfg(windows)]
+        if let Some(writer) = &self.local_writer {
+            writer.unpark();
+            return;
+        }
+        self.ready.notify_one();
+    }
+
     pub fn new(send_board: bool) -> Self {
         Self {
             send_board,
@@ -306,12 +338,7 @@ impl Outbox {
         }
         b.input_paused = paused;
         if paused {
-            b.events.clear();
-            b.merge_motion = false;
-            b.last_key = None;
-            b.keys.stop_pulses();
-            b.events
-                .extend([Event::ReleaseKeys, Event::ReleaseMouse].map(Pending::from));
+            b.cancel_input();
             self.ready.notify_one();
         }
     }
@@ -334,6 +361,9 @@ impl Outbox {
         self.enqueue(Event::Move(at.0, at.1), Enqueue::Seam)
     }
     fn enqueue(&self, e: Event, mode: Enqueue) -> bool {
+        self.enqueue_at(e, mode, Instant::now())
+    }
+    fn enqueue_at(&self, e: Event, mode: Enqueue, queued: Instant) -> bool {
         let mut b = self.buffer.lock();
         if b.closed {
             return false;
@@ -367,9 +397,14 @@ impl Outbox {
             self.ready.notify_all();
             return false;
         }
-        b.events.push_back(e.into());
+        b.events.push_back(Pending {
+            event: e,
+            queued,
+            #[cfg(windows)]
+            mode,
+        });
         b.merge_motion = motion;
-        self.ready.notify_one();
+        self.notify_input();
         true
     }
     pub fn close(&self) {
@@ -457,7 +492,7 @@ pub struct Router {
     #[cfg(windows)]
     keyboard_activity: Option<Instant>,
     #[cfg(windows)]
-    input_recovered: Option<Instant>,
+    capture: windows::CaptureState,
     pos: Point,
     warp: Option<Point>,
     buttons: HashMap<u16, String>,
@@ -465,6 +500,8 @@ pub struct Router {
 
 impl Router {
     pub fn finish(&mut self) -> bool {
+        #[cfg(windows)]
+        self.stop_compatibility();
         self.home();
         for (_, queue) in self.peers.values() {
             queue.finish(SessionEnd::HostPaused);
@@ -493,7 +530,7 @@ impl Router {
             #[cfg(windows)]
             keyboard_activity: None,
             #[cfg(windows)]
-            input_recovered: None,
+            capture: windows::CaptureState::default(),
             pos: (0, 0),
             warp: None,
             buttons: HashMap::new(),
@@ -565,6 +602,11 @@ impl Router {
         }
     }
     fn rebuild(&mut self) {
+        #[cfg(windows)]
+        {
+            self.capture.cancel_entry();
+            self.relay_changed();
+        }
         self.routes = Routes::from(&self.positions, |id| {
             id == LOCAL || (self.online(id) && !self.paused.contains(id))
         });
@@ -643,6 +685,11 @@ impl Router {
             return;
         }
         self.policy = policy;
+        #[cfg(windows)]
+        if self.relay_follow(policy) {
+            self.publish_board();
+            return;
+        }
         self.keyboard.clear_typing();
         // A preference change is not an instruction to redirect a pinned keyboard.
         if !self.focus.split && policy == Follow::Always {
@@ -685,6 +732,8 @@ impl Router {
     pub fn target(&mut self, which: &str, id: &str) -> Result<()> {
         ensure!(id == LOCAL || self.online(id), tr!(not_online));
         ensure!(!self.paused.contains(id), tr!(controls_paused));
+        #[cfg(windows)]
+        ensure!(id == LOCAL || !self.capture.offline(), tr!(input_retrying));
         ensure!(matches!(which, "mouse" | "keyboard"), tr!(choose_input));
         if which == "keyboard" {
             self.split(true);
@@ -716,6 +765,21 @@ impl Router {
         self.publish_board();
     }
     fn set_mouse(&mut self, id: &str, at: Point) {
+        #[cfg(windows)]
+        if self.capture.stage(&self.focus.mouse, id, at) {
+            return;
+        }
+        self.commit_mouse(id, at);
+    }
+    fn cancel_remote_buttons(&mut self) {
+        // Consume the corresponding up even if ownership changed mid-click.
+        for owner in self.buttons.values_mut() {
+            if owner != LOCAL {
+                owner.clear()
+            }
+        }
+    }
+    fn commit_mouse(&mut self, id: &str, at: Point) {
         if self.focus.mouse == id {
             return;
         }
@@ -723,11 +787,7 @@ impl Router {
         if let Some((_, q)) = self.peers.get(&self.focus.mouse) {
             q.push(Event::ReleaseMouse);
         }
-        for owner in self.buttons.values_mut() {
-            if owner != LOCAL {
-                owner.clear()
-            }
-        }
+        self.cancel_remote_buttons();
         let follow = !self.focus.split && self.keyboard.follow_crossing(self.policy);
         self.focus.mouse = id.into();
         if id == LOCAL {
@@ -748,6 +808,10 @@ impl Router {
     // OS callbacks give absolute desktop coordinates at home, deltas while away.
     pub fn motion(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> bool {
         const INSET: i32 = 6;
+        #[cfg(windows)]
+        if self.capture.offline() || self.entry_pending() {
+            return self.entry_pending();
+        }
         let local = self.focus.mouse == LOCAL;
         if local && !self.focus.split && self.keyboard.remote_held() {
             self.sync_keyboard();
@@ -813,6 +877,10 @@ impl Router {
                 let id = id.to_owned();
                 self.sync_keyboard();
                 self.set_mouse(&id, at);
+                #[cfg(windows)]
+                if self.entry_pending() {
+                    return true;
+                }
                 return !local || self.focus.mouse != LOCAL;
             }
         }
@@ -840,6 +908,14 @@ impl Router {
             self.sync_keyboard();
             let home =
                 !self.focus.split && self.focus.mouse == LOCAL && self.focus.keyboard == LOCAL;
+            // Reclaim must consume F12 even during the pending OS operation.
+            // Repeats of a key already held on this machine remain local.
+            #[cfg(windows)]
+            let home = home && !self.entry_pending();
+            #[cfg(windows)]
+            if down && self.entry_pending() && !self.keyboard.tracks(code) {
+                self.capture.cancel_entry();
+            }
             match self.keyboard.route(
                 code,
                 down,
@@ -869,6 +945,10 @@ impl Router {
                 }
             }
             return true;
+        }
+        #[cfg(windows)]
+        if matches!(event, Event::Button(_, true) | Event::Wheel(..)) {
+            self.capture.cancel_entry();
         }
         if event == Event::Button(1, true) {
             self.primary_click();
@@ -915,10 +995,12 @@ impl Router {
         self.note_capture_fault();
         self.home();
         self.keyboard.recover(held);
-        self.input_recovered = Some(Instant::now());
+        self.capture.notice(Recovery::Keyboard);
     }
 
     pub fn input_desktop_lost(&mut self) {
+        self.capture.desktop_inactive = true;
+        self.capture.cancel_entry();
         // A desktop switch can hide any pending releases, including local
         // modifiers and mouse buttons. No hold crosses this boundary.
         if self.focus.mouse != LOCAL || self.focus.keyboard != LOCAL {
@@ -927,15 +1009,7 @@ impl Router {
             self.keyboard = Keyboard::default();
         }
         self.buttons.clear();
-    }
-
-    pub fn dismiss_recovery(&mut self) {
-        self.input_recovered = None;
-    }
-
-    pub fn recently_recovered(&self) -> bool {
-        self.input_recovered
-            .is_some_and(|at| at.elapsed() < Duration::from_secs(6))
+        self.warp = None;
     }
 
     pub fn clear_released_local_key(&mut self, code: u16) {

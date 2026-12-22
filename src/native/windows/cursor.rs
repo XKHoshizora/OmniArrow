@@ -2,7 +2,7 @@
 //! stationary Windows pointer over our own small, non-activating client area.
 //! This keeps the foreground keyboard target and the user's cursor scheme.
 use super::*;
-use std::sync::LazyLock;
+use std::sync::OnceLock;
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
 };
@@ -26,8 +26,6 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: usize, l: isize) 
 
 pub(super) struct Parking {
     hwnd: HWND,
-    pub x: i32,
-    pub y: i32,
 }
 
 // Leave room for a relative movement on either side of the hotspot. Keep
@@ -39,53 +37,69 @@ fn inset(value: i32, low: i32, high: i32) -> i32 {
     value.clamp(low + gap, high - 1 - gap)
 }
 
-fn anchor() -> POINT {
+fn anchor() -> Option<POINT> {
     let mut p = POINT::default();
+    let mut clip = windows_sys::Win32::Foundation::RECT::default();
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    // SAFETY: both structures are stack-allocated for these synchronous calls.
+    // SAFETY: all buffers are stack-allocated for these synchronous calls.
     unsafe {
-        if GetCursorPos(&mut p) != 0
-            && GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mut info) != 0
+        if GetCursorPos(&mut p) == 0
+            || GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mut info) == 0
+            || GetClipCursor(&mut clip) == 0
         {
-            let m = info.rcMonitor;
-            p.x = inset(p.x, m.left, m.right);
-            p.y = inset(p.y, m.top, m.bottom);
+            return None;
         }
     }
-    p
+    let m = info.rcMonitor;
+    if m.left >= m.right || m.top >= m.bottom {
+        return None;
+    }
+    p.x = inset(p.x, m.left, m.right);
+    p.y = inset(p.y, m.top, m.bottom);
+    // Never change another application's cursor bounds. A successful
+    // enqueue alone wouldn't tell us if Windows clipped the destination.
+    ((clip.left..clip.right).contains(&p.x) && (clip.top..clip.bottom).contains(&p.y)).then_some(p)
 }
 
 impl Parking {
     pub fn new() -> Self {
+        Self { hwnd: null_mut() }
+    }
+
+    pub fn park(&mut self) -> Option<POINT> {
+        let p = anchor()?;
         // SAFETY: the class name and window procedure live for the process.
         // A null class cursor lets WM_SETCURSOR select the empty cursor.
-        static REGISTERED: LazyLock<bool> = LazyLock::new(|| unsafe {
-            RegisterClassW(&WNDCLASSW {
-                lpfnWndProc: Some(window_proc),
-                hInstance: GetModuleHandleW(null()),
-                lpszClassName: CLASS,
-                ..Default::default()
-            }) != 0
-        });
-        // SAFETY: this window is created, pumped and destroyed on the hook
-        // thread. If unavailable, keep ordinary pointer routing operational.
+        // This thread is also the sole owner of the parking window. Retry
+        // temporary registration and creation failures on the next gesture.
+        static REGISTERED: OnceLock<()> = OnceLock::new();
         unsafe {
-            let POINT { x, y } = anchor();
-            let mut hwnd = null_mut();
-            if *REGISTERED {
+            if REGISTERED.get().is_none() {
+                if RegisterClassW(&WNDCLASSW {
+                    lpfnWndProc: Some(window_proc),
+                    hInstance: GetModuleHandleW(null()),
+                    lpszClassName: CLASS,
+                    ..Default::default()
+                }) == 0
+                {
+                    return None;
+                }
+                let _ = REGISTERED.set(());
+            }
+            if self.hwnd.is_null() {
                 // A layered, unpainted popup can pass hit tests through to
                 // the foreground window even with nonzero constant alpha.
                 // Only the physical pixel under the pointer needs to be ours.
-                hwnd = CreateWindowExW(
+                self.hwnd = CreateWindowExW(
                     WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
                     CLASS,
                     null(),
                     WS_POPUP,
-                    x,
-                    y,
+                    p.x,
+                    p.y,
                     1,
                     1,
                     null_mut(),
@@ -94,32 +108,24 @@ impl Parking {
                     null(),
                 );
             }
-            Self { hwnd, x, y }
-        }
-    }
-
-    pub fn show(&mut self, away: bool) {
-        if self.hwnd.is_null() {
-            return;
-        }
-        // SAFETY: this object owns the window. Never activate it or take focus.
-        unsafe {
-            if away {
-                let POINT { x, y } = anchor();
-                self.x = x;
-                self.y = y;
-                SetWindowPos(
+            (!self.hwnd.is_null()
+                && SetWindowPos(
                     self.hwnd,
                     HWND_TOPMOST,
-                    x,
-                    y,
+                    p.x,
+                    p.y,
                     0,
                     0,
                     SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
-            } else {
-                ShowWindow(self.hwnd, SW_HIDE);
-            }
+                ) != 0)
+                .then_some(p)
+        }
+    }
+
+    pub fn hide(&self) {
+        if !self.hwnd.is_null() {
+            // SAFETY: this object owns the non-activating window.
+            unsafe { ShowWindow(self.hwnd, SW_HIDE) };
         }
     }
 }
@@ -186,11 +192,8 @@ fn visible_cursor_round_trip() {
     };
     for normal_return in [true, false] {
         let mut park = Parking::new();
-        assert!(!park.hwnd.is_null());
-        park.show(true);
-        desktop
-            .inject(Event::Move(park.x - ox, park.y - oy))
-            .unwrap();
+        let p = park.park().unwrap();
+        desktop.inject(Event::Move(p.x - ox, p.y - oy)).unwrap();
         pump();
         let (visible, pos) = sample();
         // SAFETY: these calls neither activate nor change other windows.
@@ -201,7 +204,7 @@ fn visible_cursor_round_trip() {
         assert!(!visible, "pointer still visible over the parking window");
         if normal_return {
             desktop.inject(Event::Move(at.x - ox, at.y - oy)).unwrap();
-            park.show(false);
+            park.hide();
         }
         drop(park);
         pump();

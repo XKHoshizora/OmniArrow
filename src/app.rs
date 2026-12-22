@@ -374,8 +374,17 @@ impl App {
             let router = r.live.router.lock();
             s.focus = router.focus.clone();
             #[cfg(windows)]
-            if s.problem.is_empty() && router.recently_recovered() {
-                s.problem = tr!(input_recovered).into();
+            if s.problem.is_empty()
+                && let Some(reason) = router.recovery()
+            {
+                use crate::router::Recovery;
+                s.problem = match reason {
+                    Recovery::Keyboard => tr!(input_recovered),
+                    Recovery::Pointer => tr!(cursor_returned),
+                    Recovery::Retrying => tr!(input_retrying),
+                    Recovery::MouseGap => tr!(mouse_recovered),
+                }
+                .into();
             }
             if s.problem.is_empty() && router.recently_released_keys() {
                 s.problem = tr!(keys_expired).into();
@@ -424,6 +433,38 @@ impl App {
         cfg.save(&self.path).context(tr!(save_device_error))?;
         i.cfg = cfg;
         Ok(())
+    }
+
+    // This is intentionally not an app/console command. Only the Windows
+    // preferences surface can ask for a new, session-scoped UAC prompt.
+    #[cfg(windows)]
+    pub(crate) fn compatibility(&self) -> crate::router::relay::Mode {
+        if crate::native::running_elevated() {
+            return crate::router::relay::Mode::ElevatedApp;
+        }
+        self.inner
+            .lock()
+            .run
+            .as_ref()
+            .filter(|r| r.live.host)
+            .map_or_else(Default::default, |r| {
+                r.live.router.lock().compatibility_display()
+            })
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn set_compatibility(&self, enable: bool) -> Result<()> {
+        ensure!(
+            !enable || !crate::native::running_elevated(),
+            tr!(compat_elevated)
+        );
+        let i = self.inner.lock();
+        let run = i
+            .run
+            .as_ref()
+            .filter(|r| r.live.host && r.ready && !r.live.stopped())
+            .context(tr!(compat_host))?;
+        run.live.router.lock().request_compatibility(enable)
     }
 
     pub fn stop(&self) {
@@ -708,6 +749,10 @@ impl App {
                     .filter(|r| r.live.host && r.ready)
                     .context(tr!(start_first))?;
                 let mut router = r.live.router.lock();
+                #[cfg(windows)]
+                if router.relay_action(&c.action, &c.which, &c.id, c.split)? {
+                    return Ok(());
+                }
                 match c.action.as_str() {
                     "home" => router.home(),
                     "split" => router.split(c.split),

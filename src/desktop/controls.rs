@@ -478,5 +478,54 @@ impl Window {
             }
             x = b.left() - 11.;
         }
+        #[cfg(windows)]
+        if enabled && x - net_r.right() >= 46. {
+            use crate::router::relay::Mode;
+            let (label, hint) = match self.app.compatibility() {
+                Mode::Active => (tr!(compat_active), tr!(compat_on)),
+                Mode::Suggested => (tr!(compat_suggest), tr!(compat_hint)),
+                Mode::Failed => (tr!(compat_standard), tr!(compat_failed)),
+                _ => return,
+            };
+            let full = measure(&c, label, 13., true) + 42.;
+            let width = if full <= x - net_r.right() - 16. {
+                full
+            } else {
+                30.
+            };
+            let pill = rect(net_r.right() + 16., y - 14., width, 28.);
+            let res = target(ui, pill, "input-compatibility", label, true, Sense::click());
+            c.rect_filled(
+                pill,
+                14,
+                if res.hovered() {
+                    tint(p.wash, p.blue, 0.12)
+                } else {
+                    p.wash
+                },
+            );
+            icon(
+                &c,
+                Glyph::Mouse,
+                pill.left_center() + vec2(15., 0.),
+                16.,
+                p.blue,
+            );
+            if width == full {
+                text(
+                    &c,
+                    pill.left_center() + vec2(29., 0.),
+                    Align2::LEFT_CENTER,
+                    label,
+                    13.,
+                    true,
+                    p.blue,
+                );
+            }
+            if res.on_hover_text(hint).clicked() {
+                self.navigate(Panel::Settings, s);
+                self.settings_page = SettingsPage::General;
+            }
+        }
     }
 }

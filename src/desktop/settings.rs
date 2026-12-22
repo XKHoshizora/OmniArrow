@@ -159,6 +159,8 @@ impl Window {
     fn preferences(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
         heading(ui, tr!(language), Glyph::Language, None, p);
         self.language_picker(ui, s, p);
+        #[cfg(windows)]
+        self.input_compatibility(ui, s, p);
         let hint = match s.link_effect {
             LinkEffect::Breathe => tr!(link_breathe_hint),
             LinkEffect::Static => tr!(link_static_hint),
@@ -223,6 +225,78 @@ impl Window {
             }
             self.launch_at_login = setup::login_enabled();
         }
+    }
+
+    #[cfg(windows)]
+    fn input_compatibility(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {
+        use crate::router::relay::Mode;
+        let mode = self.app.compatibility();
+        let available = s.role == "host"
+            && s.ready
+            && s.devices
+                .iter()
+                .any(|d| d.online && !s.paused.contains(&d.id));
+        let active = mode == Mode::Active;
+        let pending = matches!(mode, Mode::Starting | Mode::Stopping);
+        let hint = match mode {
+            Mode::ElevatedApp => tr!(compat_elevated),
+            Mode::Active => tr!(compat_on),
+            Mode::Starting => tr!(compat_starting),
+            Mode::Stopping => tr!(compat_stopping),
+            Mode::Cancelled => tr!(compat_cancelled),
+            Mode::Failed => tr!(compat_failed),
+            _ if !available => tr!(compat_host),
+            _ => tr!(compat_hint),
+        };
+        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.), Sense::hover());
+        let at = r.left_center() + vec2(10., 0.);
+        if pending {
+            self.activity_mark(ui, at, 7., p);
+        } else {
+            icon(
+                ui.painter(),
+                Glyph::Shield,
+                at,
+                17.,
+                if active { p.blue } else { p.muted },
+            );
+        }
+        text(
+            ui.painter(),
+            r.left_center() + vec2(27., 0.),
+            Align2::LEFT_CENTER,
+            tr!(compat_title),
+            14.,
+            true,
+            p.ink,
+        );
+        let title = if active {
+            tr!(compat_off)
+        } else {
+            tr!(compat_once)
+        };
+        let width = (measure(ui.painter(), title, 14., true) + 30.).max(82.);
+        let enabled =
+            !pending && mode != Mode::ElevatedApp && (active || available) && self.busy.is_none();
+        let action = button(
+            ui,
+            rect(r.right() - width, r.top() + 2., width, 32.),
+            title,
+            None,
+            Kind::Line,
+            enabled,
+            p,
+        );
+        if action.on_hover_text(tr!(compat_hint)).clicked() && enabled {
+            self.error = self
+                .app
+                .set_compatibility(!active)
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
+        }
+        ui.label(RichText::new(hint).font(font(13., false)).color(p.muted));
+        ui.separator();
     }
 
     fn device_settings(&mut self, ui: &mut Ui, s: &Snapshot, p: Palette) {

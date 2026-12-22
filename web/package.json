@@ -1,6 +1,6 @@
 {
   "name": "omniarrow-console",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "scripts": {
     "format": "prettier --write src tests icons.mjs vite.config.ts tsconfig.json package.json index.html",
     "check": "prettier --check src tests icons.mjs vite.config.ts tsconfig.json package.json index.html",

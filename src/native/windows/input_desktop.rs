@@ -20,6 +20,18 @@ impl Default for Access {
 }
 
 impl Access {
+    pub fn attach(router: &Shared, keys: &keyboard::SharedKeys) -> Self {
+        // Reconcile the actual desktop even if a pump was restarted while
+        // locked. Hook installation alone doesn't make this desktop active.
+        let active = receiving_input();
+        let mut state = Self {
+            next: Instant::now() + Duration::from_millis(125),
+            active: !active,
+        };
+        state.observe(active, router, keys);
+        state
+    }
+
     pub fn active(&mut self, router: &Shared, keys: &keyboard::SharedKeys) -> bool {
         let now = Instant::now();
         if now >= self.next {
@@ -34,6 +46,8 @@ impl Access {
             let mut router = router.lock();
             *keys.lock() = keys::Keys::default();
             router.input_desktop_lost();
+        } else if !self.active && active {
+            router.lock().desktop_resumed();
         }
         self.active = active;
     }

@@ -20,6 +20,8 @@ use windows_sys::Win32::{
 
 const SUBCLASS: usize = 1;
 const BUTTONS: [u32; 3] = [HTMINBUTTON, HTMAXBUTTON, HTCLOSE];
+mod pointer;
+pub(in crate::desktop) use pointer::canvas_cursor;
 
 struct State {
     ctx: Context,
@@ -27,6 +29,7 @@ struct State {
     hot: Option<usize>,
     pressed: Option<u32>,
     icons: [Option<WindowIcon>; 2],
+    pointers: pointer::Pointers,
 }
 thread_local! {
     // The sole root window and all its messages belong to the UI thread.
@@ -37,12 +40,14 @@ pub(in crate::desktop) fn install(handle: isize, ctx: Context) {
     // SAFETY: the handle comes from the live root window on this UI thread.
     // No borrowed pointer is retained or passed as subclass data.
     if unsafe { SetWindowSubclass(handle as HWND, Some(procedure), SUBCLASS, 0) } != 0 {
+        let pointers = pointer::Pointers::new(handle as HWND);
         STATE.set(Some(State {
             ctx,
             layout: None,
             hot: None,
             pressed: None,
             icons: [None, None],
+            pointers,
         }));
         // SAFETY: the root window is attached to this thread.
         unsafe { refresh_icons(handle as HWND, GetDpiForWindow(handle as HWND)) };
@@ -209,6 +214,21 @@ unsafe extern "system" fn procedure(
     // local, and no RefCell borrow is held across a call into Win32.
     unsafe {
         match msg {
+            WM_SETCURSOR if w as HWND == hwnd && l as u16 == HTCLIENT as u16 => {
+                if pointer::apply() {
+                    return 1;
+                }
+            }
+            pointer::REFRESH => {
+                pointer::refresh(hwnd);
+                return 0;
+            }
+            WM_SETTINGCHANGE | WM_DPICHANGED => {
+                if msg == WM_DPICHANGED {
+                    refresh_icons(hwnd, (w & 0xffff) as u32);
+                }
+                pointer::reload(hwnd);
+            }
             WM_NCHITTEST => {
                 if let Some(result) = hit(hwnd, l, true) {
                     return result as LRESULT;
@@ -272,7 +292,6 @@ unsafe extern "system" fn procedure(
                 return 0;
             }
             WM_NCMOUSELEAVE | WM_MOUSEMOVE => hover(HTNOWHERE),
-            WM_DPICHANGED => refresh_icons(hwnd, (w & 0xffff) as u32),
             WM_NCDESTROY => {
                 RemoveWindowSubclass(hwnd, Some(procedure), SUBCLASS);
                 let result = DefSubclassProc(hwnd, msg, w, l);

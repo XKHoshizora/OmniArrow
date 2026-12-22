@@ -39,6 +39,7 @@ import {
 type BoardProps = Props & { add: (s: Side) => void; inspect: (id: string) => void }
 type Grip = {
   pointer: number
+  holder: HTMLElement
   start: Point
   view: View
   id?: string
@@ -64,7 +65,8 @@ export function Board({ s, send, add, inspect }: BoardProps) {
   const [manual, setView] = useState<View>()
   const [menu, setMenu] = useState<string>()
   const [panning, pan] = useState(false)
-  const [drag, setDrag] = useState<Proposal>()
+  const [deviceDrag, setDrag] = useState<Proposal | 'outside'>()
+  const drag = deviceDrag === 'outside' ? undefined : deviceDrag
   const { proposal, preview, clear } = usePlacement()
   const [area, resize] = useState({ width: 760, height: 437 })
   const geo = geometry(area, s.positions, manual)
@@ -76,8 +78,11 @@ export function Board({ s, send, add, inspect }: BoardProps) {
   const disabled = !!menu && !!s.paused?.includes(menu)
   const key = devices.map((d) => d.id).join(':')
   function cancel() {
-    if (grip.current) blockClick.current = true
+    const current = grip.current
+    if (current) blockClick.current = true
     grip.current = undefined
+    if (current?.holder.hasPointerCapture(current.pointer))
+      current.holder.releasePointerCapture(current.pointer)
     clear()
     setDrag(undefined)
     pan(false)
@@ -143,6 +148,7 @@ export function Board({ s, send, add, inspect }: BoardProps) {
     holder.setPointerCapture(e.pointerId)
     grip.current = {
       pointer: e.pointerId,
+      holder,
       start: { x: e.clientX, y: e.clientY },
       view,
       dragged: false,
@@ -162,7 +168,7 @@ export function Board({ s, send, add, inspect }: BoardProps) {
     }
     const rect = board.current!.getBoundingClientRect()
     if (!inside({ x: e.clientX - rect.left, y: e.clientY - rect.top }, geo.width, geo.height)) {
-      setDrag(undefined)
+      setDrag('outside')
       clear()
       return
     }
@@ -296,7 +302,8 @@ export function Board({ s, send, add, inspect }: BoardProps) {
         step.x < 226 || step.y < 141 ? 'compact' : '',
         step.x < 124 || step.y < 100 ? 'miniature' : '',
         panning ? 'panning' : '',
-        drag ? 'moving-device' : '',
+        deviceDrag ? 'moving-device' : '',
+        deviceDrag === 'outside' || invalid ? 'invalid-drop' : '',
       ].join(' ')}
       style={{
         backgroundPosition: view.x + 'px ' + view.y + 'px',

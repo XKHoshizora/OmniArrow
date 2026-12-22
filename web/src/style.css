@@ -257,7 +257,6 @@ p {
   z-index: 3;
 }
 .board .screen {
-  cursor: grab;
   touch-action: none;
   width: 100%;
   height: 100%;
@@ -502,7 +501,6 @@ body:has([role='dialog'], dialog[open]) .wire .handoff {
   height: 7.85rem;
   width: 100%;
   padding: 0.75rem 1.4rem 1rem;
-  cursor: grab;
   touch-action: none;
 }
 .tile-head {
@@ -618,7 +616,6 @@ body:has([role='dialog'], dialog[open]) .wire .handoff {
 .moving {
   z-index: 3;
   pointer-events: none;
-  cursor: grabbing;
   box-shadow: 0 0.5rem 1.8rem #263b7333;
   opacity: 0.92;
 }
@@ -1073,7 +1070,6 @@ code {
 }
 .receiver-board .screen {
   padding: 0.85rem;
-  cursor: default;
   touch-action: auto;
   justify-content: space-between;
   border-style: solid;
@@ -1489,10 +1485,24 @@ dialog h3,
   }
 }
 
+/* Keep the OS cursor outside the canvas and in forced-colors mode. */
+.board {
+  cursor: var(--canvas-arrow, default);
+}
+@media (forced-colors: none) and (any-pointer: fine) {
+  .board {
+    --canvas-arrow: url('/pointers/arrow.svg') 2 2, default;
+    --canvas-point: url('/pointers/point.svg') 9 2, pointer;
+    --canvas-hold: url('/pointers/hold.svg') 12 12, grabbing;
+    --canvas-blocked: url('/pointers/blocked.svg') 12 12, not-allowed;
+  }
+}
+.board :where(button:enabled) {
+  cursor: var(--canvas-point, pointer);
+}
 /* The camera tools stay in a dedicated strip, clear of the fitted screens. */
 .board.editable {
   height: clamp(388px, 36vw, 585px);
-  cursor: grab;
   touch-action: none;
   overscroll-behavior: contain;
 }
@@ -1504,7 +1514,11 @@ dialog h3,
 .board.panning *,
 .board.moving-device,
 .board.moving-device * {
-  cursor: grabbing;
+  cursor: var(--canvas-hold, grabbing);
+}
+.board.moving-device.invalid-drop,
+.board.moving-device.invalid-drop * {
+  cursor: var(--canvas-blocked, not-allowed);
 }
 .board.editable .screen {
   min-height: 0;
@@ -1665,7 +1679,7 @@ dialog h3,
 }
 .board .canvas-menu {
   z-index: 5;
-  cursor: default;
+  cursor: var(--canvas-arrow, default);
   width: 216px;
   box-shadow: 0 8px 32px #11264622;
   padding: 7px;

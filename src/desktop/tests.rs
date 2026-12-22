@@ -461,12 +461,18 @@ fn remember_reopen_and_restore_ask_without_touching_device_config() {
 }
 
 fn frame(w: &mut Window, ctx: &Context, events: Vec<Event>) {
+    cursor_frame(w, ctx, events, true);
+}
+fn cursor_frame(w: &mut Window, ctx: &Context, events: Vec<Event>, focused: bool) -> CursorIcon {
     let input = RawInput {
         screen_rect: Some(rect(0., 0., 1100., 722.)),
         events,
+        focused,
         ..Default::default()
     };
-    let _ = ctx.run(input, |ctx| w.draw(ctx, &w.app.snapshot()));
+    ctx.run(input, |ctx| w.draw(ctx, &w.app.snapshot()))
+        .platform_output
+        .cursor_icon
 }
 fn click(w: &mut Window, ctx: &Context, pos: Pos2) {
     frame(w, ctx, vec![Event::PointerMoved(pos)]);
@@ -1498,6 +1504,114 @@ fn minimize_and_tiny_resize_preserve_the_last_usable_camera() {
     }
     draw(&mut w, normal, None, vec![key_event(Key::F)]);
     assert!(w.workspace.camera().is_none());
+}
+
+#[test]
+fn canvas_address_chip_claims_only_its_own_gestures() {
+    let (_dir, ctx, mut w) = fixture();
+    let center = painted_center(&mut w, &ctx, "Studio");
+    let chip = center + vec2(0., 44.);
+    let rest = center + vec2(88., 57.);
+    for pt in [chip, rest] {
+        assert_eq!(
+            cursor_frame(&mut w, &ctx, vec![Event::PointerMoved(pt)], true),
+            CursorIcon::PointingHand
+        );
+    }
+    // This context has no OS adapter. The synthetic copy output is dropped.
+    frame(&mut w, &ctx, vec![Event::PointerMoved(chip)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(chip, PointerButton::Primary, true)],
+    );
+    let end = chip + vec2(45., 25.);
+    frame(&mut w, &ctx, vec![Event::PointerMoved(end)]);
+    assert!(w.drag.is_none());
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(end, PointerButton::Primary, false)],
+    );
+    assert!(w.notice.is_none() && w.panel == Panel::Main);
+    click(&mut w, &ctx, chip);
+    assert!(
+        w.notice
+            .as_ref()
+            .is_some_and(|(text, _)| text == tr!(copied_local))
+    );
+    assert_eq!(w.panel, Panel::Main);
+    click(&mut w, &ctx, rest);
+    assert_eq!(w.panel, Panel::Views);
+}
+
+#[test]
+fn canvas_forbidden_drop_resumes_on_reentry_and_never_commits_outside() {
+    let (_dir, ctx, mut w) = fixture();
+    let center = painted_center(&mut w, &ctx, "Studio");
+    let layout = w.app.snapshot().positions;
+    let outside = pos2(1050., 450.);
+    frame(&mut w, &ctx, vec![Event::PointerMoved(center)]);
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(center, PointerButton::Primary, true)],
+    );
+    frame(
+        &mut w,
+        &ctx,
+        vec![Event::PointerMoved(center + vec2(21., 12.))],
+    );
+    for (pt, expected) in [
+        (outside, CursorIcon::NotAllowed),
+        (center, CursorIcon::Grabbing),
+        (outside, CursorIcon::NotAllowed),
+    ] {
+        assert_eq!(
+            cursor_frame(&mut w, &ctx, vec![Event::PointerMoved(pt)], true),
+            expected
+        );
+    }
+    frame(
+        &mut w,
+        &ctx,
+        vec![pointer_event(outside, PointerButton::Primary, false)],
+    );
+    assert!(w.drag.is_none());
+    assert_eq!(layout, w.app.snapshot().positions);
+}
+
+#[test]
+fn canvas_cursor_changes_only_during_drag_and_clears_on_cancel() {
+    for finish in ["release", "escape", "blur"] {
+        for card in [true, false] {
+            let (_dir, ctx, mut w) = fixture();
+            let center = painted_center(&mut w, &ctx, "Studio");
+            let start = if card { center } else { pos2(65., 185.) };
+            let end = start + vec2(26., 11.);
+            let mut show = |events, focus| cursor_frame(&mut w, &ctx, events, focus);
+            let icon = show(vec![Event::PointerMoved(start)], true);
+            if card {
+                assert_eq!(icon, CursorIcon::PointingHand);
+            } else {
+                assert_eq!(icon, CursorIcon::Default);
+            }
+            let press = pointer_event(start, PointerButton::Primary, true);
+            assert_ne!(show(vec![press], true), CursorIcon::Grabbing);
+            assert_eq!(
+                show(vec![Event::PointerMoved(end)], true),
+                CursorIcon::Grabbing
+            );
+            let events = match finish {
+                "release" => vec![pointer_event(end, PointerButton::Primary, false)],
+                "escape" => vec![key_event(Key::Escape)],
+                _ => vec![],
+            };
+            let icon = show(events, finish != "blur");
+            assert!(!matches!(icon, CursorIcon::Grab | CursorIcon::Grabbing));
+            assert!(w.drag.is_none());
+        }
+    }
 }
 
 #[test]

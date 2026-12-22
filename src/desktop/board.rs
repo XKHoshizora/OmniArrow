@@ -408,6 +408,12 @@ impl Window {
             self.cancel_canvas_gesture();
             return;
         }
+        #[cfg(windows)]
+        {
+            // Include the title, tools and padding to avoid switching themes
+            // in the last few pixels of the same painted canvas.
+            self.workspace.cursor_area = Some(r);
+        }
         let mid = area.center();
         let links = links::Links {
             canvas: &canvas,
@@ -438,13 +444,9 @@ impl Window {
                         outline(&canvas, controller.expand(3.), 12, p.blue);
                     }
                 }
-                let mut local_target = own;
-                if own.height() >= 100. && !s.addresses.is_empty() {
-                    local_target.max.y -= 32.;
-                }
                 let root = target(
                     ui,
-                    local_target,
+                    own,
                     "receiver-local",
                     tr!(local_preview),
                     true,
@@ -650,10 +652,6 @@ impl Window {
             if dragging(d) {
                 continue;
             }
-            let mut hit = r;
-            if d.id == LOCAL && hit.height() >= 100. && !s.addresses.is_empty() {
-                hit.max.y -= 32.;
-            }
             let name = if d.id == LOCAL {
                 tr!(local_preview)
             } else {
@@ -661,13 +659,12 @@ impl Window {
             };
             let response = target(
                 ui,
-                hit,
+                r,
                 ("device", &d.id),
                 name,
                 true,
                 Sense::click_and_drag(),
             )
-            .on_hover_cursor(CursorIcon::Grab)
             .on_hover_text(if d.id == LOCAL {
                 tr!(drag_tip, d.name, d.w, d.h)
             } else {
@@ -770,13 +767,9 @@ impl Window {
                 outline(canvas, screen.expand(3.), 12, p.blue);
             }
         }
+        let invalid_drop = active.is_some() && proposed.is_none();
         if let Some((id, offset)) = active {
             let cancel = !interactive || ui.input(|i| i.key_pressed(Key::Escape) || !i.focused);
-            ui.ctx().set_cursor_icon(if proposed.is_some() {
-                CursorIcon::Grabbing
-            } else {
-                CursorIcon::NotAllowed
-            });
             if let (Some(pt), Some(d)) = (pointer, device(s, &id)) {
                 let r = if proposed.is_some() {
                     preview(d)
@@ -838,6 +831,16 @@ impl Window {
         if !panning {
             self.tools(ui, area, s, &space, p);
             self.card_menu(ui, area, s, &space, p);
+        }
+        // The native Windows backend shows the same four-way cursor for
+        // Grab and Grabbing. Reserve it for a gesture that actually owns
+        // the pointer, even if that gesture moves across another control.
+        if interactive && (self.workspace.panning() || self.drag.is_some()) {
+            ui.ctx().set_cursor_icon(if invalid_drop {
+                CursorIcon::NotAllowed
+            } else {
+                CursorIcon::Grabbing
+            });
         }
         space.view
     }
@@ -1243,8 +1246,17 @@ impl Window {
             };
             let bar = Rect::from_center_size(pos, vec2(w + 40., 22.));
             let c = c.clone();
-            let resp = target(ui, bar, "copy-local", tr!(copy_local), true, Sense::click())
-                .on_hover_text(tr!(copy_local));
+            // Claim the chip's exact bounds, including drags, so the full
+            // card remains usable on both sides without moving it on copy.
+            let resp = target(
+                ui,
+                bar,
+                "copy-local",
+                tr!(copy_local),
+                true,
+                Sense::click_and_drag(),
+            )
+            .on_hover_text(tr!(copy_local));
             c.rect_filled(
                 bar,
                 11,

@@ -1,6 +1,6 @@
 use super::*;
+use crate::native::test_desktop::TestDesktop;
 use crate::router::{Device, Outbox, Router};
-use windows_sys::Win32::System::StationsAndDesktops::*;
 
 fn remote() -> (Context, Arc<Outbox>) {
     let mut router = Router::new(Device {
@@ -49,52 +49,20 @@ fn injected_signals_are_neither_forwarded_nor_used_as_liveness() {
     assert_eq!(ctx.last_event.get(), None);
 }
 
-// Private, never switched to the input desktop. All samples are passed
-// directly to our state machine, not sent to the OS or any other process.
-struct TestDesktop(HDESK, HDESK);
-impl TestDesktop {
-    fn open() -> Self {
-        let name: Vec<_> = format!("OA-test-{}\0", std::process::id())
-            .encode_utf16()
-            .collect();
-        // SAFETY: a dedicated test thread without hooks or windows, unique
-        // zero-terminated name, no switch or change to the visible desktop.
-        unsafe {
-            let old = GetThreadDesktop(GetCurrentThreadId());
-            assert!(!old.is_null());
-            let private = CreateDesktopW(
-                name.as_ptr(),
-                null(),
-                null(),
-                0,
-                DESKTOP_CREATEWINDOW
-                    | DESKTOP_READOBJECTS
-                    | DESKTOP_WRITEOBJECTS
-                    | DESKTOP_HOOKCONTROL,
-                null(),
-            );
-            assert!(!private.is_null());
-            let guard = Self(old, private);
-            assert_ne!(SetThreadDesktop(private), 0);
-            guard
-        }
-    }
-}
-impl Drop for TestDesktop {
-    fn drop(&mut self) {
-        // SAFETY: all test windows/hooks have been dropped before this guard.
-        unsafe {
-            SetThreadDesktop(self.0);
-            CloseDesktop(self.1);
-        }
-    }
-}
-
 #[test]
 #[ignore = "Win32 desktop session only, no hardware or OS input injection"]
 fn qa_capture_recovery() {
     thread::spawn(|| {
         let _desktop = TestDesktop::open();
+        // A private mouse hook also has to recover exactly once after
+        // Windows loses its registration. Never move the system pointer.
+        let mut mouse = Hook::install(WH_MOUSE_LL, Some(mouse_hook)).unwrap();
+        assert!(!mouse.renew().unwrap());
+        // SAFETY: only revoke this test's own hook on its hidden desktop.
+        assert_ne!(unsafe { UnhookWindowsHookEx(mouse.0) }, 0);
+        assert!(mouse.renew().unwrap());
+        assert!(!mouse.renew().unwrap());
+        drop(mouse);
         let (ctx, q) = remote();
         q.enable_key_guard();
         let mut listener = Listener::new().unwrap();
