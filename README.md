@@ -166,3 +166,14 @@ Run `target/release/omniarrow` or `target\release\omniarrow.exe`. The published 
 [User guide](docs/README.en.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
 **Test reports** (in Chinese) · [Windows input](docs/verification-0.9.5.zh-CN.md) · [Preview continuity](docs/verification-0.9.4.zh-CN.md) · [Window recovery](docs/verification-0.9.3.zh-CN.md) · [Live preview performance](docs/verification-0.9.2.zh-CN.md) · [Interrupted holds and canvas routing](docs/verification-0.9.1.zh-CN.md) · [Canvas and pause controls](docs/verification-0.9.0.zh-CN.md) · [Three-computer keyboard handoff](docs/verification-0.8.7.zh-CN.md) · [Keyboard return and Wi-Fi latency](docs/verification-0.8.6.zh-CN.md) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)
+
+## Star history
+
+<p align="center">
+  <a href="https://www.star-history.com/?repos=xkhoshizora%2Fomniarrow&type=date&legend=top-left">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=xkhoshizora%2Fomniarrow&type=date&legend=top-left&theme=dark">
+      <img src="https://api.star-history.com/svg?repos=xkhoshizora%2Fomniarrow&type=date&legend=top-left" alt="Omni Arrow’s GitHub stars over time" width="800">
+    </picture>
+  </a>
+</p>
