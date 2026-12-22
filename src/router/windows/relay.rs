@@ -30,6 +30,7 @@ pub(super) struct Control {
     hint: Option<Instant>,
     feedback: Option<Instant>,
     dirty: bool,
+    resized: BTreeSet<usize>,
     changes: Vec<Change>,
     slots: Vec<String>,
     generation: u64,
@@ -42,14 +43,14 @@ enum Change {
     Mouse(usize),
     Keyboard(usize),
     Expire(usize),
+    Resize(usize, Geometry),
 }
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Panel {
     at: Position,
-    width: i32,
-    height: i32,
+    geometry: Geometry,
     // X11 repeats held keys itself. Preserve that policy without disclosing
     // a host name, device identifier, address or OS version to the owner.
     self_repeats: bool,
@@ -131,17 +132,16 @@ impl Router {
             && self.focus.mouse == LOCAL
             && !self.capture.offline()
             && !self.entry_pending()
-            && self.buttons.is_empty()
+            && !self.buttons.held()
             && self.routes.at(LOCAL).any(|link| {
-                let (id, edge) = link.other(LOCAL);
-                let d = &self.peers[id].0;
-                match edge {
-                    "left" if x == 0 => link.project(LOCAL, y, h, d.h).is_some(),
-                    "right" if x == w - 1 => link.project(LOCAL, y, h, d.h).is_some(),
-                    "up" if y == 0 => link.project(LOCAL, x, w, d.w).is_some(),
-                    "down" if y == h - 1 => link.project(LOCAL, x, w, d.w).is_some(),
+                let on_edge = match link.other(LOCAL).1 {
+                    "left" => x == 0,
+                    "right" => x == w - 1,
+                    "up" => y == 0,
+                    "down" => y == h - 1,
                     _ => false,
-                }
+                };
+                on_edge && self.project(link, LOCAL, x, y).is_some()
             })
     }
 
@@ -170,7 +170,7 @@ impl Router {
 
     fn release_forwarded(&mut self) {
         self.capture.cancel_entry();
-        self.buttons.clear();
+        self.buttons.interrupted();
         self.keyboard = Keyboard::default();
         self.focus = Focus::default();
         self.warp = None;
@@ -208,7 +208,7 @@ impl Router {
             self.focus.mouse == LOCAL
                 && self.focus.keyboard == LOCAL
                 && !self.entry_pending()
-                && self.buttons.is_empty()
+                && !self.buttons.held()
                 && !self.keyboard.held(),
             tr!(compat_home)
         );
@@ -236,11 +236,28 @@ impl Router {
         if matches!(self.compatibility(), Mode::Starting | Mode::Active) {
             self.capture.relay.dirty = true;
             self.capture.relay.changes.clear();
+            self.capture.relay.resized.clear();
             self.release_forwarded();
             if !self.peers.keys().any(|id| !self.paused.contains(id)) {
                 self.capture.relay.mode = Mode::Stopping;
             }
         }
+    }
+
+    // The input owner and LAN host alternate one plan and one report.
+    // A monitor change during a round trip supersedes only pointer samples
+    // for that slot. All other contacts and key leases remain independent.
+    pub(in crate::router) fn relay_resize(&mut self, id: &str) -> bool {
+        let state = &mut self.capture.relay;
+        if !matches!(state.mode, Mode::Starting | Mode::Active | Mode::Stopping) {
+            return false;
+        }
+        if !state.dirty
+            && let Some(n) = state.slots.iter().position(|slot| slot == id)
+        {
+            state.resized.insert(n);
+        }
+        true
     }
 
     pub(crate) fn relay_action(
@@ -303,8 +320,7 @@ impl Router {
                             .positions
                             .get(id)
                             .ok_or_else(|| anyhow::anyhow!("layout"))?,
-                        width: dev.w,
-                        height: dev.h,
+                        geometry: self.displays[id].clone(),
                         self_repeats: dev.os == "Linux",
                     });
                 }
@@ -316,10 +332,15 @@ impl Router {
                 follow: self.policy,
             });
         }
+        let mut changes: Vec<_> = std::mem::take(&mut state.resized)
+            .into_iter()
+            .map(|n| Change::Resize(n, self.displays[&state.slots[n]].clone()))
+            .collect();
+        changes.append(&mut state.changes);
         Ok(Plan {
             generation: state.generation,
             desk,
-            changes: std::mem::take(&mut state.changes),
+            changes,
         })
     }
 
@@ -361,11 +382,17 @@ impl Router {
             match item {
                 Item::Pulse => out.pulse(),
                 Item::Input(event, mode, age) => {
+                    if event.pointer_sample() && state.resized.contains(&n) {
+                        continue;
+                    }
                     let age = elapsed + Duration::from_millis(u64::from(age));
                     ensure!(
                         age < MAX_AGE && event.valid(dev) && event != Event::Ping,
                         "invalid/late input"
                     );
+                    if let Event::Move(x, y) = event {
+                        ensure!(self.displays[&dev.id].visible((x, y)), "invalid landing");
+                    }
                     let at = Instant::now()
                         .checked_sub(age)
                         .ok_or_else(|| anyhow::anyhow!("clock"))?;
@@ -418,26 +445,26 @@ impl Source {
             );
             let mut positions = Positions::from([(LOCAL.to_owned(), desk.home)]);
             let mut peers = Vec::new();
+            let mut displays = BTreeMap::from([(LOCAL.to_owned(), router.geometry().clone())]);
             self.slots = vec![LOCAL.to_owned()];
             for (i, panel) in desk.panels.into_iter().enumerate() {
-                ensure!(
-                    (64..=32768).contains(&panel.width) && (64..=32768).contains(&panel.height),
-                    "screen size"
-                );
+                let (w, h) = panel.geometry.size();
                 let id = format!("{i:02}");
+                displays.insert(id.clone(), panel.geometry);
                 self.slots.push(id.clone());
                 positions.insert(id.clone(), panel.at);
                 peers.push(Device {
                     id,
                     os: if panel.self_repeats { "Linux" } else { "" }.into(),
-                    w: panel.width,
-                    h: panel.height,
+                    w,
+                    h,
                     ..Default::default()
                 });
             }
             ensure!(crate::layout::valid(&positions, &peers), "invalid layout");
             router.home();
             router.peers.clear();
+            router.displays = displays;
             router.layout(positions, BTreeSet::new());
             for peer in peers {
                 let out = Arc::new(Outbox {
@@ -454,7 +481,7 @@ impl Source {
         ensure!(
             self.generation != 0
                 && plan.generation == self.generation
-                && plan.changes.len() <= 32 + MAX_PEERS,
+                && plan.changes.len() <= 32 + 2 * MAX_PEERS,
             "generation"
         );
         for change in plan.changes {
@@ -463,6 +490,12 @@ impl Source {
                 Change::Pin(pin) => router.split(pin),
                 Change::Mouse(n) => router.target("mouse", self.slot(n)?)?,
                 Change::Keyboard(n) => router.target("keyboard", self.slot(n)?)?,
+                Change::Resize(n, map) => {
+                    ensure!(n != 0, "invalid resize");
+                    let id = self.slot(n)?;
+                    router.peers[id].1.buffer.lock().discard_pointer_samples();
+                    router.install_peer_geometry(id, map, true);
+                }
                 Change::Expire(n) => {
                     ensure!(n != 0, "invalid expiration");
                     if self.slot(n)? == router.focus.keyboard {

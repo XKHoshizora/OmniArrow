@@ -1,8 +1,12 @@
 //! One authenticated, ordered connection per peer. The host never accepts
 //! reverse input. A completed Noise handshake alone does not authorize input.
 use crate::{
+    display::Geometry,
     preview::Peer,
-    router::{Board, Device, Event, KEY_LEASE, KeySignal, Outbox, Packet, SessionEnd},
+    router::{
+        Board, Device, DisplayChange, Event, KEY_LEASE, KeySignal, Outbox, Packet, SessionEnd,
+        Shared,
+    },
 };
 use anyhow::{Context, Result, bail, ensure};
 use parking_lot::Mutex;
@@ -32,6 +36,7 @@ const PROTOCOL: &[u8] = b"OmniArrow/LAN/3/TLS13/X25519MLKEM768/ML-DSA-65";
 pub(crate) const KEY_EXCHANGE: &str = "X25519MLKEM768";
 const MAX: usize = 2048;
 const BOARD: u8 = 4;
+const DISPLAY: u8 = 9;
 const IDLE: Duration = Duration::from_secs(3);
 pub const WAIT: u8 = 0;
 pub const YES: u8 = 1;
@@ -89,6 +94,8 @@ pub struct Session {
     sync_pause: bool,
     wait_for_host: bool,
     key_guard: bool,
+    sync_displays: bool,
+    mapping: Option<Shared>,
     pub code: String,
 }
 
@@ -109,6 +116,8 @@ struct Introduction {
     wait_for_host: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     key_guard: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    displays: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     resume_only: Option<bool>,
 }
@@ -178,6 +187,8 @@ impl Session {
             sync_pause: false,
             wait_for_host: false,
             key_guard: false,
+            sync_displays: false,
+            mapping: None,
             handshake: started.elapsed(),
             peer: Device {
                 id,
@@ -231,6 +242,7 @@ impl Session {
                 pause_input: Some(1),
                 wait_for_host: Some(1),
                 key_guard: (!self.host || me.os == "Windows").then_some(1),
+                displays: Some(1),
                 resume_only: resume_only.then_some(true),
             },
             known,
@@ -244,6 +256,7 @@ impl Session {
         );
         self.measure = measure && intro.timing == Some(true);
         self.sync_board = intro.board == Some(1);
+        self.sync_displays = intro.displays == Some(1);
         self.sync_pause = self.sync_board && intro.pause_input == Some(1);
         self.wait_for_host = intro.wait_for_host == Some(1);
         self.key_guard = intro.key_guard == Some(1)
@@ -308,11 +321,58 @@ impl Session {
         }
     }
 
+    /// After both confirmations, only the receiver needs to describe its
+    /// input area. Never send a topology to a peer that did not opt in.
+    pub fn bind_displays(&mut self, router: &Shared) -> Result<Geometry> {
+        if self.sync_displays {
+            self.mapping = Some(router.clone());
+            if self.host {
+                let map: Geometry = self.read()?;
+                (self.peer.w, self.peer.h) = map.size();
+                return Ok(map);
+            }
+            let map = router.lock().geometry().clone();
+            self.send(&map)?;
+        }
+        Ok(Geometry::single(self.peer.w, self.peer.h))
+    }
+
+    pub fn maps_displays(&self) -> bool {
+        self.mapping.is_some()
+    }
+
+    fn send_display(&self, change: DisplayChange) -> Result<()> {
+        ensure!(
+            self.maps_displays() && self.host == matches!(change, DisplayChange::Mapped(_)),
+            "unexpected display change"
+        );
+        let mut bytes = vec![DISPLAY];
+        serde_json::to_writer(&mut bytes, &change)?;
+        self.send_raw(&bytes)
+    }
+
+    fn apply_display(&self, out: &Outbox, payload: &[u8]) -> Result<()> {
+        let router = self
+            .mapping
+            .as_ref()
+            .context("display sync not negotiated")?;
+        match serde_json::from_slice(payload)? {
+            DisplayChange::Changed(rev, map) if self.host => {
+                router.lock().remap(&self.peer.id, out, rev, map)
+            }
+            DisplayChange::Mapped(rev) if !self.host => out.mapped_display(rev),
+            _ => bail!("unexpected display change"),
+        }
+    }
+
     fn send_board(&self, mut state: Board) -> Result<()> {
         ensure!(self.host && self.sync_board, "layout sync not negotiated");
         // 0.8 readers reject unknown board fields. Only attach pause state
         // when the receiver explicitly advertised this capability.
         state.paused &= self.sync_pause;
+        if !self.maps_displays() {
+            state.host_size = None;
+        }
         let mut bytes = vec![BOARD];
         serde_json::to_writer(&mut bytes, &state)?;
         self.send_raw(&bytes)
@@ -363,6 +423,7 @@ impl Session {
                         Packet::Input(e) => self.send(&e).map(|()| out.activity.input(e)),
                         Packet::Guard(signal) => self.send_key_signal(signal),
                         Packet::Board(state) => self.send_board(state),
+                        Packet::Display(change) => self.send_display(change),
                         Packet::Picture(bytes) => self.send_raw(&bytes).map(|()| {
                             if crate::preview::frame_tail(&bytes) {
                                 out.activity.sent_frame();
@@ -390,11 +451,23 @@ impl Session {
                     ensure!(!self.host && self.wait_for_host, "unexpected host pause");
                     return Ok(SessionEnd::HostPaused);
                 }
+                if n > 0 && buf[0] == DISPLAY {
+                    self.apply_display(out, &buf[1..n])?;
+                    continue;
+                }
                 if n > 0 && buf[0] == BOARD {
                     ensure!(!self.host && self.sync_board, "unexpected layout");
                     let state: Board = serde_json::from_slice(&buf[1..n])?;
                     ensure!(state.offset.valid_offset(), "invalid layout offset");
                     ensure!(!state.paused || self.sync_pause, "unexpected pause state");
+                    if let Some((w, h)) = state.host_size {
+                        ensure!(
+                            self.maps_displays()
+                                && (64..=32768).contains(&w)
+                                && (64..=32768).contains(&h),
+                            "invalid host size"
+                        );
+                    }
                     *incoming.context("unexpected layout")?.lock() = Some(state);
                     continue;
                 }
@@ -418,7 +491,10 @@ impl Session {
                     continue;
                 }
                 let event: Event = serde_json::from_slice(&buf[..n])?;
-                if event != Event::Ping {
+                if event == Event::Ping && !self.host && self.maps_displays() {
+                    // Allow idle receivers to notice a display change too.
+                    apply(event)?;
+                } else if event != Event::Ping {
                     if self.key_guard && !self.host {
                         lease.apply(event, &mut apply)?;
                     } else {

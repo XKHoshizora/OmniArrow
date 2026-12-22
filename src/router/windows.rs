@@ -45,6 +45,16 @@ impl CaptureState {
         self.entry = None;
     }
 
+    pub(super) fn cancel_entry_to(&mut self, id: &str) {
+        if self
+            .entry
+            .as_ref()
+            .is_some_and(|(pending, _)| pending == id)
+        {
+            self.cancel_entry();
+        }
+    }
+
     pub(super) fn offline(&self) -> bool {
         self.desktop_inactive || self.pump == Pump::Restarting
     }
@@ -122,11 +132,11 @@ impl Router {
         self.keyboard.recover(held);
         if kind == Recovery::Pointer {
             // The hook is still healthy and will receive the physical up.
-            self.cancel_remote_buttons();
+            self.buttons.cancel_remote();
         } else {
             // A gap in capture can lose even a local button-up. A stale
             // button would otherwise prevent every subsequent crossing.
-            self.buttons.clear();
+            self.buttons.interrupted();
         }
         // No delayed warp or replay. Give the pointer back where it is.
         self.warp = None;

@@ -1,14 +1,19 @@
 //! Physical focus and geometry. No I/O, OS calls or blocking socket writes here.
+use crate::display::Geometry;
 use crate::layout::{Position, Positions, Routes};
 use anyhow::{Result, ensure};
 use parking_lot::{Condvar, Mutex};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
     time::{Duration, Instant},
 };
 
+mod buttons;
+use buttons::{Buttons, Delivery};
+mod displays;
+pub(crate) use displays::DisplayChange;
 mod guard;
 pub(crate) use guard::{KEY_LEASE, KeySignal};
 mod keyboard;
@@ -44,6 +49,8 @@ enum Owner {
 #[serde(deny_unknown_fields)]
 pub struct Board {
     pub offset: Position,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_size: Option<Point>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paused: bool,
     mouse: Owner,
@@ -138,6 +145,9 @@ pub enum Event {
     Ping,
 }
 impl Event {
+    pub fn pointer_sample(self) -> bool {
+        matches!(self, Self::Move(..) | Self::Button(..) | Self::Wheel(..))
+    }
     pub fn valid_key(k: u16) -> bool {
         matches!(k,1..=83|86..=88|96..=111|119|125..=127)
     }
@@ -174,6 +184,9 @@ impl From<Event> for Pending {
 
 #[derive(Default)]
 struct Buffer {
+    display: Option<DisplayChange>,
+    requested: u64,
+    acknowledged: u64,
     events: VecDeque<Pending>,
     keys: guard::Delivery,
     board: Option<Board>,
@@ -187,6 +200,11 @@ struct Buffer {
     closed: bool,
 }
 impl Buffer {
+    fn discard_pointer_samples(&mut self) {
+        self.events.retain(|item| !item.event.pointer_sample());
+        self.merge_motion = false;
+    }
+
     // Keep the session, view commands and pending picture. An input barrier
     // replaces the queue, so even a full queue has room for both releases.
     fn cancel_input(&mut self) {
@@ -237,6 +255,7 @@ pub enum Packet {
     Input(Event),
     Guard(KeySignal),
     Board(Board),
+    Display(DisplayChange),
     Picture(Vec<u8>),
     End(SessionEnd),
 }
@@ -422,6 +441,7 @@ impl Outbox {
             Packet::Input(event) => Some(event),
             Packet::Guard(_) => panic!("unexpected keyboard control"),
             Packet::Board(_) => panic!("unexpected board"),
+            Packet::Display(_) => panic!("unexpected display change"),
             Packet::Picture(_) => panic!("unexpected thumbnail"),
             Packet::End(_) => panic!("unexpected session end"),
         }
@@ -431,6 +451,7 @@ impl Outbox {
         if b.events.is_empty()
             && b.keys.signal.is_none()
             && b.board.is_none()
+            && b.display.is_none()
             && b.pictures.is_empty()
             && b.view_commands.is_empty()
             && !b.closed
@@ -444,6 +465,8 @@ impl Outbox {
             None
         } else if let Some(signal) = b.take_signal(Instant::now()) {
             Some(Packet::Guard(signal))
+        } else if let Some(change) = b.display.take() {
+            Some(Packet::Display(change))
         } else if let Some(e) = b.pop_fresh(Instant::now()) {
             // Set this on the writer, outside the input hook. Heartbeats,
             // layout changes and preview traffic must never extend the tail.
@@ -479,6 +502,7 @@ type Point = (i32, i32);
 pub type Shared = Arc<Mutex<Router>>;
 pub struct Router {
     local: Device,
+    displays: BTreeMap<String, Geometry>,
     positions: Positions,
     paused: BTreeSet<String>,
     routes: Routes,
@@ -495,7 +519,7 @@ pub struct Router {
     capture: windows::CaptureState,
     pos: Point,
     warp: Option<Point>,
-    buttons: HashMap<u16, String>,
+    buttons: Buttons,
 }
 
 impl Router {
@@ -516,6 +540,7 @@ impl Router {
     }
     pub fn new(local: Device) -> Self {
         Self {
+            displays: BTreeMap::from([(LOCAL.into(), Geometry::single(local.w, local.h))]),
             local,
             positions: Positions::from([(LOCAL.into(), Position::default())]),
             peers: BTreeMap::new(),
@@ -533,10 +558,16 @@ impl Router {
             capture: windows::CaptureState::default(),
             pos: (0, 0),
             warp: None,
-            buttons: HashMap::new(),
+            buttons: Buttons::default(),
         }
     }
+    #[cfg(test)]
     pub fn connect(&mut self, d: Device, out: Arc<Outbox>) {
+        let geometry = Geometry::single(d.w, d.h);
+        self.connect_display(d, out, geometry);
+    }
+    pub fn connect_display(&mut self, mut d: Device, out: Arc<Outbox>, geometry: Geometry) {
+        (d.w, d.h) = geometry.size();
         let home = self.positions[LOCAL];
         self.positions
             .entry(d.id.clone())
@@ -546,6 +577,7 @@ impl Router {
         out.pause_input(self.paused.contains(&d.id));
         out.buffer.lock().last_activity = Some(Instant::now());
         out.ready.notify_one();
+        self.displays.insert(d.id.clone(), geometry);
         self.peers.insert(d.id.clone(), (d, out));
         self.rebuild();
     }
@@ -564,6 +596,7 @@ impl Router {
                 _ => Owner::Other,
             };
             out.publish(Board {
+                host_size: Some(self.geometry().size()),
                 offset: Position {
                     x: pos.x - home.x,
                     y: pos.y - home.y,
@@ -597,6 +630,7 @@ impl Router {
             self.home()
         }
         if let Some((_, queue)) = self.peers.remove(id) {
+            self.displays.remove(id);
             queue.close();
             self.rebuild();
         }
@@ -627,7 +661,7 @@ impl Router {
         let pinned = self.focus.split;
         if mouse {
             self.focus.split = true;
-            self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
+            self.set_mouse(LOCAL, self.displays[LOCAL].center());
         }
         if keyboard {
             self.set_keys(LOCAL);
@@ -676,7 +710,7 @@ impl Router {
         }
         self.keyboard.clear_typing();
         self.focus.split = false;
-        self.set_mouse(LOCAL, (self.local.w / 2, self.local.h / 2));
+        self.set_mouse(LOCAL, self.displays[LOCAL].center());
         self.set_keys(LOCAL);
         self.publish_board()
     }
@@ -703,7 +737,7 @@ impl Router {
         if self.focus.mouse == self.focus.keyboard
             && self.focus.keyboard != LOCAL
             && !self.keyboard.held()
-            && self.buttons.is_empty()
+            && !self.buttons.held()
             && self
                 .keyboard_activity
                 .is_none_or(|at| at.elapsed() >= Duration::from_secs(1))
@@ -713,7 +747,7 @@ impl Router {
             self.request_keyboard_check();
         }
         if !self.focus.split
-            && self.buttons.is_empty()
+            && !self.buttons.held()
             && self
                 .keyboard
                 .allow_click(&self.focus.keyboard, &self.focus.mouse)
@@ -739,12 +773,7 @@ impl Router {
             self.split(true);
             self.set_keys(id)
         } else {
-            let d = if id == LOCAL {
-                &self.local
-            } else {
-                &self.peers[id].0
-            };
-            self.set_mouse(id, (d.w / 2, d.h / 2))
+            self.set_mouse(id, self.displays[id].center())
         }
         Ok(())
     }
@@ -771,14 +800,6 @@ impl Router {
         }
         self.commit_mouse(id, at);
     }
-    fn cancel_remote_buttons(&mut self) {
-        // Consume the corresponding up even if ownership changed mid-click.
-        for owner in self.buttons.values_mut() {
-            if owner != LOCAL {
-                owner.clear()
-            }
-        }
-    }
     fn commit_mouse(&mut self, id: &str, at: Point) {
         if self.focus.mouse == id {
             return;
@@ -787,7 +808,7 @@ impl Router {
         if let Some((_, q)) = self.peers.get(&self.focus.mouse) {
             q.push(Event::ReleaseMouse);
         }
-        self.cancel_remote_buttons();
+        self.buttons.cancel_remote();
         let follow = !self.focus.split && self.keyboard.follow_crossing(self.policy);
         self.focus.mouse = id.into();
         if id == LOCAL {
@@ -807,7 +828,6 @@ impl Router {
     }
     // OS callbacks give absolute desktop coordinates at home, deltas while away.
     pub fn motion(&mut self, x: i32, y: i32, dx: i32, dy: i32) -> bool {
-        const INSET: i32 = 6;
         #[cfg(windows)]
         if self.capture.offline() || self.entry_pending() {
             return self.entry_pending();
@@ -818,56 +838,38 @@ impl Router {
         }
         if local
             && (self.warp.is_some()
-                || !self.buttons.is_empty()
+                || self.buttons.held()
                 || (!self.focus.split
                     && (self.keyboard.modifier_held()
                         || self.policy == Follow::Always && self.keyboard.held())))
         {
             return false;
         }
-        let (p, a, b) = if local {
-            (&self.local, x, y)
+        let (a, b) = if local {
+            (x, y)
         } else {
-            (
-                &self.peers[&self.focus.mouse].0,
-                self.pos.0.saturating_add(dx),
-                self.pos.1.saturating_add(dy),
-            )
+            (self.pos.0.saturating_add(dx), self.pos.1.saturating_add(dy))
         };
+        let from = self.focus.mouse.as_str();
+        let surface = &self.displays[from];
+        let (width, height) = surface.size();
         let margin = i32::from(!local);
         let left = a <= -margin && dx < 0;
-        let right = a >= p.w - 1 + margin && dx > 0;
+        let right = a >= width - 1 + margin && dx > 0;
         let up = b <= -margin && dy < 0;
-        let down = b >= p.h - 1 + margin && dy > 0;
-        if self.buttons.is_empty() && (left || right || up || down) {
-            let from = self.focus.mouse.as_str();
+        let down = b >= height - 1 + margin && dy > 0;
+        if !self.buttons.held() && (left || right || up || down) {
             let mut target = None;
             for link in self.routes.at(from) {
                 let (id, edge) = link.other(from);
-                let d = if id == LOCAL {
-                    &self.local
-                } else {
-                    &self.peers[id].0
-                };
-                let cross = match edge {
-                    "left" if left => (false, d.w - 1 - INSET),
-                    "right" if right => (false, INSET),
-                    "up" if up => (true, d.h - 1 - INSET),
-                    "down" if down => (true, INSET),
+                let strength = match edge {
+                    "left" if left => dx.unsigned_abs(),
+                    "right" if right => dx.unsigned_abs(),
+                    "up" if up => dy.unsigned_abs(),
+                    "down" if down => dy.unsigned_abs(),
                     _ => continue,
                 };
-                let (dest, strength) = if cross.0 {
-                    (
-                        link.project(from, a, p.w, d.w).map(|n| (n, cross.1)),
-                        dy.unsigned_abs(),
-                    )
-                } else {
-                    (
-                        link.project(from, b, p.h, d.h).map(|n| (cross.1, n)),
-                        dx.unsigned_abs(),
-                    )
-                };
-                if let Some(at) = dest
+                if let Some(at) = self.project(link, from, a, b)
                     && target.is_none_or(|(_, _, v)| strength > v)
                 {
                     target = Some((id, at, strength));
@@ -888,7 +890,7 @@ impl Router {
             return false;
         }
         let q = &self.peers[&self.focus.mouse].1;
-        let next = (a.clamp(0, p.w - 1), b.clamp(0, p.h - 1));
+        let next = surface.nearest((a, b));
         if next != self.pos {
             self.pos = next;
             if !q.push(Event::Move(next.0, next.1)) {
@@ -897,8 +899,7 @@ impl Router {
         }
         true
     }
-    // A held input belongs to its original target. On focus loss, release it
-    // remotely, swallow repeats and wait for the physical up before rearming.
+    // Key repeats and mouse contacts have different rearming rules.
     pub fn input(&mut self, event: Event) -> bool {
         if let Event::Key(code, down) = event {
             #[cfg(windows)]
@@ -953,27 +954,19 @@ impl Router {
         if event == Event::Button(1, true) {
             self.primary_click();
         }
-        let dest = match event {
-            Event::Button(k, d) => owner(&mut self.buttons, k, d, &self.focus.mouse),
-            Event::Wheel(..) => Some(self.focus.mouse.clone()),
+        let id = match event {
+            Event::Button(k, d) => match self.buttons.route(k, d, &self.focus.mouse) {
+                Delivery::Local => return false,
+                Delivery::Consume => return true,
+                Delivery::Peer(id) => id,
+            },
+            Event::Wheel(..) if self.focus.mouse != LOCAL => self.focus.mouse.clone(),
             _ => return false,
         };
-        let Some(id) = dest else { return false };
-        if id == LOCAL {
-            return false;
-        }
-        if !id.is_empty() && event.valid(&self.local) && !self.peers[&id].1.push(event) {
+        if event.valid(&self.local) && !self.peers[&id].1.push(event) {
             self.home()
         }
         true
-    }
-}
-
-fn owner(held: &mut HashMap<u16, String>, code: u16, down: bool, to: &str) -> Option<String> {
-    if down {
-        Some(held.entry(code).or_insert_with(|| to.into()).clone())
-    } else {
-        held.remove(&code)
     }
 }
 
@@ -1008,7 +1001,7 @@ impl Router {
         } else {
             self.keyboard = Keyboard::default();
         }
-        self.buttons.clear();
+        self.buttons.interrupted();
         self.warp = None;
     }
 

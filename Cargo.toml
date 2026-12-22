@@ -1,6 +1,6 @@
 [package]
 name = "omniarrow"
-version = "0.9.5"
+version = "0.9.6"
 edition = "2024"
 license = "MIT"
 description = "Share a keyboard and mouse across LAN desktops, together or independently."
@@ -37,7 +37,7 @@ rustix = { version = "1", features = ["time"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
-x11rb = { version = "0.13", features = ["xtest", "xinput", "screensaver", "dpms"] }
+x11rb = { version = "0.13", features = ["xtest", "xinput", "screensaver", "dpms", "randr"] }
 zbus = "5.19"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

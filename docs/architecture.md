@@ -127,10 +127,18 @@ Linux checks the current logind session over D-Bus before and after capture. A d
 | File under `src/native` | Host | Receiver |
 | --- | --- | --- |
 | `windows.rs` | Independent mouse and keyboard message loops, virtual desktop bounds | Scan codes and absolute coordinates via SendInput |
-| `macos.rs` | Quartz event tap, primary display in logical points | Quartz mouse events, scroll axes and physical key map |
+| `macos.rs` | Quartz event tap, active display bounds in logical points | Quartz mouse events, scroll axes and physical key map |
 | `linux.rs` | XInput 2.1 for local activity, separate X11 grabs and pointer queries | XTest with evdev-based X11 keycodes |
 
-`mod.rs` tracks held inputs and cleans up on loss of focus or connection. Windows hides the local cursor and parks it close to the departure edge. macOS parks an idle pointer along the lower edge, away from hot corners. The router uses one desktop rectangle per computer. Reconnect after changes to monitor geometry.
+`mod.rs` tracks held inputs and cleans up on loss of focus or connection. Windows hides the local cursor and parks it close to the departure edge. macOS parks an idle pointer along the lower edge, away from hot corners.
+
+### Multiple monitors and interrupted drags
+
+A canvas card represents one computer. The native adapter samples visible monitor bounds in the same units as its pointer events. Windows enumerates monitor rectangles, macOS uses active Quartz displays and Linux reads X11 RandR monitors with a CRTC fallback. On older X servers without that information the root rectangle is the fallback. The signed origin stays on the device. [Geometry](../src/display.rs) folds mirrors together and indexes just the visible segments of each outer edge. Each crossing maps a position along these segments through the existing route span. A seam inside the desktop stays local. Up to 16 displays fit in a desktop of at most 32,768 × 32,768 input units.
+
+The optional `displays: 1` capability takes effect after pairing confirmation. Only the receiver sends its normalized input rectangles. Neither display names nor images are required. At a layout change it releases held pointer buttons, sends a numbered map and ignores pointer samples until the host acknowledges the latest revision and a fresh move arrives. Each session has one pending map. A replaced session cannot change its successor. With an older endpoint, the original desktop dimensions remain the wire coordinates. An upgraded receiver rescales and clamps those positions locally.
+
+[Mouse contacts](../src/router/buttons.rs) distinguish an active drag from a cancelled press. Reclaiming a pointer releases its old owner. A late button-up is consumed, while a fresh button-down starts an independent contact even if the old release never arrived. A physical drag still inhibits crossings. Keyboard holds use their own repeat and release rules.
 
 ### Windows handoff and recovery
 

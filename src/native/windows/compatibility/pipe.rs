@@ -19,7 +19,8 @@ use windows_sys::{
 };
 use zeroize::Zeroizing;
 
-const SIZE: u32 = 16384;
+// A plan can contain 64 peers, each with up to 16 anonymous rectangles.
+const SIZE: u32 = 48 * 1024;
 const OPEN_MS: u32 = 5000;
 const IO_MS: u32 = 550;
 

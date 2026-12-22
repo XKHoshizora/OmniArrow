@@ -1,7 +1,7 @@
 //! Win32 delivers each low-level hook on its installing thread. The mouse
 //! owns cursor parking. The keyboard has an independent message pump. Both
 //! acquire the router first and the small Windows stroke table second.
-use super::{Desktop, Event, Shared};
+use super::{DISPLAY_INTERVAL, Desktop, Event, Geometry, Shared};
 use crate::router::{LOCAL, Router};
 use anyhow::{Result, ensure};
 use std::{
@@ -14,6 +14,7 @@ use std::{
 };
 use windows_sys::Win32::{
     Foundation::{ERROR_INVALID_HOOK_HANDLE, GetLastError, HWND, POINT},
+    Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
         HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -30,7 +31,7 @@ mod input_desktop;
 mod keyboard;
 mod keys;
 mod recovery;
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Win {
     x: i32,
     y: i32,
@@ -94,6 +95,16 @@ impl Capture {
             )
         };
         if !remote && (x <= 0 || x >= self.d.w - 1 || y <= 0 || y >= self.d.h - 1) {
+            // A real drag can outlive an explicit reclaim. A positive
+            // sample blocks handoff, a zero never ends an active contact.
+            // SAFETY: these queries have no pointer arguments.
+            if [VK_LBUTTON, VK_MBUTTON, VK_RBUTTON]
+                .into_iter()
+                .any(|button| unsafe { GetAsyncKeyState(i32::from(button)) } < 0)
+            {
+                self.last_local = Some((x, y));
+                return false;
+            }
             self.keys.lock().before_handoff(r);
         }
         let block = r.motion(x, y, dx, dy);
@@ -109,7 +120,7 @@ impl Capture {
 }
 thread_local! {static CURRENT:RefCell<Option<Capture>>=const{RefCell::new(None)};}
 
-pub fn open() -> Result<Box<dyn Desktop>> {
+fn metrics() -> Result<Win> {
     static DPI: Once = Once::new();
     // SAFETY: constant DPI context and virtual-screen metrics, no borrowed handles.
     unsafe {
@@ -123,8 +134,35 @@ pub fn open() -> Result<Box<dyn Desktop>> {
             h: GetSystemMetrics(SM_CYVIRTUALSCREEN),
         };
         ensure!(d.w > 0 && d.h > 0, tr!(no_windows));
-        Ok(Box::new(d))
+        Ok(d)
     }
+}
+pub fn open() -> Result<Box<dyn Desktop>> {
+    Ok(Box::new(metrics()?))
+}
+
+unsafe extern "system" fn monitor_rect(
+    _: HMONITOR,
+    _: HDC,
+    rect: *mut windows_sys::Win32::Foundation::RECT,
+    data: isize,
+) -> i32 {
+    if rect.is_null() {
+        return 0;
+    }
+    // SAFETY: EnumDisplayMonitors calls synchronously with a borrowed RECT
+    // and the exclusive scratch vector passed by Win::refresh.
+    let (r, rects) = unsafe { (&*rect, &mut *(data as *mut Vec<crate::display::Rect>)) };
+    if rects.len() >= crate::display::MAX_DISPLAYS {
+        return 0;
+    }
+    rects.push([
+        r.left,
+        r.top,
+        r.right.saturating_sub(r.left),
+        r.bottom.saturating_sub(r.top),
+    ]);
+    1
 }
 
 // Set 1 scan code -> evdev. Extended navigation keys differ from the keypad.
@@ -361,6 +399,7 @@ impl Win {
         let mut desktop = input_desktop::Access::attach(r, keys);
         ready();
         let mut away = false;
+        let mut next_display = std::time::Instant::now();
         let mut msg = MSG::default();
         while !stop.load(Ordering::Acquire) {
             // SAFETY: timer messages wake this dedicated thread to apply UI changes.
@@ -387,6 +426,24 @@ impl Win {
                 }
                 watch.reset();
                 continue;
+            }
+            if std::time::Instant::now() >= next_display {
+                next_display = std::time::Instant::now() + DISPLAY_INTERVAL;
+                let previous = *self;
+                if let Ok(map) = self.refresh() {
+                    let mut router = r.lock();
+                    if previous != *self || &map != router.geometry() {
+                        router.set_local_geometry(map);
+                        drop(router);
+                        CURRENT.with(|slot| {
+                            if let Some(c) = slot.borrow_mut().as_mut() {
+                                c.d = *self;
+                                c.last_local = None;
+                                c.edge = recovery::Edge::default();
+                            }
+                        });
+                    }
+                }
             }
             if watch.interrupted(&mut hooks.mouse)? {
                 r.lock()
@@ -432,6 +489,32 @@ impl Win {
 }
 
 impl Desktop for Win {
+    fn origin(&self) -> (i32, i32) {
+        (self.x, self.y)
+    }
+    fn refresh(&mut self) -> Result<Geometry> {
+        let current = metrics()?;
+        let mut rects: Vec<crate::display::Rect> = Vec::new();
+        // SAFETY: the callback and vector live for the entire enumeration.
+        let ok = unsafe {
+            EnumDisplayMonitors(
+                null_mut(),
+                null(),
+                Some(monitor_rect),
+                (&raw mut rects) as isize,
+            )
+        };
+        ensure!(ok != 0, tr!(no_windows));
+        let (origin, map) = Geometry::native(rects)?;
+        // Never mix two snapshots across a display mode switch. SendInput
+        // normalises absolute coordinates against these exact OS metrics.
+        ensure!(
+            origin == (current.x, current.y) && map.size() == (current.w, current.h),
+            tr!(display_size)
+        );
+        *self = current;
+        Ok(map)
+    }
     fn size(&self) -> (i32, i32) {
         (self.w, self.h)
     }

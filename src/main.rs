@@ -8,6 +8,7 @@ mod config;
 mod connect_code;
 mod console;
 mod desktop;
+mod display;
 mod instance;
 mod layout;
 mod link;

@@ -14,13 +14,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64-setup.exe"><img src="get-windows.svg" alt="Windows x64 インストーラーをダウンロード" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.dmg"><img src="get-macos.svg" alt="macOS ユニバーサル DMG をダウンロード" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64-setup.exe"><img src="get-windows.svg" alt="Windows x64 インストーラーをダウンロード" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.dmg"><img src="get-macos.svg" alt="macOS ユニバーサル DMG をダウンロード" width="196"></a>
   <a href="#インストール"><img src="get-linux.svg" alt="Linux x64 または ARM 用のパッケージを選ぶ" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.5">v0.9.5</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.6">v0.9.6</a> ·
   <a href="#インストール">全ファイル</a> ·
   <a href="quick-start.ja.md">使い方</a> ·
   <a href="#画面を結ぶ線の見方">接続線の表示</a>
@@ -38,13 +38,13 @@ Omni Arrow は、同じ LAN にあるパソコン間でキーボードとマウ�
 
 | 環境 | インストール方法 |
 | --- | --- |
-| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
-| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.zip) でも入手できます。 |
-| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-x64.tar.gz) |
-| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-arm64.tar.gz) |
-| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-armv7hf.tar.gz) |
+| Windows x64 | [インストーラー](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64-setup.exe) を実行するか、[ポータブル ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64.zip) を展開し、`omniarrow.exe` を開きます。Windows 版には Authenticode 署名がありません。入手先とハッシュ値を確認してください。 |
+| macOS 12 以降、Apple シリコンまたは Intel | [公証済みの DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.dmg) を開き、左の Omni Arrow を右のフォルダにドラッグします。コピーが終わったら「アプリケーション」から起動します。署名済みの同じアプリを [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.zip) でも入手できます。 |
+| Linux x86-64 | [Debian / Ubuntu 用 amd64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_amd64.deb) · [x64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-x64.tar.gz) |
+| Linux 64 ビット ARM | [arm64](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_arm64.deb) · [ARM64 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-arm64.tar.gz) |
+| Linux 32 ビット ARMv7 以降、ハードフロート | [armhf](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_armhf.deb) · [ARMv7 アーカイブ](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-armv7hf.tar.gz) |
 
-ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.5)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
+ダウンロードしたファイルの SHA-256 を[リリースページ](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.6)の [SHA256SUMS.txt](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/SHA256SUMS.txt) と照合します。Windows では `Get-FileHash .\filename.zip`、Mac では `shasum -a 256 filename.dmg`、Linux では `sha256sum filename.deb` を使います。ファイル名は実際のものに置き換えてください。値が異なる場合は開かないでください。
 
 <details>
 <summary><strong>Windows のインストール先と自動起動</strong></summary>
@@ -82,7 +82,7 @@ Debian 系では `dpkg --print-architecture` でアーキテクチャを確認�
 <details>
 <summary><strong>0.6.1 以前から移行するとき</strong></summary>
 
-古いアプリを終了し、一度だけ 0.9.5 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
+古いアプリを終了し、一度だけ 0.9.6 を手動でインストールしてください。0.6 のペアリングと配置は引き継がれます。
 
 **すべての端末を一緒に更新してください。** 0.9 でも端末の署名を確認するため、0.5 以前のアプリとは接続できません。[0.5.0](https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.5.0) から移行する際は、古いアプリを終了してから入れ替えます。端末名、画面の配置、キーボードの設定、従来の端末識別情報は引き継がれます。更新後の初回接続では、新しい署名鍵を登録するために、もう一度ペアリングコードを照合します。
 
@@ -141,7 +141,9 @@ Mac で「バックグラウンド」を選ぶと、接続を保ったままメ�
 
 **管理者権限のウィンドウで画面の端を越えられないとき** は、通常のウィンドウに切り替えてみてください。そのまま使うには、Windows ホストで **設定 → 一般設定 → 互換性の強化 → 今回のみ有効** を選び、Windows の確認画面で許可します。管理者権限を使うのは入力用のプロセスだけです。共有を停止すると終了します。 [Windows ガイド](windows.md#日本語)
 
-**Windows をホストにする場合は、両方の端末を 0.9.5 に更新してください。** キーを押したままキーボードの応答が途絶えると、マウスやプレビューが動いていても、受信側でキーを離した状態に戻します。通知が表示されたら、いったん指を離してから押し直してください。[検証結果（中国語）](verification-0.9.1.zh-CN.md)
+**Windows をホストにする場合は、両方の端末を 0.9.6 に更新してください。** キーを押したままキーボードの応答が途絶えると、マウスやプレビューが動いていても、受信側でキーを離した状態に戻します。通知が表示されたら、いったん指を離してから押し直してください。[検証結果（中国語）](verification-0.9.1.zh-CN.md)
+
+**1 台のパソコンに複数のモニターをつないでいる場合**も、カードは 1 枚です。隣のパソコンに向かって、いちばん外側の画面の端までポインタを動かします。両方の端末を 0.9.6 に更新すると、画面のない部分を飛ばして移動できます。受信側でモニターの向きや接続を変えると、ドラッグは終了します。配置が安定したら、もう一度移動してクリックしてください。[検証結果（中国語）](verification-0.9.6.zh-CN.md)
 
 | モード | ポインタが別の画面に移ったとき |
 | --- | --- |
@@ -157,7 +159,7 @@ Windows で入力中断のメッセージが出たら、キーを離し、入力
 
 キーボードの入力先を直接選ぶと、マウスと別の端末に固定できます。**F11** で固定と解除を切り替えます。解除するとポインタのある端末に移ります。**F12** で固定を解除し、キーボードとマウスの両方をホストに戻します。機種によっては Fn も押します。大切な情報を入力する前に、キーボードのアイコンが表示されている端末を確認してください。ドラッグ中は画面を移動しません。
 
-キーは物理的な位置に基づいて送られます。キーボード配列、IME、メディアキー、ゲーム、管理者権限が必要なウインドウ、システムのショートカットでは動作が異なる場合があります。Windows キーは Mac の Command に対応します。各端末を一つの長方形として扱います。解像度を変えたら再接続してください。クリップボードの同期やファイル転送には対応していません。
+キーは物理的な位置に基づいて送られます。キーボード配列、IME、メディアキー、ゲーム、管理者権限が必要なウインドウ、システムのショートカットでは動作が異なる場合があります。Windows キーは Mac の Command に対応します。クリップボードの同期やファイル転送には対応していません。
 
 ## 壁紙と画面のプレビュー
 

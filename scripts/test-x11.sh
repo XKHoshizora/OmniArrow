@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-# All three displays are private to the test run. Keep each one alive
+# All displays are private to the test run. Keep each one alive
 # between tests so a new client cannot race a reset after the last one exits.
 case "${1:-}" in
   host)
@@ -16,6 +16,12 @@ case "${1:-}" in
   third)
     shift
     export OA_TEST_THIRD="$DISPLAY"
+    exec xvfb-run -a -f "$XAUTHORITY" -s "-screen 0 1920x1700x24 -nolisten tcp -noreset" sh "$0" monitors "$@"
+    ;;
+  monitors)
+    shift
+    export OA_TEST_MONITORS="$DISPLAY"
+    export DISPLAY="$OA_TEST_THIRD"
     unset WAYLAND_DISPLAY
     export XDG_SESSION_TYPE=x11
     if [ "$#" -gt 0 ]; then

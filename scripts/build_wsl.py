@@ -15,7 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from build_cache import BuildCache, GIB, LIMIT, plain
+from build_cache import BuildCache, GIB, LIMIT, OWNER, RUN, plain
 from target_cache import finish, sweep
 
 DISTRO = "OmniArrow-Build"
@@ -25,7 +25,8 @@ INSTALL = Path("/home/oa-build/.local/share/omniarrow")
 SDK = INSTALL / "sdk"
 CACHE = Path("/home/oa-build/.cache/omniarrow")
 PACKAGES = ("windows", "amd64", "arm64", "armhf")
-CHECKS = ("status", "prune", "test")
+FIXTURES = ("test-windows", "test-arm64", "web-assets")
+CHECKS = ("status", "prune", "test", "fmt", *FIXTURES)
 MAX_DISK = 32 * GIB
 MIN_E = 24 * GIB
 MIN_C = 8 * GIB
@@ -61,6 +62,11 @@ def launch(args):
     exe = Path(os.environ["SystemRoot"]) / "System32" / "wsl.exe"
     cmd = [str(exe), "--distribution", DISTRO, "--user", USER, "--cd", str(ROOT),
            "--exec", "/usr/bin/python3", "-I", "-B", "scripts/build_wsl.py"]
+    if args.action in FIXTURES:
+        folder = plain(Path(os.environ.get("OA_TEST_TEMP", "")))
+        if folder != fixture_dir(folder.name):
+            raise ValueError("Use target_cache.py run to own the fixture directory")
+        cmd += ["--test-run", folder.name]
     temp = plain(location.parent / "work")
     temp.mkdir(exist_ok=True)
     host = dict(os.environ, TEMP=str(temp), TMP=str(temp))
@@ -199,6 +205,63 @@ def copy_packages(folder, dest):
             print(f"{h}  {name}", file=manifest)
 
 
+def fixture_dir(name):
+    if not name or not RUN.fullmatch(name):
+        raise ValueError("Invalid fixture run")
+    dest = plain(ROOT / "target" / ".omniarrow-cache" / name)
+    marker = plain(dest / OWNER)
+    if (not dest.is_dir() or dest.is_mount() or not marker.is_file() or marker.stat().st_nlink != 1
+            or marker.stat().st_size != len(name) or marker.read_bytes() != name.encode()):
+        raise ValueError("Unowned fixture run")
+    return dest
+
+
+def web_assets(work, dest):
+    """Stage only generated resources and license metadata for the native macOS build."""
+    outputs = [work / "web" / name for name in ("dist", "dist-native")]
+    files = [p for folder in outputs for p in plain(folder).rglob("*") if p.is_file()]
+    files.extend(work / "web/node_modules" / package / name
+                 for package in ("react", "react-dom", "scheduler", "lucide-react")
+                 for name in ("LICENSE", "package.json"))
+    for source in files:
+        data = plain(source).read_bytes()
+        target = plain(dest / source.relative_to(work))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as copy:
+            copy.write(data)
+        if target.read_bytes() != data:
+            raise RuntimeError("Asset copy did not match")
+    print("Staged web resources:", len(files))
+
+
+def test_binary(args, cache, work, env):
+    """Send a test harness only to the enclosing Windows scratch session."""
+    windows = args.action == "test-windows"
+    triple = "x86_64-pc-windows-gnu" if windows else "aarch64-unknown-linux-gnu"
+    env["CARGO_TARGET_DIR"] = str(cache.slot("windows" if windows else "linux") / "cargo")
+    run(cache, work, env, "cargo", "clippy", "--release", "--locked", "--target", triple,
+        "--all-targets", "--", "-D", "warnings")
+    mode = ["test", "--no-run", "--target", triple] if windows else [
+        "zigbuild", "--tests", "--target", triple + ".2.28"]
+    report = work / "tests.jsonl"
+    with report.open("xb") as output:
+        run(cache, work, env, "cargo", *mode, "--release", "--locked",
+            "--message-format=json-render-diagnostics", stdout=output)
+    with report.open() as entries:
+        binary, = (plain(Path(item["executable"])) for item in map(json.loads, entries)
+                   if item.get("executable") and item["profile"]["test"] and item["target"]["name"] == "omniarrow")
+    if not binary.is_relative_to(env["CARGO_TARGET_DIR"]):
+        raise ValueError("Unexpected test program")
+    dest = fixture_dir(args.test_run) / ("checks.exe" if windows else "checks-arm64")
+    with binary.open("rb") as src, dest.open("xb") as dst:
+        shutil.copyfileobj(src, dst)
+    with binary.open("rb") as src, dest.open("rb") as copy:
+        digest = hashlib.file_digest(src, "sha256").hexdigest()
+        if hashlib.file_digest(copy, "sha256").hexdigest() != digest:
+            raise RuntimeError("Fixture copy did not match")
+    print("Test only:", dest.name, digest)
+
+
 def build(args, cache, work):
     guard(7 * GIB)
     snapshot(work)
@@ -207,9 +270,31 @@ def build(args, cache, work):
     def call(*cmd):
         run(cache, work, env, *cmd)
 
+    if args.action == "fmt":
+        # Format the snapshot only. Never overwrite a concurrent edit or
+        # copy generated files, untracked sources or build outputs back.
+        sources = {p: p.read_bytes() for p in [work / "build.rs", *(work / "src").rglob("*.rs")]}
+        call("cargo", "fmt", "--all")
+        for p, previous in sources.items():
+            formatted = plain(p).read_bytes()
+            if formatted == previous:
+                continue
+            dest = plain(ROOT / p.relative_to(work))
+            if dest.stat().st_nlink != 1 or dest.read_bytes() != previous:
+                raise RuntimeError(f"Source changed during formatting: {dest}")
+            dest.write_bytes(formatted)
+            print("Formatted", p.relative_to(work))
+        return
+
     call("npm", "ci", "--prefix", "web", "--offline" if args.offline else "--prefer-offline",
          "--no-audit", "--no-fund")
     call("npm", "run", "build", "--prefix", "web")
+    if args.action == "web-assets":
+        web_assets(work, fixture_dir(args.test_run))
+        return
+    if args.action in FIXTURES:
+        test_binary(args, cache, work, env)
+        return
     if args.action == "test":
         env["CARGO_TARGET_DIR"] = str(cache.slot("dev") / "cargo")
         call("npm", "run", "check", "--prefix", "web")
@@ -282,12 +367,15 @@ def main():
                         help="Check the build without retaining packages (default)")
     parser.set_defaults(export=False)
     parser.add_argument("--distro-id", help=argparse.SUPPRESS)
+    parser.add_argument("--test-run", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.apply and args.action != "prune":
         parser.error("--apply is only valid for prune")
     if args.export and args.action in CHECKS:
         parser.error("--export requires a package target or all")
     if os.name == "nt":
+        if args.test_run:
+            parser.error("--test-run is internal")
         return launch(args)
     inside(args)
     return 0

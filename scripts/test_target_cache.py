@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,21 @@ class TargetCleanup(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name).resolve()
         self.cache = local_cache(self.root)
+
+    def test_fixture_export_requires_current_plain_scratch_marker(self):
+        import build_wsl
+        with patch.object(build_wsl, "ROOT", self.root), self.cache.session(), self.cache.work() as work:
+            self.assertEqual(build_wsl.fixture_dir(work.name), work)
+            for name in ("", "../" + work.name, "dev", "run-missing0"):
+                with self.assertRaises(ValueError):
+                    build_wsl.fixture_dir(name)
+            marker = work / OWNER
+            try:
+                marker.write_text("run-invalid0")
+                with self.assertRaises(ValueError):
+                    build_wsl.fixture_dir(work.name)
+            finally:
+                marker.write_text(work.name)
 
     def test_success_failure_missing_command_and_no_final_output_eviction(self):
         keep = [self.root / name for name in (
@@ -180,6 +196,65 @@ sys.exit(int(sys.argv[1]))
             self.assertTrue((path / OWNER).is_file())
             self.cache.prune(limit=0, apply=True)
             self.assertFalse(path.exists())
+
+    @unittest.skipUnless(os.name == "nt", "Windows read-only disposition")
+    def test_owned_readonly_files_are_removed_on_success_error_and_interrupt(self):
+        with self.cache.session():
+            for error in (None, RuntimeError, KeyboardInterrupt):
+                try:
+                    with self.cache.work() as work:
+                        for leaf in (work / "top", work / "repo/.git/objects/ab/leaf"):
+                            leaf.parent.mkdir(exist_ok=True, parents=True)
+                            leaf.write_bytes(b"fixture")
+                            leaf.chmod(stat.S_IREAD)
+                        if error:
+                            raise error()
+                except (RuntimeError, KeyboardInterrupt) as exc:
+                    self.assertIs(type(exc), error)
+                self.assertFalse(work.exists())
+            self.assertEqual(self.cache.prune()["plan"], [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows read-only disposition")
+    def test_readonly_alias_busy_and_unowned_files_are_never_modified(self):
+        import _winapi
+
+        original = self.root / "keep"
+        original.write_bytes(b"keep")
+        with self.cache.session():
+            work = self.cache.root / "run-busy0000"
+            work.mkdir()
+            owner = work / OWNER
+            file = work / "leaf"
+            file.hardlink_to(original)
+            original.chmod(stat.S_IREAD)
+            try:
+                for tagged in (False, True):
+                    if tagged:
+                        owner.write_text(work.name)
+                    self.assertEqual(self.cache.prune(apply=True)["preserved"], [work.name])
+                    self.assertTrue(original.samefile(file))
+                    self.assertTrue(original.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
+            finally:
+                original.chmod(stat.S_IWRITE)
+            file.unlink()
+            file.write_bytes(b"temporary")
+            file.chmod(stat.S_IREAD)
+            handle = _winapi.CreateFile(str(file), 0x80000000, 1, 0, 3, 0, 0)
+            try:
+                report = self.cache.prune(apply=True)
+                self.assertEqual(report["preserved"], [work.name])
+                self.assertEqual(report["plan"], [])
+                self.assertEqual(report["after"], report["before"])
+                self.assertEqual(owner.read_text(), work.name)
+                self.assertTrue(file.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY)
+                with self.cache.work() as other:
+                    self.assertNotEqual(other, work)
+            finally:
+                _winapi.CloseHandle(handle)
+            self.assertEqual(self.cache.prune()["plan"][0]["slot"], work.name)
+            self.cache.prune(apply=True)
+            self.assertFalse(work.exists())
+            self.assertEqual(original.read_bytes(), b"keep")
 
     def test_preserve_symlink_targets_and_reject_redirected_root(self):
         outside = self.root / "user"

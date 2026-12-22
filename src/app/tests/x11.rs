@@ -7,6 +7,104 @@ use x11rb::{
     protocol::{Event as XEvent, xproto::*},
 };
 
+// The fourth private display is disposable. Assign the server output to
+// one monitor and add a second logical panel without resizing the root.
+// A poll must notice both changes even without a RandR notification.
+#[test]
+#[ignore = "only the dedicated no-reset Xvfb in scripts/test-x11.sh"]
+fn three_virtual_desktops_hotplug() -> anyhow::Result<()> {
+    use crate::router::{DisplayChange, Packet};
+    use x11rb::protocol::randr::{ConnectionExt as _, MonitorInfo};
+    let display = std::env::var("OA_TEST_MONITORS")?;
+    assert!(display.starts_with(':') && display[1..].parse::<u16>()? >= 90);
+    for other in ["DISPLAY", "OA_TEST_HOST", "OA_TEST_PEER", "OA_TEST_THIRD"] {
+        assert_ne!(display, std::env::var(other)?);
+    }
+    let (obs, idx) = x11rb::connect(Some(&display))?;
+    let root = obs.setup().roots[idx].root;
+    let mut desktop = native::open_display(Some(&display))?;
+    let initial = desktop.refresh()?;
+    assert_eq!(initial.size(), (1920, 1700));
+    assert_eq!(initial.count(), 1);
+    let monitors = obs.randr_get_monitors(root, true)?.reply()?.monitors;
+    assert_eq!(monitors.len(), 1);
+    assert!(monitors[0].automatic);
+    assert_eq!(monitors[0].outputs.len(), 1);
+    let top = obs.intern_atom(false, b"oa-top")?.reply()?.atom;
+    let bottom = obs.intern_atom(false, b"oa-bottom")?.reply()?.atom;
+    let local = Device {
+        w: 1920,
+        h: 1700,
+        ..Default::default()
+    };
+    let router = Arc::new(parking_lot::Mutex::new(crate::router::Router::new(
+        local.clone(),
+    )));
+    let out = crate::router::Outbox::default();
+    desktop.prepare_receiver()?;
+    let mut rx = native::Receiver::new(desktop.as_mut(), &local, initial.clone());
+    let pointer = || obs.query_pointer(root).unwrap().reply().unwrap();
+    let mut apply = |e| rx.apply_live(e, &router, &out, true);
+    apply(Event::Move(500, 1200))?;
+    apply(Event::Button(1, true))?;
+    assert!(pointer().mask.contains(KeyButMask::BUTTON1));
+    for (name, x, y, width, height, outputs) in [
+        (top, 320, 0, 1600, 900, monitors[0].outputs.clone()),
+        (bottom, 0, 900, 1280, 800, vec![]),
+    ] {
+        obs.randr_set_monitor(
+            root,
+            MonitorInfo {
+                name,
+                primary: false,
+                automatic: false,
+                x,
+                y,
+                width,
+                height,
+                width_in_millimeters: 400,
+                height_in_millimeters: 225,
+                outputs,
+            },
+        )?
+        .check()?;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(810));
+    apply(Event::Ping)?;
+    assert!(!pointer().mask.contains(KeyButMask::BUTTON1));
+    let Some(Packet::Display(DisplayChange::Changed(1, map))) = out.packet() else {
+        panic!("missing split display update")
+    };
+    assert_eq!(map.count(), 2);
+    assert_eq!(map.size(), initial.size());
+    assert!(!map.visible((1913, 1500)));
+    apply(Event::Move(1913, 1500))?;
+    assert_eq!((pointer().root_x, pointer().root_y), (500, 1200));
+    out.mapped_display(1)?;
+    for n in 0..4 {
+        let edge = map.side(n);
+        for r in [0, edge.length / 2, edge.length - 1] {
+            let (x, y) = map.entry(n, r);
+            apply(Event::Move(x, y))?;
+            let p = pointer();
+            assert_eq!((i32::from(p.root_x), i32::from(p.root_y)), (x, y));
+        }
+    }
+    for name in [bottom, top] {
+        obs.randr_delete_monitor(root, name)?.check()?;
+    }
+    std::thread::sleep(std::time::Duration::from_millis(810));
+    apply(Event::Ping)?;
+    assert!(
+        matches!(out.packet(),Some(Packet::Display(DisplayChange::Changed(2,m))) if m==initial)
+    );
+    out.mapped_display(2)?;
+    apply(Event::Move(1913, 1500))?;
+    assert_eq!((pointer().root_x, pointer().root_y), (1913, 1500));
+    eprintln!("XRANDR_OK monitors=1/2/1 edge_landings=12 drag_released=1 stale_moves=0");
+    Ok(())
+}
+
 // Exercise a lost Windows key-up against a real X server, not a key log.
 // The mock Windows keyboard pump stops responding after its first down.
 // The rest of the encrypted session, including pointer input, stays live.

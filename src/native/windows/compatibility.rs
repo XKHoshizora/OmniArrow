@@ -53,8 +53,9 @@ pub(crate) fn input_component() -> Option<Result<()>> {
         ensure!(pipe::elevated()?, "UAC required");
         let mut link = Pipe::client(pid, &id)?;
         let first = link.receive::<Plan>(true)?;
-        let desk = open()?;
-        let size = desk.size();
+        let mut desk = open()?;
+        let map = desk.refresh()?;
+        let size = map.size();
         let mut router = Router::new(Device {
             id: LOCAL.into(),
             os: OS.into(),
@@ -62,6 +63,7 @@ pub(crate) fn input_component() -> Option<Result<()>> {
             h: size.1,
             ..Default::default()
         });
+        router.set_local_geometry(map);
         let mut source = Source::default();
         source.update(&mut router, first)?;
         run_owner(desk, Arc::new(Mutex::new(router)), source, link)
@@ -230,7 +232,16 @@ fn start_with(
 
 fn forward(link: &mut Pipe, router: &Shared, stop: &AtomicBool) -> Result<Mode> {
     let mut first = true;
+    let mut next_display = Instant::now();
     while wanted(router, stop) {
+        // The helper refreshes its own input coordinates. The ordinary
+        // process still publishes the current host dimensions to the board.
+        if Instant::now() >= next_display {
+            next_display = Instant::now() + DISPLAY_INTERVAL;
+            if let Ok(geometry) = metrics().and_then(|mut win| win.refresh()) {
+                router.lock().set_local_geometry(geometry);
+            }
+        }
         let next = router.lock().relay_plan()?;
         link.send(&next)?;
         let report = link.receive::<Report>(first)?;

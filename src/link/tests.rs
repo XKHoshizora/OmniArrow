@@ -50,6 +50,12 @@ fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
         assert!(current.introduce(&display, true, false, false).unwrap());
         assert!(!current.sync_board);
         assert!(!current.wait_for_host);
+        let router = Shared::new(Mutex::new(crate::router::Router::new(display.clone())));
+        assert_eq!(
+            current.bind_displays(&router).unwrap(),
+            Geometry::single(1440, 900)
+        );
+        assert!(!current.maps_displays());
         let (seen, known): (Device, bool) = legacy.read().unwrap();
         assert!(known && seen.valid());
         assert_eq!(seen.name, display.name);
@@ -61,6 +67,33 @@ fn pre_sync_peer_still_exchanges_input_without_layout_frames() {
         host.send(&Event::Move(30, 40)).unwrap();
         assert_eq!(receiver.read::<Event>().unwrap(), Event::Move(30, 40));
     }
+}
+
+#[test]
+fn display_updates_are_directional_and_require_current_negotiation() {
+    let (mut host, mut client) = connect(&identity().unwrap(), &identity().unwrap());
+    let q = Outbox::default();
+    let changed =
+        serde_json::to_vec(&DisplayChange::Changed(1, Geometry::single(1280, 800))).unwrap();
+    let mapped = serde_json::to_vec(&DisplayChange::Mapped(1)).unwrap();
+    q.changed_display(Geometry::single(1280, 800));
+    assert!(client.apply_display(&q, &mapped).is_err());
+    assert!(host.apply_display(&q, &changed).is_err());
+    let local = Device {
+        w: 1280,
+        h: 800,
+        ..Default::default()
+    };
+    let router = Shared::new(Mutex::new(crate::router::Router::new(local)));
+    host.mapping = Some(router.clone());
+    client.mapping = Some(router);
+    assert!(host.apply_display(&q, &mapped).is_err());
+    assert!(client.apply_display(&q, &changed).is_err());
+    assert!(host.apply_display(&q, br#"{"Changed":[1,[]]}"#).is_err());
+    assert!(q.mapping_pending());
+    client.apply_display(&q, &mapped).unwrap();
+    assert!(!q.mapping_pending());
+    assert!(client.apply_display(&q, &mapped).is_err());
 }
 
 #[test]

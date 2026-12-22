@@ -47,6 +47,65 @@ fn setup() -> (Router, Router, Source) {
 }
 
 #[test]
+fn anonymous_owner_refreshes_remote_edges_without_display_names() {
+    let (mut host, mut owner, mut source) = setup();
+    let out = host.peers["mac-id"].1.clone();
+    let (_, geometry) = Geometry::native(vec![[0, 0, 1600, 900], [-320, 900, 1280, 800]]).unwrap();
+    host.remap("mac-id", &out, 1, geometry).unwrap();
+    assert!(matches!(out.packet(), Some(Packet::Display(_))));
+    let plan = serde_json::to_string(&host.relay_plan().unwrap()).unwrap();
+    assert!(!plan.contains("mac-id"));
+    source
+        .update(&mut owner, serde_json::from_str(&plan).unwrap())
+        .unwrap();
+    assert!(owner.motion(0, 540, -3, 0));
+    let ticket = owner.entry_ticket().unwrap();
+    assert!(owner.cursor_parked(ticket));
+    host.accept_relay(source.report(&mut owner).unwrap())
+        .unwrap();
+    assert_eq!(host.focus.mouse, "mac-id");
+    assert_eq!(out.next(), Some(Event::Move(1913, 450)));
+}
+
+#[test]
+fn changing_one_display_drops_its_old_clicks_but_preserves_another_keyboard() {
+    let (mut host, mut owner, mut source) = setup();
+    let left = host.peers["mac-id"].1.clone();
+    let below = host.peers["jet-id"].1.clone();
+    host.relay_action("target", "keyboard", "jet-id", false)
+        .unwrap();
+    source
+        .update(&mut owner, host.relay_plan().unwrap())
+        .unwrap();
+    assert!(owner.focus.split);
+    assert!(owner.input(Event::Key(30, true)));
+    host.accept_relay(source.report(&mut owner).unwrap())
+        .unwrap();
+    assert_eq!(below.next(), Some(Event::Key(30, true)));
+    assert!(owner.motion(0, 540, -3, 0));
+    assert!(owner.cursor_parked(owner.entry_ticket().unwrap()));
+    assert!(owner.input(Event::Button(1, true)));
+    let old = source.report(&mut owner).unwrap();
+    owner.motion(0, 0, -5, 10);
+    host.remap("mac-id", &left, 1, Geometry::single(800, 600))
+        .unwrap();
+    host.remap("mac-id", &left, 2, Geometry::single(640, 480))
+        .unwrap();
+    host.accept_relay(old).unwrap();
+    assert!(left.events().is_empty());
+    let plan = host.relay_plan().unwrap();
+    assert_eq!(plan.changes.len(), 1);
+    source.update(&mut owner, plan).unwrap();
+    assert_eq!(owner.focus.mouse, LOCAL);
+    assert!(owner.input(Event::Key(30, false)));
+    host.accept_relay(source.report(&mut owner).unwrap())
+        .unwrap();
+    assert_eq!(host.focus.keyboard, "jet-id");
+    assert_eq!(below.events(), [Event::Key(30, false)]);
+    assert_eq!(left.events(), [Event::ReleaseMouse]);
+}
+
+#[test]
 fn one_session_only_and_no_automatic_elevation() {
     let mut r = Router::new(machine(LOCAL, "Windows", ""));
     assert!(r.request_compatibility(true).is_err());

@@ -1,8 +1,9 @@
-//! Quartz event services. Coordinates follow the primary display's logical
-//! points, including Retina scaling, rather than backing-store pixels.
-use super::{Desktop, Event, Shared};
+//! Quartz event services. All active displays use global logical points,
+//! including on Retina desktops with different backing scales.
+use super::{DISPLAY_INTERVAL, Desktop, Event, Geometry, Shared};
 use anyhow::{Result, ensure};
 use std::{
+    cell::Cell,
     collections::BTreeSet,
     ffi::c_void,
     ptr::null_mut,
@@ -27,7 +28,7 @@ struct Rect {
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
-    fn CGMainDisplayID() -> u32;
+    fn CGGetActiveDisplayList(capacity: u32, displays: *mut u32, count: *mut u32) -> i32;
     fn CGDisplayBounds(id: u32) -> Rect;
     fn CGPreflightListenEventAccess() -> bool;
     fn CGPreflightPostEventAccess() -> bool;
@@ -191,7 +192,8 @@ fn modifier(k: u16) -> u64 {
 }
 
 struct Mac {
-    size: Point,
+    origin: (i32, i32),
+    map: Geometry,
     pos: Point,
     parked: Option<(Point, Point)>,
     held: [bool; 4],
@@ -217,11 +219,37 @@ impl Drop for Mac {
         self.restore_cursor();
     }
 }
+fn displays() -> Result<((i32, i32), Geometry)> {
+    let mut ids = [0; crate::display::MAX_DISPLAYS + 1];
+    let mut count = 0;
+    // SAFETY: Quartz writes at most the provided capacity. Bounds use
+    // the same global logical coordinates as the event tap and warps.
+    let result = unsafe { CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) };
+    ensure!(
+        result == 0 && (count as usize) < ids.len(),
+        tr!(display_size)
+    );
+    let rects = ids[..count as usize]
+        .iter()
+        .map(|&id| {
+            // SAFETY: active display identifiers are borrowed only for this call.
+            let r = unsafe { CGDisplayBounds(id) };
+            [
+                r.origin.x as i32,
+                r.origin.y as i32,
+                r.size.x as i32,
+                r.size.y as i32,
+            ]
+        })
+        .collect();
+    Geometry::native(rects)
+}
+
 pub fn open() -> Result<Box<dyn Desktop>> {
-    // SAFETY: display ID and its bounds are obtained synchronously from Quartz.
-    let size = unsafe { CGDisplayBounds(CGMainDisplayID()).size };
+    let (origin, map) = displays()?;
     Ok(Box::new(Mac {
-        size,
+        origin,
+        map,
         pos: Point::default(),
         parked: None,
         held: [false; 4],
@@ -231,6 +259,7 @@ pub fn open() -> Result<Box<dyn Desktop>> {
 }
 struct Context {
     router: Shared,
+    origin: Cell<(i32, i32)>,
     disabled: AtomicBool,
 }
 
@@ -249,8 +278,19 @@ unsafe extern "C" fn callback(_: Ref, kind: u32, event: Ref, ptr: Ref) -> Ref {
     let mut r = ctx.router.lock();
     let blocked = match kind {
         5 | 6 | 7 | 27 => {
+            if kind != 5 && r.focus.mouse == crate::router::LOCAL {
+                // A Quartz drag is positive evidence that a physical
+                // button is still down, even after emergency reclaim.
+                return event;
+            }
             let p = unsafe { CGEventGetLocation(event) };
-            r.motion(p.x as i32, p.y as i32, field(4), field(5))
+            let (x, y) = ctx.origin.get();
+            r.motion(
+                (p.x - f64::from(x)) as i32,
+                (p.y - f64::from(y)) as i32,
+                field(4),
+                field(5),
+            )
         }
         1..=4 | 25 | 26 => {
             let b = match kind {
@@ -290,26 +330,56 @@ impl Desktop for Mac {
         }
     }
     fn size(&self) -> (i32, i32) {
-        (self.size.x as i32, self.size.y as i32)
+        self.map.size()
+    }
+    fn origin(&self) -> (i32, i32) {
+        self.origin
+    }
+    fn refresh(&mut self) -> Result<Geometry> {
+        let (origin, map) = displays()?;
+        if origin != self.origin || self.map != map {
+            self.origin = origin;
+            self.map = map.clone();
+            let (x, y) = map.nearest((
+                (self.pos.x - origin.0 as f64) as i32,
+                (self.pos.y - origin.1 as f64) as i32,
+            ));
+            self.pos = Point {
+                x: (x + origin.0).into(),
+                y: (y + origin.1).into(),
+            };
+            self.parked = None;
+            self.click = None;
+        }
+        Ok(map)
     }
     fn park_cursor(&mut self) {
         // Background AppKit agents cannot reliably hide another app's cursor.
         // Place the hotspot on the last row, away from macOS Hot Corners. A
         // warp posts no click or motion and never needs a foreground window.
-        if self.parked.is_some() || self.size.x < 96. || self.size.y < 64. {
+        if self.parked.is_some() {
             return;
         }
         let Some(prior) = cursor_position() else {
             return;
         };
-        if !(0.0..self.size.x).contains(&prior.x) || !(0.0..self.size.y).contains(&prior.y) {
+        let (ox, oy) = self.origin;
+        let Some([x, y, w, h]) = self
+            .map
+            .monitor((prior.x.floor() as i32 - ox, prior.y.floor() as i32 - oy))
+        else {
+            return;
+        };
+        if w < 96 {
             return;
         }
         // Keep the inactive cursor near its last horizontal position. A fixed
         // position at the far right flashes across the desktop on short returns.
         let park = Point {
-            x: prior.x.clamp(48., self.size.x - 48.),
-            y: self.size.y - 1.,
+            x: prior
+                .x
+                .clamp((x + ox + 48).into(), (x + ox + w - 48).into()),
+            y: (y + oy + h - 1).into(),
         };
         // SAFETY: read button state from the combined session. Do not move
         // a pointer involved in an existing local drag.
@@ -329,6 +399,7 @@ impl Desktop for Mac {
     fn capture(&mut self, r: Shared, stop: &AtomicBool, ready: &dyn Fn()) -> Result<()> {
         let context = Context {
             router: r,
+            origin: Cell::new(self.origin),
             disabled: AtomicBool::new(false),
         };
         let mask = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12, 22, 25, 26, 27]
@@ -361,14 +432,22 @@ impl Desktop for Mac {
             CGEventTapEnable(tap, true);
             ready();
             let mut away = false;
+            let mut next_display = Instant::now();
             while !stop.load(Ordering::Acquire) && !context.disabled.load(Ordering::Acquire) {
                 CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.008, 1);
+                if Instant::now() >= next_display {
+                    next_display = Instant::now() + DISPLAY_INTERVAL;
+                    if let Ok(map) = self.refresh() {
+                        context.origin.set(self.origin);
+                        context.router.lock().set_local_geometry(map);
+                    }
+                }
                 let (mouse, _, warp) = context.router.lock().poll();
                 if let Some((x, y)) = warp {
                     self.parked = None;
                     CGWarpMouseCursorPosition(Point {
-                        x: x.into(),
-                        y: y.into(),
+                        x: (x + self.origin.0).into(),
+                        y: (y + self.origin.1).into(),
                     });
                 } else if mouse && !away {
                     self.park_cursor();
@@ -392,8 +471,8 @@ impl Desktop for Mac {
                 Event::Move(x, y) => {
                     let was_parked = self.parked.take().is_some();
                     self.pos = Point {
-                        x: x.into(),
-                        y: y.into(),
+                        x: (x + self.origin.0).into(),
+                        y: (y + self.origin.1).into(),
                     };
                     if was_parked {
                         // Move the hotspot to the seam before posting the first

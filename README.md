@@ -20,13 +20,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64-setup.exe"><img src="docs/get-windows.svg" alt="Download Windows x64 Setup" width="196"></a>
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.dmg"><img src="docs/get-macos.svg" alt="Download the universal macOS DMG" width="196"></a>
   <a href="#install"><img src="docs/get-linux.svg" alt="Choose a Linux package for x64 or ARM" width="196"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.5">v0.9.5</a> ·
+  <a href="https://github.com/XKHoshizora/OmniArrow/releases/tag/v0.9.6">v0.9.6</a> ·
   <a href="#install">All downloads</a> ·
   <a href="#pair-two-computers">Quick start</a> ·
   <a href="#read-the-lines-between-screens">Link motion</a>
@@ -60,6 +60,8 @@ Drag any screen to match your desk. While you drag, the highlighted edges show w
 
 With 0.8.3 or later on both computers, the receiver shows its position relative to the host. Look for the mouse and keyboard icons to see which computer each one controls.
 
+**Two monitors on one computer?** Keep one card for that computer. Move across the outer edge facing the next computer. With 0.9.6 on both ends, the pointer skips gaps between monitors. You can rotate or reconnect a display without pairing again.
+
 ![The native app with a Windows PC, a MacBook and a Linux desktop in a row. The keyboard and mouse are both controlling the Mac.](docs/screen-row.png)
 
 [Watch a switch](docs/board-demo.gif) · [Host in the middle](docs/console.en.png) · [Dark theme](docs/desktop-dark.png) · [Layout guide](docs/README.en.md#arrange-your-desk)
@@ -80,7 +82,7 @@ Choose **Settings → Preferences → Link motion**. Each computer remembers its
 
 **If the pointer stops at the edge of a Windows administrator window**, switch to a regular window first. To keep the administrator window in front, open **Settings → Preferences → Enhanced compatibility → Enable once** on the Windows host and review the Windows prompt. Only the input component runs as administrator. It closes when sharing stops. [Windows guide](docs/windows.md#english)
 
-**Using Windows as the host?** Update both ends to 0.9.5. If the keyboard stops responding during a hold, the receiver can release the key even while the pointer and previews are still moving.
+**Using Windows as the host?** Update both ends to 0.9.6. If the keyboard stops responding during a hold, the receiver can release the key even while the pointer and previews are still moving.
 
 | When you want to… | Keyboard mode |
 | --- | --- |
@@ -100,13 +102,13 @@ When a Windows host controls a Linux desktop, holding a key uses the Linux deskt
 
 | Platform | Downloads |
 | --- | --- |
-| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-windows-x64.zip) |
-| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-macos-universal-notarized.zip) |
-| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-x64.tar.gz) |
-| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-arm64.tar.gz) |
-| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/omniarrow_0.9.5_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/OmniArrow-0.9.5-linux-armv7hf.tar.gz) |
+| **Windows** x64 | [Setup](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64-setup.exe) · [Portable ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-windows-x64.zip) |
+| **macOS** 12+ | [DMG](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.dmg) · [ZIP](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-macos-universal-notarized.zip) |
+| **Linux** x64 | [amd64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_amd64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-x64.tar.gz) |
+| **Linux** ARM64 | [arm64.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_arm64.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-arm64.tar.gz) |
+| **Linux** ARMv7 HF | [armhf.deb](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/omniarrow_0.9.6_armhf.deb) · [tar.gz](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/OmniArrow-0.9.6-linux-armv7hf.tar.gz) |
 
-[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.5/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
+[SHA-256 checksums](https://github.com/XKHoshizora/OmniArrow/releases/download/v0.9.6/SHA256SUMS.txt) · [How to verify a download](docs/troubleshooting.md#checksums)
 
 <details>
 <summary><strong>Installation notes for Windows, macOS and Linux</strong></summary>
@@ -165,7 +167,7 @@ Run `target/release/omniarrow` or `target\release\omniarrow.exe`. The published 
 
 [User guide](docs/README.en.md) · [Architecture](docs/architecture.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
 
-**Test reports** (in Chinese) · [Windows input](docs/verification-0.9.5.zh-CN.md) · [Preview continuity](docs/verification-0.9.4.zh-CN.md) · [Window recovery](docs/verification-0.9.3.zh-CN.md) · [Live preview performance](docs/verification-0.9.2.zh-CN.md) · [Interrupted holds and canvas routing](docs/verification-0.9.1.zh-CN.md) · [Canvas and pause controls](docs/verification-0.9.0.zh-CN.md) · [Three-computer keyboard handoff](docs/verification-0.8.7.zh-CN.md) · [Keyboard return and Wi-Fi latency](docs/verification-0.8.6.zh-CN.md) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)
+**Test reports** (in Chinese) · [Drag recovery and multiple monitors](docs/verification-0.9.6.zh-CN.md) · [Windows input](docs/verification-0.9.5.zh-CN.md) · [Preview continuity](docs/verification-0.9.4.zh-CN.md) · [Window recovery](docs/verification-0.9.3.zh-CN.md) · [Live preview performance](docs/verification-0.9.2.zh-CN.md) · [Interrupted holds and canvas routing](docs/verification-0.9.1.zh-CN.md) · [Canvas and pause controls](docs/verification-0.9.0.zh-CN.md) · [Three-computer keyboard handoff](docs/verification-0.8.7.zh-CN.md) · [Keyboard return and Wi-Fi latency](docs/verification-0.8.6.zh-CN.md) · [Windows and Linux ARM64](docs/verification-0.8.5.zh-CN.md) · [Update checks](docs/verification-0.8.2.zh-CN.md) · [Installation and reconnects](docs/verification-0.8.0.zh-CN.md) · [Windows and Mac field test](docs/verification-0.6.0.zh-CN.md#lan-retest)
 
 ## Star history
 

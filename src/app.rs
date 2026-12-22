@@ -372,6 +372,7 @@ impl App {
                 approved: p.answer.load(Ordering::Acquire) == link::YES,
             });
             let router = r.live.router.lock();
+            (s.local.w, s.local.h) = router.geometry().size();
             s.focus = router.focus.clone();
             #[cfg(windows)]
             if s.problem.is_empty()
@@ -389,16 +390,22 @@ impl App {
             if s.problem.is_empty() && router.recently_released_keys() {
                 s.problem = tr!(keys_expired).into();
             }
-            if let Some(controller) = &s.controller
+            if let Some(controller) = &mut s.controller
                 && let Some(board) = *r.live.received.lock()
             {
+                if let Some((w, h)) = board.host_size {
+                    (controller.w, controller.h) = (w, h);
+                }
                 s.receiver_offset = Some(board.offset);
                 s.receiver_paused = board.paused;
                 s.focus = board.focus(&controller.id);
                 s.mode = board.mode;
             }
             for d in &mut s.devices {
-                d.online = router.online(&d.id)
+                d.online = router.online(&d.id);
+                if let Some(size) = router.size_of(&d.id) {
+                    (d.w, d.h) = size;
+                }
             }
             drop(router);
             if s.link_effect == LinkEffect::Traffic && s.ready && !r.live.stopped() {
@@ -672,7 +679,8 @@ impl App {
                     if !host {
                         desk.prepare_receiver()?
                     }
-                    (i.local.w, i.local.h) = desk.size();
+                    let geometry = desk.refresh()?;
+                    (i.local.w, i.local.h) = geometry.size();
                     ensure!(i.local.valid(), tr!(display_size));
                     let live = Arc::new(Live {
                         host,
@@ -683,6 +691,7 @@ impl App {
                         stopped: AtomicBool::new(false),
                         streams: Mutex::new(Vec::new()),
                     });
+                    live.router.lock().set_local_geometry(geometry);
                     live.router.lock().follow(i.cfg.follow);
                     i.problem.clear();
                     i.recent_host = None;
@@ -832,6 +841,10 @@ impl App {
     }
 
     fn receive(&self, l: &Live, d: &mut dyn Desktop) -> Result<SessionEnd> {
+        let map = d.refresh()?;
+        l.router.lock().set_local_geometry(map.clone());
+        let mut local = l.me.clone();
+        (local.w, local.h) = map.size();
         let stream =
             TcpStream::connect_timeout(&SocketAddr::from((l.ip, PORT)), Duration::from_secs(4))
                 .map_err(|e| {
@@ -841,14 +854,14 @@ impl App {
         let key = self.inner.lock().cfg.identity.clone();
         let mut s = Session::hello(l.track(stream)?, &key, false).context(tr!(verify_failed))?;
         let out = self.authorize(l, &mut s)?;
-        let mut receiver = Receiver::new(d, &l.me);
+        let mut receiver = Receiver::new(d, &local, map);
         let view = self.open_view(l, &s, &out);
         let result = s.run(&out, view.as_deref(), Some(&l.received), |e| {
             ensure!(!l.stopped(), tr!(disconnected));
             if self.previews.confirming.load(Ordering::Acquire) {
                 return receiver.release_held();
             }
-            receiver.apply(e)?;
+            receiver.apply_live(e, &l.router, &out, s.maps_displays())?;
             if matches!(e, crate::router::Event::Key(..))
                 && self.measure_link.load(Ordering::Relaxed)
             {
@@ -889,16 +902,17 @@ impl App {
             s.resume_view = continuity::allowed(&i.cfg, id, &s.signature_pin);
         }
         drop(i);
+        let mut me = l.me.clone();
+        (me.w, me.h) = l.router.lock().geometry().size();
         let trusted = s
             .introduce(
-                &l.me,
+                &me,
                 known && signed,
                 self.measure_link.load(Ordering::Relaxed),
                 reconnecting,
             )
             .context(tr!(invite_missing))?;
         ensure!(!reconnecting || trusted, tr!(verify_again));
-        let id = &s.peer.id;
         let answer = Arc::new(AtomicU8::new(if trusted { link::YES } else { link::WAIT }));
         if !trusted {
             let mut i = self.inner.lock();
@@ -919,12 +933,15 @@ impl App {
                 answer: answer.clone(),
             });
         }
-        let confirmed = s.confirm(&answer, &l.stopped);
+        let confirmed = s
+            .confirm(&answer, &l.stopped)
+            .and_then(|()| s.bind_displays(&l.router));
         let mut i = self.inner.lock();
         if !trusted {
             i.run.as_mut().unwrap().pending = None
         }
-        confirmed?;
+        let geometry = confirmed?;
+        let id = &s.peer.id;
         ensure!(
             !l.stopped() && answer.load(Ordering::Acquire) == link::YES,
             tr!(pair_cancelled)
@@ -970,7 +987,7 @@ impl App {
             }
             let mut router = l.router.lock();
             router.layout(i.cfg.positions.clone(), i.cfg.paused.clone());
-            router.connect(s.peer.clone(), out.clone());
+            router.connect_display(s.peer.clone(), out.clone(), geometry);
         } else {
             let last = crate::config::LastConnection::Receiver {
                 address: l.ip.to_string(),

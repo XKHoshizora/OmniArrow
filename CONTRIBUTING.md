@@ -53,6 +53,8 @@ Use `python -B scripts/target_cache.py run <command> [arguments...]` for local t
 - The launcher locks `target/.omniarrow-cache`, removes abandoned work, and repeats cleanup on exit, including failure. If forcibly interrupted, cleanup resumes on the next run after the lock is free. [Cargo's build directory](https://doc.rust-lang.org/cargo/reference/build-cache.html) separates intermediates from finished binaries. The local cache drops groups unused for 14 days and evicts the oldest groups above 10 GiB. Unrecognized locations and earlier build trees are preserved.
 - Inspect with `python -B scripts/target_cache.py status`. A build never approves a release. On Windows, run `python -B scripts/finish_test.py` for the release inventory. Pass `--accepted PLATFORM=VERSION` only for individually tested platforms with verified artifacts. Review the preview before adding `--apply`. Never retire a rollback copy for an installation still in use.
 
+An owned Windows scratch directory can contain read-only Git objects. Cleanup retries a read-only file through an exclusive handle after checking its identity. Busy files keep the ownership marker for a later pass. Linked read-only files and reparse points are preserved.
+
 ### Languages and first-run experience
 
 The native interface, menu, errors and maintenance console share [one catalog](locales/README.md). Keep all three strings and all argument slots together. Translate the action on each computer explicitly. Never localize a protocol identifier, a user-defined device name or a comparison code. Follow the font subset instructions whenever a new CJK character is introduced.
@@ -97,6 +99,8 @@ python -B scripts/build_wsl.py prune
 
 The launcher verifies the distribution, disk location, user and 32 GiB filesystem limit. It never falls back to the default distribution. It copies the working versions of Git-tracked files, including edits. Add new source files to Git before building. Omit `--offline` if the SDK needs to fetch dependencies.
 
+Use `fmt` to format tracked Rust sources via the dedicated distribution. The `test-windows`, `test-arm64` and `web-assets` actions write only to an active `OA_TEST_TEMP` directory. Invoke them from a test driver under `python -B scripts/target_cache.py run` and consume the results before it exits. The `test` action uses four private Xvfb servers, including one for a same-size RandR monitor change during a drag.
+
 Use `windows`, `amd64`, `arm64`, `armhf` or `all` for packaging. By default the temporary output is discarded after validation. With `--export` the launcher rechecks each copy and writes a separate directory under `E:\OmniArrow-Build\artifacts` with `SHA256SUMS.local.txt`. Keep only the candidate packages you need. Local builds leave `dist` and published releases untouched.
 
 The Windows export includes the standalone executable used for in-app updates. Compare it with the executable inside the portable ZIP. The `all --export` command also collects the dependency notices for every target. For an offline release, cache the complete Cargo dependency set first. Complete the [release checks](docs/updates.md#publishing-a-stable-release) before signing.
@@ -105,9 +109,9 @@ Each build takes an exclusive lock and checks free space. Allow 8 GiB on C, 24 G
 
 ### Windows setup
 
-Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.5-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
+Build the portable archive first. Run `python scripts/package_windows.py dist/OmniArrow-0.9.6-windows-x64.zip` with NSIS 3 on PATH. Substitute the current version. The unmodified portable executable also renders the native setup and removal windows. Setup runs as the current user.
 
-On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.5-windows-x64-setup.exe dist/OmniArrow-0.9.5-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
+On an isolated Windows test account without an existing entry or shortcut, run `python scripts/test_setup_windows.py dist/OmniArrow-0.9.6-windows-x64-setup.exe dist/OmniArrow-0.9.6-windows-x64.zip`. The script installs, repairs and removes the app. It checks the installed file against the archive and verifies that unrelated files survive. Also test a custom local path with spaces and non-ASCII text, cancellation, locked files, upgrade in place and downgrade rejection. Use disposable profiles and verify that the portable copy never edits the installation record.
 
 
 To assemble a local archive after building, use `python scripts/package.py TARGET PATH_TO_BINARY` with the Rust target triple. The script checks the embedded assets and collects notices for installed dependencies. Packaging does not sign or publish binaries.

@@ -2,7 +2,7 @@
 
 ## For users
 
-Install 0.9.5 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
+Install 0.9.6 manually once when upgrading from 0.6.1 or earlier. Quit the old app before replacing it. Keep using the same profile on that computer. Open **Settings → Updates** in the native app. The maintenance console has no installer.
 
 A spinning ring beside **Checking for updates** means Omni Arrow is waiting for version information. Switch tabs at any time. The check can finish in the background and the panel will show the result when you return. If a check fails, you can retry without changing your update preference.
 

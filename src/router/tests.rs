@@ -30,6 +30,8 @@ fn layout_uses_one_slot_yields_to_input_and_excludes_other_peers() {
 }
 
 use super::*;
+mod display_lan;
+mod displays;
 
 #[test]
 fn reconnect_starts_one_short_interval_without_refreshing_other_peers() {
@@ -153,6 +155,100 @@ fn connect(r: &mut Router, side: &str) -> Arc<Outbox> {
     let o = Arc::new(Outbox::default());
     r.connect(device(side, side, 1280, 720), o.clone());
     o
+}
+
+#[test]
+fn reclaim_does_not_consume_a_fresh_click_or_deliver_an_orphan_release() {
+    for exit in ["home", "disconnect", "f12", "pause"] {
+        for button in [1, 2, 3] {
+            for lost in [false, true] {
+                let mut r = desk();
+                let peer = connect(&mut r, "left");
+                let other = connect(&mut r, "right");
+                assert!(r.motion(0, 540, -4, 0));
+                assert_eq!(r.focus.mouse, "left");
+                assert!(r.input(Event::Button(button, true)));
+                assert!(peer.events().contains(&Event::Button(button, true)));
+                match exit {
+                    "disconnect" => r.disconnect("left"),
+                    "f12" => {
+                        assert!(r.input(Event::Key(88, true)));
+                        assert!(r.input(Event::Key(88, false)));
+                    }
+                    "pause" => r.layout(r.positions.clone(), BTreeSet::from(["left".into()])),
+                    _ => r.home(),
+                }
+                assert_eq!(r.focus.mouse, LOCAL);
+                r.poll();
+                if !lost {
+                    assert!(r.input(Event::Button(button, false)));
+                }
+                assert!(!r.input(Event::Button(button, true)));
+                assert!(!r.input(Event::Button(button, false)));
+                assert!(r.motion(1919, 540, 4, 0));
+                assert_eq!(r.focus.mouse, "right");
+                assert!(!other.events().contains(&Event::Button(button, true)));
+            }
+        }
+    }
+}
+
+#[test]
+fn cancelled_buttons_never_block_an_edge_or_pin_a_new_target() {
+    for policy in [Follow::Smart, Follow::Always, Follow::Click] {
+        let mut r = desk();
+        r.follow(policy);
+        let left = connect(&mut r, "left");
+        let right = connect(&mut r, "right");
+        assert!(r.motion(0, 540, -4, 0));
+        for k in 1..=3 {
+            assert!(r.input(Event::Button(k, true)));
+        }
+        r.home();
+        assert!(left.events().contains(&Event::ReleaseMouse));
+        r.poll();
+        assert!(r.motion(1919, 540, 4, 0));
+        assert_eq!(r.focus.mouse, "right");
+        // A late up (button 3), a completely missing up (2), and an
+        // immediate fresh click (1) must remain independent.
+        assert!(r.input(Event::Button(3, false)));
+        assert!(r.input(Event::Button(1, true)));
+        assert_eq!(r.focus.keyboard, "right");
+        assert!(r.input(Event::Button(1, false)));
+        let clicks: Vec<_> = right
+            .events()
+            .into_iter()
+            .filter(|e| matches!(e, Event::Button(..)))
+            .collect();
+        assert_eq!(clicks, [Event::Button(1, true), Event::Button(1, false)]);
+        r.motion(0, 0, -40, 0);
+        assert_eq!(r.focus.mouse, LOCAL);
+    }
+}
+
+#[test]
+fn button_drag_stops_crossing_until_release_on_all_edges() {
+    for (side, x, y, dx, dy) in [
+        ("left", 0, 540, -1, 0),
+        ("right", 1919, 540, 1, 0),
+        ("up", 960, 0, 0, -1),
+        ("down", 960, 1079, 0, 1),
+    ] {
+        let mut r = desk();
+        let out = connect(&mut r, side);
+        assert!(r.motion(x, y, dx, dy));
+        assert!(matches!(out.next(), Some(Event::Move(..))));
+        assert!(r.input(Event::Button(1, true)));
+        assert_eq!(out.next(), Some(Event::Button(1, true)));
+        assert!(r.motion(0, 0, -dx * 40, -dy * 40));
+        assert_eq!(r.focus.mouse, side);
+        assert!(matches!(out.next(), Some(Event::Move(..))));
+        assert!(r.input(Event::Button(1, false)));
+        assert_eq!(out.next(), Some(Event::Button(1, false)));
+        r.motion(0, 0, -dx * 40, -dy * 40);
+        assert_eq!(r.focus.mouse, LOCAL);
+        assert!(r.poll().2.is_some());
+    }
 }
 
 #[test]

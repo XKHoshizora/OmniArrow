@@ -47,11 +47,78 @@ def usage(path, *, strict=False):
             if strict and (not (stat.S_ISREG(item.st_mode) or stat.S_ISDIR(item.st_mode))
                            or getattr(item, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
                 raise ValueError(f"Unmanaged entry in {path.name}")
+            if (strict and os.name == "nt" and stat.S_ISREG(item.st_mode)
+                    and item.st_nlink != 1 and item.st_file_attributes & stat.FILE_ATTRIBUTE_READONLY):
+                raise ValueError(f"Shared read-only file in {path.name}")
             key = (item.st_dev, item.st_ino)
             if key not in seen:
                 seen.add(key)
                 total += item.st_blocks * 512 if hasattr(item, "st_blocks") else item.st_size
     return total
+
+
+def _readonly_leaf(root, file, error):
+    """Retry DELETE for one owned NTFS leaf without changing file attributes."""
+    if os.name != "nt" or getattr(error, "winerror", None) != 5:
+        raise error
+    import _winapi
+    import ctypes as ct
+    from ctypes import wintypes as w
+    import msvcrt
+
+    file = plain(Path(file))
+    info = file.lstat()
+    if (not file.is_relative_to(root) or not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1 or not info.st_file_attributes & stat.FILE_ATTRIBUTE_READONLY):
+        raise error
+    # DELETE | FILE_READ_ATTRIBUTES, no sharing, OPEN_EXISTING,
+    # FILE_FLAG_OPEN_REPARSE_POINT. A busy file stays tagged for a later run.
+    handle = _winapi.CreateFile(str(file), 0x10080, 0, 0, 3, 0x00200000, 0)
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except BaseException:
+        _winapi.CloseHandle(handle)
+        raise
+    try:
+        opened = os.fstat(fd)
+        if (not os.path.samestat(info, opened) or opened.st_nlink != 1
+                or not stat.S_ISREG(opened.st_mode)
+                or opened.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise error
+        dispose = ct.WinDLL("kernel32", use_last_error=True).SetFileInformationByHandle
+        dispose.argtypes = [w.HANDLE, ct.c_int, w.LPVOID, w.DWORD]
+        dispose.restype = w.BOOL
+        # FileDispositionInfoEx: DELETE | IGNORE_READONLY_ATTRIBUTE. Unlike
+        # chmod + unlink this never changes a surviving copy or another link.
+        flags = w.DWORD(0x11)
+        if not dispose(handle, 21, ct.byref(flags), ct.sizeof(flags)):
+            raise ct.WinError(ct.get_last_error())
+    finally:
+        os.close(fd)
+
+
+def _remove_child(root, child):
+    if os.name == "nt":
+        plain(child)
+    if not child.is_dir() or child.is_symlink():
+        try:
+            child.unlink()
+        except PermissionError as error:
+            _readonly_leaf(root, child, error)
+        return
+    if os.name != "nt":
+        shutil.rmtree(child)
+        return
+
+    def failed(func, file, error):
+        if func not in (os.unlink, os.remove):
+            raise error
+        _readonly_leaf(root, file, error)
+
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(child, onexc=failed)
+    else:
+        shutil.rmtree(child, onerror=lambda f, p, exc: failed(f, p, exc[1]))
 
 
 def _lock(path):
@@ -153,7 +220,7 @@ class BuildCache:
 
     def _remove(self, path):
         self._check(path)
-        if self.local and (sys.platform != "linux" or path.name in self.kinds):
+        if os.name == "nt" or self.local and (sys.platform != "linux" or path.name in self.kinds):
             # In particular do not descend through Windows junctions, even
             # when an interrupted child left one inside a scratch directory.
             usage(path, strict=os.name == "nt" or path.name in self.kinds)
@@ -163,12 +230,7 @@ class BuildCache:
         # interrupted removal can then be retried on the next run.
         for child in list(path.iterdir()):
             if child.name != OWNER:
-                if os.name == "nt":
-                    plain(child)
-                if child.is_dir() and not child.is_symlink():
-                    shutil.rmtree(child)
-                else:
-                    child.unlink()
+                _remove_child(path, child)
         (path / OWNER).unlink()
         path.rmdir()
 
@@ -210,7 +272,7 @@ class BuildCache:
                 self._check(path)
                 # A disposable POSIX test tree may contain an X11 socket or
                 # a symlink. The fd-based remover unlinks those leaves only.
-                size = usage(path, strict=self.local and (os.name == "nt" or not is_run))
+                size = usage(path, strict=os.name == "nt" or (self.local and not is_run))
             except (ValueError, OSError):
                 preserved.append(path.name)
                 continue
@@ -219,14 +281,29 @@ class BuildCache:
         total = sum(item[3] for item in items)
         plan = []
         remaining = total
+        partial = 0
         for cache, last, path, size in sorted(items):
             if cache and now - last < MAX_AGE and remaining <= limit:
                 continue
             reason = "abandoned" if not cache else ("expired" if now - last >= MAX_AGE else "quota")
-            plan.append({"slot": path.name, "reason": reason, "bytes": size})
             if apply:
-                self._remove(path)
+                try:
+                    self._remove(path)
+                except PermissionError:
+                    if cache or os.name != "nt":
+                        raise
+                    # A child may still hold a file from an interrupted run.
+                    # Don't block independent new runs or count these bytes
+                    # against the quota for the compiler slots.
+                    preserved.append(path.name)
+                    try:
+                        partial += size - usage(path, strict=True)
+                    except (ValueError, OSError):
+                        pass  # An unmeasurable tree retains its original estimate.
+                    remaining -= size
+                    continue
+            plan.append({"slot": path.name, "reason": reason, "bytes": size})
             remaining -= size
-        return {"apply": apply, "before": total, "after": remaining if apply else total,
+        return {"apply": apply, "before": total, "after": total - partial - sum(p["bytes"] for p in plan) if apply else total,
                 "slots_before": {p.name: size for _, _, p, size in items},
                 "plan": plan, "preserved": sorted(preserved)}
