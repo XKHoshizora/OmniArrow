@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -88,6 +89,25 @@ sys.exit(int(sys.argv[1]))
             process.communicate(b"done\n", timeout=12)
         with self.cache.session():
             self.assertEqual(self.cache.prune()["plan"], [])
+
+    def test_successive_commands_wait_for_inherited_lock_but_never_steal_it(self):
+        with self.cache.session():
+            with child_lock(self.cache.lock_fd) as options:
+                child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                         stdin=subprocess.PIPE, **options)
+        try:
+            with self.assertRaises(Busy), self.cache.session(wait_seconds=0.06):
+                self.fail("live child must retain its lock")
+            done = threading.Timer(0.12, child.stdin.close)
+            done.start()
+            try:
+                self.assertEqual(run(self.root, [sys.executable, "-c", "pass"]), 0)
+            finally:
+                done.join()
+        finally:
+            child.stdin.close()
+            self.assertEqual(child.wait(timeout=12), 0)
+        self.assertFalse(list(self.cache.root.glob("run-*")))
 
     def test_python_check_does_not_renew_cold_compiler_outputs(self):
         with self.cache.session():

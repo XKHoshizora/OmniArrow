@@ -101,16 +101,22 @@ class BuildCache:
         self.lock_fd = None
 
     @contextlib.contextmanager
-    def session(self):
+    def session(self, *, wait_seconds=0):
         if self.lock_fd is not None:
             raise RuntimeError("Build cache already locked.")
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.root.is_mount():
             raise ValueError("Refusing a mounted build cache")
-        try:
-            handle = _lock(plain(self.root / ".lock"))
-        except BlockingIOError as exc:
-            raise Busy("An Omni Arrow build is already using the cache.") from exc
+        deadline = time.monotonic() + wait_seconds
+        while True:
+            try:
+                handle = _lock(plain(self.root / ".lock"))
+                break
+            except BlockingIOError as exc:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise Busy("An Omni Arrow build is already using the cache.") from exc
+                time.sleep(min(0.05, remaining))
         with handle as lock:
             self.lock_fd = lock.fileno()
             try:

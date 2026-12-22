@@ -58,7 +58,10 @@ def child_lock(fd):
 def run(root, command):
     # Do not change CARGO_TARGET_DIR. Completed programs and packaging
     # inputs stay at their usual location, outside the eviction boundary.
-    with local_cache(root).session() as cache:
+    # A launcher such as xvfb-run can exit just before its last child closes
+    # the inherited lock. Wait briefly for a real release. Never steal it or
+    # retry the command itself. Inspection and pruning remain nonblocking.
+    with local_cache(root).session(wait_seconds=2) as cache:
         cache.prune(apply=True)
         try:
             with cache.work() as work:

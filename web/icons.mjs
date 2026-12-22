@@ -57,6 +57,37 @@ const images = sizes.map((size, i) => {
 })
 write('omniarrow.ico', Buffer.concat([header, ...images]))
 
+// Microsoft's resource compiler accepts PNG in ICON resources but rejects
+// PNG frames in CURSOR resources. Emit a bottom-up 32-bit DIB and its
+// DWORD-aligned, one-bit AND mask so rc.exe and windres use the same frames.
+function cursorDib(svg, size) {
+  const pixels = draw(svg, size).pixels
+  const stride = Math.ceil(size / 32) * 4
+  const mask = 40 + size * size * 4
+  const dib = Buffer.alloc(mask + stride * size)
+  dib.writeUInt32LE(40, 0)
+  dib.writeInt32LE(size, 4)
+  dib.writeInt32LE(size * 2, 8) // Combined height of the color and mask planes.
+  dib.writeUInt16LE(1, 12)
+  dib.writeUInt16LE(32, 14)
+  dib.writeUInt32LE(size * size * 4, 20)
+  for (let row = 0; row < size; row++) {
+    for (let x = 0; x < size; x++) {
+      const src = ((size - 1 - row) * size + x) * 4
+      const dst = 40 + (row * size + x) * 4
+      const a = pixels[src + 3]
+      if (a === 0) {
+        dib[mask + row * stride + (x >> 3)] |= 0x80 >> (x & 7)
+        continue
+      }
+      // Resvg returns premultiplied RGBA. A cursor file stores straight BGRA.
+      for (let c = 0; c < 3; c++) dib[dst + c] = Math.round((pixels[src + 2 - c] * 255) / a)
+      dib[dst + 3] = a
+    }
+  }
+  return dib
+}
+
 // The same 24-pixel artwork and hotspots as the browser. Each cursor has
 // a transparent gutter to fit the Windows 32-pixel system cursor box.
 for (const [name, x, y] of [
@@ -73,15 +104,15 @@ for (const [name, x, y] of [
   directory.writeUInt16LE(sizes.length, 4)
   let offset = directory.length
   const frames = sizes.map((size, i) => {
-    const png = draw(padded, size).asPng()
+    const frame = cursorDib(padded, size)
     const entry = 6 + 16 * i
     directory[entry] = directory[entry + 1] = size
     directory.writeUInt16LE(Math.round((x * size) / 32), entry + 4)
     directory.writeUInt16LE(Math.round((y * size) / 32), entry + 6)
-    directory.writeUInt32LE(png.length, entry + 8)
+    directory.writeUInt32LE(frame.length, entry + 8)
     directory.writeUInt32LE(offset, entry + 12)
-    offset += png.length
-    return png
+    offset += frame.length
+    return frame
   })
   write(`canvas-${name}.cur`, Buffer.concat([directory, ...frames]))
 }
